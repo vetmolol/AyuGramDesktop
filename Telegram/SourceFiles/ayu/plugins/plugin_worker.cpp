@@ -960,7 +960,7 @@ void CompleteRpcRequest(
 	if (!worker) return;
 	auto message = QJsonObject{
 		{"op", "request_result"},
-		{"request_id", double(requestId)},
+		{"rpc_request_id", double(requestId)},
 	};
 	if (error.isEmpty()) {
 		message.insert(QStringLiteral("response"), std::move(response));

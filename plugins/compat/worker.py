@@ -87,7 +87,11 @@ def dispatch(runtime, request, registry=None):
         return runtime.open_browser_url(request["url"])
     if operation == "request_result":
         from client_utils import dispatch_request_result
-        return dispatch_request_result(request["request_id"],
+        # request_id belongs to the worker's JSON IPC envelope. The host's
+        # Telegram request callback has its own id and must not be conflated
+        # with that per-worker sequence number.
+        rpc_request_id = request.get("rpc_request_id", request.get("request_id"))
+        return dispatch_request_result(rpc_request_id,
             request.get("response"), request.get("error"))
     if operation == "cancel_request":
         from client_utils import cancel_request_callback

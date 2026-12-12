@@ -108,6 +108,19 @@ they were not run. Chat Member Count and Privacy Cleaner both pass selected
 worker-level behavior, while native Qt UI behavior and live Telegram requests
 remain unverified in AyuGram Desktop.
 
+### Worker RPC callback regression
+
+An end-to-end worker JSON IPC probe with the unmodified public Chat Member
+Count plugin exposed an ID collision: the C++ host used the worker envelope's
+`request_id` for the plugin's independent Telegram callback ID. The worker
+therefore could not dispatch the RPC response. The host now sends
+`rpc_request_id` separately, and the worker keeps `request_id` for IPC while
+dispatching callbacks by the RPC ID. A worker regression test verifies the
+separate IDs; a second worker test and a real-plugin probe verify the complete
+request effect, response callback, scheduled UI bulletin and ordinary-message
+pass-through. The Telegram response is simulated; native authenticated
+transport and an in-app run are still outstanding.
+
 ## References
 
 - exteraGram SDK introduction: https://plugins.exteragram.app/docs
