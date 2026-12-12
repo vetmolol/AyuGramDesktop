@@ -96,7 +96,7 @@ set_target_properties(Telegram PROPERTIES AUTOMOC ON)
 # Keep the Python compatibility worker with the application build. Plugins
 # themselves and the registry remain in the user's data directory.
 set(ayu_plugin_worker_dir "${CMAKE_CURRENT_SOURCE_DIR}/../plugins/compat")
-add_custom_command(TARGET Telegram POST_BUILD
+add_custom_target(ayu_plugin_runtime ALL
     COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:Telegram>/modules/plugins/compat/ui"
     COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:Telegram>/modules/plugins/compat/extera_utils"
     COMMAND ${CMAKE_COMMAND} -E copy_if_different
@@ -138,6 +138,7 @@ add_custom_command(TARGET Telegram POST_BUILD
         "$<TARGET_FILE_DIR:Telegram>/modules/plugins/compat/extera_utils"
     VERBATIM
 )
+add_dependencies(Telegram ayu_plugin_runtime)
 
 target_link_libraries(Telegram
 PRIVATE
