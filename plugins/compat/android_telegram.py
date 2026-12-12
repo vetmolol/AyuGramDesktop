@@ -3539,6 +3539,33 @@ class _AndroidBuild:
 
 
 class _DesktopLocaleController:
+	@staticmethod
+	def formatShortNumber(number, _rounded=None):
+		"""Format Telegram-style compact counts for Python plugin shims."""
+		try:
+			value = int(number)
+		except (TypeError, ValueError, OverflowError):
+			return str(number)
+		absolute = abs(value)
+		if absolute < 1_000:
+			return str(value)
+		for threshold, suffix in ((1_000_000_000, "B"),
+				(1_000_000, "M"), (1_000, "K")):
+			if absolute >= threshold:
+				scaled = value / threshold
+				return f"{scaled:.1f}".rstrip("0").rstrip(".") + suffix
+		return str(value)
+
+	@staticmethod
+	def formatUserStatus(_current_time, user, _is_online, _is_hidden, _is_premium):
+		"""Provide a conservative status string for shim-based plugin hooks."""
+		if UserObject.isDeleted(user):
+			return "last seen a long time ago"
+		status = UserObject._value(user, "status")
+		if isinstance(status, str) and status:
+			return status
+		return "last seen recently"
+
 	class _Locale:
 		@staticmethod
 		def getLanguage():

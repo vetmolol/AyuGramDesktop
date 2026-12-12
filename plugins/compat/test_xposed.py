@@ -55,7 +55,34 @@ class PartialHooksDemo(BasePlugin):
         ]
 ''')
         self.assertIn("xposed_test", self.runtime._plugins)
-        self.assertEqual(plugin.handles, [None, None, None, None])
+        self.assertEqual(len(plugin.handles), 4)
+        self.assertIsNone(plugin.handles[0])
+        self.assertIsNone(plugin.handles[1])
+        self.assertIsNotNone(plugin.handles[2])
+        self.assertIsNotNone(plugin.handles[3])
+
+    def test_partial_hooks_demo_supported_locale_hooks_are_callable(self):
+        plugin = self._plugin('''
+from base_plugin import BasePlugin
+from hook_utils import get_method
+from org.telegram.messenger import LocaleController
+class PartialHooksDemo(BasePlugin):
+    def on_plugin_load(self):
+        self.string_hook = self.hook_string_constant(
+            get_method(LocaleController, "formatShortNumber", "int", "int[]"),
+            "K", lambda chain: "к")
+        self.return_hook = self.hook_return_value(
+            get_method(LocaleController, "formatUserStatus", "int", "user",
+                "boolean", "boolean", "boolean"),
+            lambda chain: "◷ " + chain.proceed())
+''')
+        from android_telegram import _DesktopLocaleController
+
+        self.assertIsNotNone(plugin.string_hook)
+        self.assertIsNotNone(plugin.return_hook)
+        self.assertEqual(_DesktopLocaleController.formatShortNumber(12_000), "12к")
+        self.assertEqual(_DesktopLocaleController.formatUserStatus(
+            0, {"first_name": "Test"}, [], [], []), "◷ last seen recently")
 
     @unittest.skipUnless(importlib.util.find_spec("PIL"),
         "Pillow is required for the Android Bitmap desktop adapter")
