@@ -79,6 +79,26 @@ class MetadataTests(unittest.TestCase):
                 for warning in warnings))
             self.assertFalse(any("UserObject" in warning for warning in warnings))
 
+    def test_constant_android_hook_targets_are_reported_without_execution(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "constant_partial_hooks.plugin"
+            path.write_text(
+                'from hook_utils import get_method\n'
+                'TARGET_PACKAGE = "org.telegram.ui."\n'
+                'TARGET_CLASS = TARGET_PACKAGE + "Cells.DialogCell"\n'
+                'RUNTIME_TARGET = load_target()\n'
+                'def install(plugin):\n'
+                '    plugin.hook_call_site(\n'
+                '        get_method(TARGET_CLASS, "buildLayout"),\n'
+                '        get_method(RUNTIME_TARGET, "method"),\n'
+                '        lambda chain: chain.proceed())\n',
+                encoding="utf-8")
+            warnings = inspect_source(path).compatibility_warnings
+            self.assertTrue(any("org.telegram.ui.Cells.DialogCell" in warning
+                and "Hooks targeting this class will not run" in warning
+                for warning in warnings))
+            self.assertFalse(any("load_target" in warning for warning in warnings))
+
     def test_bridged_exteragram_plugin_package_is_not_reported_unsupported(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "plugin_controller.plugin"

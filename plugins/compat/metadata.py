@@ -102,6 +102,27 @@ def inspect_source(path: Path) -> Inspection:
         elif isinstance(node, ast.ImportFrom) and node.module:
             imports.add(node.module)
     references = set(imports)
+
+    # Resolve simple module-level class-name constants without executing code.
+    # This catches the common SDK style `TARGET = "..."; get_method(TARGET, ...)`
+    # while deliberately leaving computed/runtime values unknown.
+    constants: dict[str, str] = {}
+    for statement in tree.body:
+        if isinstance(statement, ast.Assign):
+            value = _static_string(statement.value, constants)
+            for target in statement.targets:
+                if isinstance(target, ast.Name):
+                    if value is None:
+                        constants.pop(target.id, None)
+                    else:
+                        constants[target.id] = value
+        elif isinstance(statement, ast.AnnAssign) and isinstance(statement.target, ast.Name):
+            value = _static_string(statement.value, constants) if statement.value is not None else None
+            if value is None:
+                constants.pop(statement.target.id, None)
+            else:
+                constants[statement.target.id] = value
+
     for node in ast.walk(tree):
         if not isinstance(node, ast.Call) or not node.args:
             continue
@@ -109,13 +130,14 @@ def inspect_source(path: Path) -> Inspection:
         function_name = function.id if isinstance(function, ast.Name) else getattr(function, "attr", None)
         if function_name in {"get_method", "get_field", "get_constructor"}:
             owner = node.args[0]
-            if isinstance(owner, ast.Constant) and isinstance(owner.value, str):
-                hook_targets.add(owner.value.replace("$", "."))
+            value = _static_string(owner, constants)
+            if value is not None:
+                hook_targets.add(value.replace("$", "."))
         if function_name not in {"find_class", "java_class", "jclass"}:
             continue
-        value = node.args[0]
-        if isinstance(value, ast.Constant) and isinstance(value.value, str):
-            references.add(value.value)
+        value = _static_string(node.args[0], constants)
+        if value is not None:
+            references.add(value)
     if "min_version" in metadata and "app_version" not in metadata:
         metadata["app_version"] = ">=" + str(metadata["min_version"])
     if not metadata.get("id"):
@@ -128,6 +150,34 @@ def inspect_source(path: Path) -> Inspection:
         compatibility_warnings=_plugin_compatibility_warnings(
 			references, metadata, hook_targets),
     )
+
+
+def _static_string(node: ast.AST | None, constants: dict[str, str]) -> str | None:
+    """Return a safely known string expression using literals/module constants."""
+    if node is None:
+        return None
+    if isinstance(node, ast.Constant) and isinstance(node.value, str):
+        return node.value
+    if isinstance(node, ast.Name):
+        return constants.get(node.id)
+    if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add):
+        left = _static_string(node.left, constants)
+        right = _static_string(node.right, constants)
+        return left + right if left is not None and right is not None else None
+    if isinstance(node, ast.JoinedStr):
+        parts = []
+        for value in node.values:
+            if isinstance(value, ast.Constant) and isinstance(value.value, str):
+                parts.append(value.value)
+            elif isinstance(value, ast.FormattedValue):
+                part = _static_string(value.value, constants)
+                if part is None:
+                    return None
+                parts.append(part)
+            else:
+                return None
+        return "".join(parts)
+    return None
 
 
 def _compatibility_warnings(references: set[str]) -> list[str]:
