@@ -58,6 +58,27 @@ class MetadataTests(unittest.TestCase):
             self.assertEqual(len(result.compatibility_warnings), 1)
             self.assertIn("MentionsAdapter", result.compatibility_warnings[0])
 
+    def test_android_partial_hook_targets_are_reported_without_execution(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "partial_hooks.plugin"
+            path.write_text(
+                'from hook_utils import get_field, get_method\n'
+                'def install(plugin):\n'
+                '    plugin.hook_call_site(\n'
+                '        get_method("org.telegram.ui.Cells.DialogCell", "buildLayout"),\n'
+                '        get_method("org.telegram.messenger.UserObject", "getUserName"),\n'
+                '        lambda chain: chain.proceed())\n'
+                '    get_field("org.telegram.tgnet.TLRPC$Message", "views")\n',
+                encoding="utf-8")
+            warnings = inspect_source(path).compatibility_warnings
+            self.assertTrue(any("DialogCell" in warning
+                and "Hooks targeting this class will not run" in warning
+                for warning in warnings))
+            self.assertTrue(any("TLRPC.Message" in warning
+                and "Hooks targeting this class will not run" in warning
+                for warning in warnings))
+            self.assertFalse(any("UserObject" in warning for warning in warnings))
+
     def test_bridged_exteragram_plugin_package_is_not_reported_unsupported(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "plugin_controller.plugin"

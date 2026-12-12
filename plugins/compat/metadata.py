@@ -27,6 +27,10 @@ FIELDS = frozenset({
 # early desktop plugins that used undelimited names.
 ALIASES = {f"__{name}__": name for name in FIELDS}
 SUPPORTED_IMPORTS = ("com.exteragram.messenger.plugins",)
+SUPPORTED_HOOK_TARGETS = {
+	"org.telegram.messenger.LocaleController",
+	"org.telegram.messenger.UserObject",
+}
 
 UNSUPPORTED_IMPORTS = {
 	"android.app": "Android Activity and Fragment APIs have no Desktop host.",
@@ -72,6 +76,7 @@ def inspect_source(path: Path) -> Inspection:
     tree = ast.parse(raw.decode(encoding), filename=str(path))
     metadata: dict[str, Any] = {}
     imports: set[str] = set()
+    hook_targets: set[str] = set()
     warnings: list[str] = []
     for node in tree.body:
         if isinstance(node, (ast.Assign, ast.AnnAssign)):
@@ -102,6 +107,10 @@ def inspect_source(path: Path) -> Inspection:
             continue
         function = node.func
         function_name = function.id if isinstance(function, ast.Name) else getattr(function, "attr", None)
+        if function_name in {"get_method", "get_field", "get_constructor"}:
+            owner = node.args[0]
+            if isinstance(owner, ast.Constant) and isinstance(owner.value, str):
+                hook_targets.add(owner.value.replace("$", "."))
         if function_name not in {"find_class", "java_class", "jclass"}:
             continue
         value = node.args[0]
@@ -116,7 +125,8 @@ def inspect_source(path: Path) -> Inspection:
     return Inspection(
         path=str(path), sha256=hashlib.sha256(raw).hexdigest(),
         metadata=metadata, imports=sorted(imports), warnings=warnings,
-        compatibility_warnings=_plugin_compatibility_warnings(references, metadata),
+        compatibility_warnings=_plugin_compatibility_warnings(
+			references, metadata, hook_targets),
     )
 
 
@@ -134,8 +144,19 @@ def _compatibility_warnings(references: set[str]) -> list[str]:
 			break
 	return sorted(warnings)
 
-def _plugin_compatibility_warnings(references: set[str], metadata: dict[str, Any]) -> list[str]:
+def _plugin_compatibility_warnings(references: set[str], metadata: dict[str, Any],
+		hook_targets: set[str] | None = None) -> list[str]:
 	warnings = _compatibility_warnings(references)
+	for target in sorted(hook_targets or ()):
+		if target in SUPPORTED_HOOK_TARGETS:
+			continue
+		if target.startswith("org.telegram.ui.Cells."):
+			reason = "Android cell classes are not backed by AyuGram Desktop UI targets."
+		elif target == "org.telegram.tgnet.TLRPC.Message":
+			reason = "Android TL message fields are not exposed as Desktop reflection targets."
+		else:
+			reason = "This Android hook class has no Desktop reflection target."
+		warnings.append(f"{target}: {reason} Hooks targeting this class will not run.")
 	version_warning = sdk_version_warning(metadata)
 	if version_warning:
 		warnings.append(version_warning)
