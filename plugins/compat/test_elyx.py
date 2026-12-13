@@ -83,6 +83,46 @@ class Probe(BasePlugin):
         finally:
             runtime.close()
 
+    def test_public_elyx_environment_exposes_assets_strings_metadata_and_settings(self):
+        from android_telegram import install_modules
+        install_modules()
+        self.write_archive({
+            "refmap.yaml": json.dumps({
+                "metainfo": "metainfo.yaml", "main": "src/main.py",
+                "assets": "assets", "strings": "strings",
+            }),
+            "metainfo.yaml": json.dumps({
+                "__id__": "elyx_probe", "__name__": "Elyx Probe",
+                "__version__": "1.2",
+            }),
+            "assets/greeting.txt": "asset text",
+            "strings/strings_en.json": json.dumps({"greeting": "Hello"}),
+            "src/main.py": '''
+from base_plugin import BasePlugin, HookResult, HookStrategy
+from elyx import assets, metainfo, refmap, settings, strings
+__id__ = "elyx_probe"
+__name__ = "Elyx Probe"
+class Probe(BasePlugin):
+    def on_plugin_load(self):
+        self.add_on_send_message_hook()
+        settings.set_setting("counter", 3)
+    def on_send_message_hook(self, account, params):
+        params.message += "|" + assets.greeting.content_string()
+        params.message += "|" + strings("greeting")
+        params.message += "|" + metainfo["__name__"]
+        params.message += "|" + str(settings.get_setting("counter"))
+        params.message += "|" + refmap["main"]
+        return HookResult(strategy=HookStrategy.MODIFY, params=params)
+''',
+        })
+        runtime = PluginRuntime()
+        try:
+            runtime.load(self.archive, dependency_requirements=[])
+            self.assertEqual(runtime.send_message(0, "hello")["message"],
+                "hello|asset text|Hello|Elyx Probe|3|src/main.py")
+        finally:
+            runtime.close()
+
     def test_eaf_archive_is_inspected_loaded_and_unloaded(self):
         self.archive = self.root / "portable.eaf"
         self.write_archive()

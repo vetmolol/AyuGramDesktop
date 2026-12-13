@@ -99,6 +99,7 @@ set(ayu_plugin_worker_dir "${CMAKE_CURRENT_SOURCE_DIR}/../plugins/compat")
 add_custom_target(ayu_plugin_runtime ALL
     COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:Telegram>/modules/plugins/compat/ui"
     COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:Telegram>/modules/plugins/compat/extera_utils"
+    COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:Telegram>/modules/plugins/compat/elyxcore"
     COMMAND ${CMAKE_COMMAND} -E copy_if_different
         "${ayu_plugin_worker_dir}/base_plugin.py"
         "${ayu_plugin_worker_dir}/android_telegram.py"
@@ -117,6 +118,7 @@ add_custom_target(ayu_plugin_runtime ALL
         "${ayu_plugin_worker_dir}/desktop_effects.py"
         "${ayu_plugin_worker_dir}/text_formatting.py"
         "${ayu_plugin_worker_dir}/markdown_utils.py"
+        "${ayu_plugin_worker_dir}/elyx.py"
         "${ayu_plugin_worker_dir}/log_utils.py"
         "${ayu_plugin_worker_dir}/registry.py"
         "${ayu_plugin_worker_dir}/runtime.py"
@@ -137,6 +139,12 @@ add_custom_target(ayu_plugin_runtime ALL
         "${ayu_plugin_worker_dir}/extera_utils/text_formatting.py"
         "${ayu_plugin_worker_dir}/extera_utils/classes.py"
         "$<TARGET_FILE_DIR:Telegram>/modules/plugins/compat/extera_utils"
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+        "${ayu_plugin_worker_dir}/elyxcore/__init__.py"
+        "${ayu_plugin_worker_dir}/elyxcore/assets.py"
+        "${ayu_plugin_worker_dir}/elyxcore/localization.py"
+        "${ayu_plugin_worker_dir}/elyxcore/settings.py"
+        "$<TARGET_FILE_DIR:Telegram>/modules/plugins/compat/elyxcore"
     VERBATIM
 )
 add_dependencies(Telegram ayu_plugin_runtime)

@@ -1,0 +1,131 @@
+# This compatibility layer is derived from the exteraGram plugin SDK.
+# Copyright @exteraGram, 2022-2026. Licensed under GPL-3.0-or-later with the
+# additional terms in exteraGram's ADDITIONAL_TERMS.md.
+"""Public Elyx facade for filesystem assets, metadata, strings and settings.
+
+Android drawables and Java UI objects are intentionally exposed as explicit
+unsupported operations by the backing asset adapters.
+"""
+
+from __future__ import annotations
+
+import inspect
+import importlib
+from pathlib import Path
+
+from elyxcore import (
+	Asset,
+	AssetNotFoundException,
+	Assets,
+	AssetsDirNotFoundException,
+	SettingsController,
+	Strings,
+)
+
+_PUBLIC = {
+	"Asset", "AssetNotFoundException", "Assets", "AssetsDirNotFoundException",
+	"SettingsController", "Strings", "get_environment", "import_module",
+}
+
+
+def _read_mapping(path):
+	from metadata import _parse_elyx_data
+	return _parse_elyx_data(path.read_bytes(), path.name)
+
+
+def _caller_root():
+	frame = inspect.currentframe()
+	try:
+		frame = frame.f_back
+		while frame is not None:
+			filename = frame.f_code.co_filename
+			if filename and not filename.startswith("<"):
+				path = Path(filename).resolve()
+				for root in (path.parent, *path.parents):
+					if any((root / name).is_file() for name in
+						("refmap.yml", "refmap.yaml", "refmap.json")):
+						return root
+			frame = frame.f_back
+	finally:
+		del frame
+	return None
+
+
+def _environment(root):
+	refmap_path = next((root / name for name in
+		("refmap.yml", "refmap.yaml", "refmap.json") if (root / name).is_file()), None)
+	refmap = _read_mapping(refmap_path) if refmap_path else {}
+	meta_path = refmap.get("metainfo")
+	metadata = _read_mapping(root / meta_path) if isinstance(meta_path, str) \
+		and (root / meta_path).is_file() else {}
+	if not metadata:
+		metadata = dict(refmap.get("metadata", {})) if isinstance(refmap.get("metadata"), dict) else {}
+	plugin_id = str(metadata.get("__id__", metadata.get("id", root.name)))
+	environment = {
+		"refmap": refmap,
+		"metainfo": metadata,
+		"settings": SettingsController(plugin_id),
+	}
+	assets_path = refmap.get("assets") or ("assets" if (root / "assets").is_dir() else None)
+	if isinstance(assets_path, str):
+		candidate = (root / assets_path).resolve()
+		if candidate.is_relative_to(root.resolve()) and candidate.is_dir():
+			environment["assets"] = Assets(candidate)
+	strings_path = refmap.get("strings")
+	if isinstance(strings_path, str):
+		candidate = (root / strings_path).resolve()
+		if candidate.is_relative_to(root.resolve()):
+			environment["strings"] = Strings(_read_strings(candidate))
+	return environment
+
+
+def _read_strings(path):
+	if path.is_file():
+		data = _read_mapping(path)
+		return {"en": {str(key).strip("_"): value for key, value in data.items()}}
+	if not path.is_dir():
+		return {}
+	result = {}
+	for child in path.iterdir():
+		if not child.is_file() or child.suffix.lower() not in {".json", ".yaml", ".yml"}:
+			continue
+		parts = child.stem.split("_")
+		language = parts[-1].lower() if len(parts) > 1 else "en"
+		result.setdefault(language, {}).update(_read_mapping(child))
+	return result
+
+
+def get_environment():
+	root = _caller_root()
+	if root is None:
+		raise RuntimeError("Elyx environment is only available from an Elyx plugin")
+	return _environment(root)
+
+
+def import_module(name, package=None):
+	if not isinstance(name, str) or not name:
+		raise ValueError("module name must be a non-empty string")
+	if name.startswith("."):
+		if not package:
+			frame = inspect.currentframe().f_back
+			package = frame.f_globals.get("__package__")
+		return importlib.import_module(name, package)
+	root = _caller_root()
+	if root is not None:
+		frame = inspect.currentframe().f_back
+		plugin_package = frame.f_globals.get("__package__")
+		candidate = root.joinpath(*name.split("."))
+		if candidate.with_suffix(".py").is_file() or candidate.joinpath("__init__.py").is_file():
+			return importlib.import_module(f".{name}", plugin_package)
+	return importlib.import_module(name, package)
+
+
+def __getattr__(name):
+	if name in {"assets", "metainfo", "refmap", "settings", "strings"}:
+		return get_environment()[name]
+	if name.startswith("_"):
+		raise AttributeError(name)
+	raise AttributeError(f"module 'elyx' has no attribute {name!r}")
+
+
+__all__ = tuple(sorted(_PUBLIC | {"assets", "metainfo", "refmap", "settings", "strings"}))

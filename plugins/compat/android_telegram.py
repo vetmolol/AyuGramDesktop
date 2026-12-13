@@ -6310,6 +6310,7 @@ def install_modules():
 		"com.exteragram.messenger.plugins.ui.components")
 	exteragram_models = package("com.exteragram.messenger.plugins.models")
 	elyxcore = package("elyxcore")
+	elyxcore.__path__ = [str(Path(__file__).resolve().parent / "elyxcore")]
 	elyx_plugin_module = package("elyxcore._plugin")
 	elyx_engine_module = package("elyxcore._plugin_engine")
 	com.exteragram = exteragram
@@ -6338,6 +6339,16 @@ def install_modules():
 	elyx_engine_module.ElyxEngine = _DesktopElyxEngine
 	_DesktopElyxEngine.instance = _DesktopElyxEngine(
 		_DesktopPluginsController.getInstance())
+	from elyxcore.assets import (
+		Asset, AssetNotFoundException, Assets, AssetsDirNotFoundException)
+	from elyxcore.localization import Strings
+	from elyxcore.settings import SettingsController
+	elyxcore.Asset = Asset
+	elyxcore.AssetNotFoundException = AssetNotFoundException
+	elyxcore.Assets = Assets
+	elyxcore.AssetsDirNotFoundException = AssetsDirNotFoundException
+	elyxcore.Strings = Strings
+	elyxcore.SettingsController = SettingsController
 	return ("org", "org.telegram", "org.telegram.messenger", "org.telegram.tgnet",
 		"org.telegram.ui", "org.telegram.ui.ActionBar", "java", "java.lang",
 		"java.util", "java.io", "java.net",
