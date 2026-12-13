@@ -51,6 +51,7 @@
 #include "rpl/producer.h"
 
 #include <memory>
+#include <utility>
 #include <vector>
 
 namespace Ayu::Plugins {
@@ -1005,6 +1006,18 @@ bool HooksActive() {
 
 bool HookMayExist(const QString &kind, const QString &eventName) {
 	return Instance()->mayHaveHook(kind, eventName);
+}
+
+QString DisplayPeerName(
+		int account,
+		qint64 peerId,
+		const QString &name,
+		std::function<void()> changed) {
+	return Instance()->displayPeerName(
+		account,
+		peerId,
+		name,
+		std::move(changed));
 }
 
 void DispatchHook(

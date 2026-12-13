@@ -32,6 +32,9 @@ SUPPORTED_HOOK_TARGETS = {
 	"org.telegram.messenger.LocaleController",
 	"org.telegram.messenger.UserObject",
 }
+SUPPORTED_METHOD_HOOK_TARGETS = {
+	"org.telegram.ui.Cells.DialogCell.buildLayout",
+}
 
 UNSUPPORTED_IMPORTS = {
 	"android.app": "Android Activity and Fragment APIs have no Desktop host.",
@@ -133,7 +136,12 @@ def inspect_source(path: Path) -> Inspection:
             owner = node.args[0]
             value = _static_string(owner, constants)
             if value is not None:
-                hook_targets.add(value.replace("$", "."))
+                target = value.replace("$", ".")
+                if function_name == "get_method" and len(node.args) > 1:
+                    method = _static_string(node.args[1], constants)
+                    if method:
+                        target += "." + method
+                hook_targets.add(target)
         if function_name not in {"find_class", "java_class", "jclass"}:
             continue
         value = _static_string(node.args[0], constants)
@@ -214,7 +222,12 @@ def _scan_python_tree(tree: ast.AST, imports: set[str], references: set[str],
 		if function_name in {"get_method", "get_field", "get_constructor"}:
 			value = _static_string(node.args[0], constants)
 			if value is not None:
-				hook_targets.add(value.replace("$", "."))
+				target = value.replace("$", ".")
+				if function_name == "get_method" and len(node.args) > 1:
+					method = _static_string(node.args[1], constants)
+					if method:
+						target += "." + method
+				hook_targets.add(target)
 		if function_name in {"find_class", "java_class", "jclass"}:
 			value = _static_string(node.args[0], constants)
 			if value is not None:
@@ -239,15 +252,18 @@ def _plugin_compatibility_warnings(references: set[str], metadata: dict[str, Any
 		hook_targets: set[str] | None = None) -> list[str]:
 	warnings = _compatibility_warnings(references)
 	for target in sorted(hook_targets or ()):
-		if target in SUPPORTED_HOOK_TARGETS:
+		if (target in SUPPORTED_HOOK_TARGETS
+				or target in SUPPORTED_METHOD_HOOK_TARGETS
+				or any(target.startswith(supported + ".")
+					for supported in SUPPORTED_HOOK_TARGETS)):
 			continue
 		if target.startswith("org.telegram.ui.Cells."):
-			reason = "Android cell classes are not backed by AyuGram Desktop UI targets."
+			reason = "Android cell UI targets are not backed by AyuGram Desktop equivalents."
 		elif target == "org.telegram.tgnet.TLRPC.Message":
 			reason = "Android TL message fields are not exposed as Desktop reflection targets."
 		else:
 			reason = "This Android hook class has no Desktop reflection target."
-		warnings.append(f"{target}: {reason} Hooks targeting this class will not run.")
+		warnings.append(f"{target}: {reason} Hooks targeting this symbol will not run.")
 	version_warning = sdk_version_warning(metadata)
 	if version_warning:
 		warnings.append(version_warning)

@@ -56,7 +56,13 @@ class PartialHooksDemo(BasePlugin):
 ''')
         self.assertIn("xposed_test", self.runtime._plugins)
         self.assertEqual(len(plugin.handles), 4)
-        self.assertIsNone(plugin.handles[0])
+        self.assertIsNotNone(plugin.handles[0])
+        from hook_utils import find_class
+        user = SimpleNamespace(first_name="Alice Example", last_name="",
+            deleted=False)
+        self.assertEqual(find_class(
+            "org.telegram.ui.Cells.DialogCell").buildLayout(user),
+            "Alice Example")
         self.assertIsNone(plugin.handles[1])
         self.assertIsNotNone(plugin.handles[2])
         self.assertIsNotNone(plugin.handles[3])

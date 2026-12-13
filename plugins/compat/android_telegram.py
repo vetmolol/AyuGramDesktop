@@ -3580,6 +3580,14 @@ class _DesktopLocaleController:
 		return self._Locale()
 
 
+class _DesktopDialogCell:
+	"""Semantic bridge for a Java name lookup used while painting dialog rows."""
+
+	@staticmethod
+	def buildLayout(user):
+		return UserObject.getUserName(user)
+
+
 class _DesktopImageLocation:
 	@staticmethod
 	def getForDocument(document):
@@ -5967,6 +5975,7 @@ def install_modules():
 	tgnet = package("org.telegram.tgnet")
 	ui = package("org.telegram.ui")
 	actionbar = package("org.telegram.ui.ActionBar")
+	cells = package("org.telegram.ui.Cells")
 	components = package("org.telegram.ui.Components")
 	premium = package("org.telegram.ui.Components.Premium")
 	gifts = package("org.telegram.ui.Gifts")
@@ -5977,6 +5986,8 @@ def install_modules():
 	telegram.tgnet = tgnet
 	telegram.ui = ui
 	ui.ActionBar = actionbar
+	ui.Cells = cells
+	cells.DialogCell = _DesktopDialogCell
 	ui.Components = components
 	components.Premium = premium
 	ui.Gifts = gifts

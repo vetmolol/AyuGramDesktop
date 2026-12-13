@@ -68,14 +68,17 @@ class MetadataTests(unittest.TestCase):
                 '        get_method("org.telegram.ui.Cells.DialogCell", "buildLayout"),\n'
                 '        get_method("org.telegram.messenger.UserObject", "getUserName"),\n'
                 '        lambda chain: chain.proceed())\n'
+                '    get_method("org.telegram.ui.Cells.ChatMessageCell", "measureTime")\n'
                 '    get_field("org.telegram.tgnet.TLRPC$Message", "views")\n',
                 encoding="utf-8")
             warnings = inspect_source(path).compatibility_warnings
-            self.assertTrue(any("DialogCell" in warning
-                and "Hooks targeting this class will not run" in warning
+            self.assertFalse(any("DialogCell.buildLayout" in warning
+                for warning in warnings))
+            self.assertTrue(any("ChatMessageCell.measureTime" in warning
+                and "Hooks targeting this symbol will not run" in warning
                 for warning in warnings))
             self.assertTrue(any("TLRPC.Message" in warning
-                and "Hooks targeting this class will not run" in warning
+                and "Hooks targeting this symbol will not run" in warning
                 for warning in warnings))
             self.assertFalse(any("UserObject" in warning for warning in warnings))
 
@@ -94,8 +97,7 @@ class MetadataTests(unittest.TestCase):
                 '        lambda chain: chain.proceed())\n',
                 encoding="utf-8")
             warnings = inspect_source(path).compatibility_warnings
-            self.assertTrue(any("org.telegram.ui.Cells.DialogCell" in warning
-                and "Hooks targeting this class will not run" in warning
+            self.assertFalse(any("org.telegram.ui.Cells.DialogCell" in warning
                 for warning in warnings))
             self.assertFalse(any("load_target" in warning for warning in warnings))
 

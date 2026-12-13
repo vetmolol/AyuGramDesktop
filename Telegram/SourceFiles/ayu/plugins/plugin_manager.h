@@ -2,7 +2,9 @@
 
 #include "ayu/plugins/plugin_worker.h"
 
+#include <QtCore/QHash>
 #include <QtCore/QJsonArray>
+#include <QtCore/QJsonObject>
 #include <QtCore/QJsonValue>
 #include <QtCore/QList>
 #include <QtCore/QSet>
@@ -53,6 +55,8 @@ public:
 		QJsonArray args, bool global, Callback callback);
 	bool connectionStateChanged(int account, int state, Callback callback);
 	bool accountContextChanged(int account, QJsonObject context, Callback callback);
+	QString displayPeerName(int account, qint64 peerId, const QString &name,
+		std::function<void()> changed);
 	void stop();
 
 private:
@@ -61,6 +65,9 @@ private:
 
 	Worker _worker;
 	QSet<QString> _knownUnobservedEvents;
+	QHash<QString, QString> _peerNameCache;
+	QHash<QString, int> _peerNamePending;
+	int _hookGeneration = 0;
 	bool _hasIntentHandlers = false;
 };
 

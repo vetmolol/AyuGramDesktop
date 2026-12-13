@@ -1342,6 +1342,31 @@ class PluginRuntime:
         JSON snapshots for the full-chat request bridge are exposed as
         attribute objects to match the Python SDK's object callbacks.
         """
+        if kind == "ui_transform":
+            if event_name != "peer_name" or not isinstance(payload, dict):
+                raise ValueError(f"Unsupported plugin UI transform: {event_name!r}")
+            name = payload.get("name")
+            if not isinstance(name, str) or len(name) > 4096:
+                raise TypeError("peer_name transform requires a string name")
+            from client_utils import account_scope
+            from hook_utils import find_class
+            from xposed import has_call_site_hook
+            target = find_class("org.telegram.ui.Cells.DialogCell")
+            user_object = find_class("org.telegram.messenger.UserObject")
+            if target is None:
+                raise RuntimeError("Desktop dialog-name hook target is unavailable")
+            target_owner = getattr(target, "_target", target)
+            user_owner = getattr(user_object, "_target", user_object)
+            user = types.SimpleNamespace(first_name=name, last_name="",
+                deleted=False)
+            with account_scope(account):
+                result = target.buildLayout(user)
+            transformed = result if isinstance(result, str) else name
+            plugins = [plugin.id for plugin, _module_name in self._plugins.values()
+                if has_call_site_hook(plugin, target_owner, "buildLayout",
+                    user_owner, "getUserName")]
+            return {"name": transformed, "plugins": plugins}
+
         callbacks = {
             "pre_request": "pre_request_hook",
             "post_request": "post_request_hook",

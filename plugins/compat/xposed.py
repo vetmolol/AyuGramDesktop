@@ -1024,6 +1024,25 @@ def hook_call_site(plugin, in_method, callee, callback, occurrence=-1, priority=
     return handle
 
 
+def has_call_site_hook(plugin, caller, caller_name, callee, callee_name):
+    """Return whether a plugin installed a call-site hook for this bridge."""
+    target = _targets.get((callee, callee_name))
+    if target is None:
+        return False
+    try:
+        descriptor = inspect.getattr_static(caller, caller_name)
+    except (AttributeError, TypeError):
+        return False
+    function = descriptor.__func__ if isinstance(
+        descriptor, (staticmethod, classmethod)) else descriptor
+    code = getattr(function, "__code__", None)
+    if code is None:
+        return False
+    return any(record.plugin is plugin
+        and record.caller_code is code
+        for record in target["call_site_records"])
+
+
 def hook_return_value(plugin, in_method, callback, occurrence=-1, priority=0):
     if not isinstance(in_method, MethodReference):
         plugin.logger.warning(

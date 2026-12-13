@@ -2787,6 +2787,29 @@ class Plugin(BasePlugin):
         self.assertEqual(plugin.semaphore_permits, 1)
         self.assertEqual(plugin.cached_value, "SDK")
 
+    def test_ui_peer_name_transform_dispatches_exteragram_call_site_hook(self):
+        path = self.plugin("peer_name_hook", '''
+from base_plugin import BasePlugin
+from hook_utils import get_method
+class Plugin(BasePlugin):
+    def on_plugin_load(self):
+        self.handle = self.hook_call_site(
+            get_method("org.telegram.ui.Cells.DialogCell", "buildLayout"),
+            get_method("org.telegram.messenger.UserObject", "getUserName",
+                "org.telegram.tgnet.TLRPC$User"),
+            lambda chain: "✦ " + chain.proceed())
+''')
+        self.runtime.load(path)
+        result = self.runtime.dispatch_event_hook("ui_transform", "peer_name",
+            3, {"name": "Alice Example", "peer_id": 42})
+        self.assertEqual(result, {
+            "name": "✦ Alice Example", "plugins": ["peer_name_hook"]})
+
+    def test_ui_peer_name_transform_without_matching_hook_keeps_name(self):
+        result = self.runtime.dispatch_event_hook("ui_transform", "peer_name",
+            3, {"name": "Alice Example", "peer_id": 42})
+        self.assertEqual(result, {"name": "Alice Example", "plugins": []})
+
     def test_registered_update_and_request_hooks_are_dispatched_in_priority_order(self):
         path = self.plugin("event_hooks", '''
 from base_plugin import BasePlugin, HookResult
