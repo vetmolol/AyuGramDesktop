@@ -3609,6 +3609,10 @@ class _DesktopImageLocation:
 	def getForDocument(document):
 		return SimpleNamespace(document=document)
 
+	@staticmethod
+	def getForPath(path):
+		return SimpleNamespace(path=os.fspath(path))
+
 
 class _DesktopRlottieImageView(ImageView):
 	def setAnimation(self, *_args):

@@ -157,6 +157,63 @@ class Probe(BasePlugin):
         finally:
             runtime.close()
 
+    def test_public_elyx_raster_asset_helpers_on_desktop(self):
+        try:
+            from PIL import Image
+        except ImportError:
+            self.skipTest("Pillow is required for Elyx raster asset adapters")
+        import io
+
+        from android_telegram import install_modules
+        install_modules()
+        image_bytes = io.BytesIO()
+        Image.new("RGBA", (2, 3), (10, 20, 30, 255)).save(
+            image_bytes, format="PNG")
+        self.write_archive({
+            "refmap.yaml": json.dumps({
+                "metainfo": "metainfo.yaml", "main": "src/main.py",
+                "assets": "assets",
+            }),
+            "metainfo.yaml": json.dumps({
+                "__id__": "elyx_probe", "__name__": "Elyx Probe",
+                "__version__": "1.2",
+            }),
+            "assets/logo.png": image_bytes.getvalue(),
+            "src/main.py": '''
+from base_plugin import BasePlugin, HookResult, HookStrategy
+from elyx import assets
+__id__ = "elyx_probe"
+__name__ = "Elyx Probe"
+class Probe(BasePlugin):
+    def on_plugin_load(self): self.add_on_send_message_hook()
+    def on_send_message_hook(self, account, params):
+        drawable = assets.logo.to_bitmap_drawable(width=4)
+        bitmap = drawable.getBitmap()
+        location = assets.logo.to_image_location()
+        params.message += f"|{drawable.getIntrinsicWidth()}x{drawable.getIntrinsicHeight()}"
+        params.message += f"|{bitmap.getWidth()}x{bitmap.getHeight()}|{location.path}"
+        return HookResult(strategy=HookStrategy.MODIFY, params=params)
+''',
+        })
+        runtime = PluginRuntime()
+        try:
+            runtime.load(self.archive, dependency_requirements=[])
+            result = runtime.send_message(0, "hello")
+            self.assertEqual(result["message"],
+                f"hello|4x6|4x6|{runtime._extracts['elyx_probe'] / 'assets' / 'logo.png'}")
+            from elyxcore.assets import Asset
+            drawable = Asset(runtime._extracts["elyx_probe"] / "assets",
+                "logo.png", "logo").to_drawable()
+            drawable.setBounds((1, 2, 5, 8))
+            drawable.setAlpha(128)
+            self.assertEqual(drawable.getBounds(), (1, 2, 5, 8))
+            self.assertEqual(drawable.getAlpha(), 128)
+            with self.assertRaisesRegex(NotImplementedError,
+                    "Canvas drawing is unavailable"):
+                drawable.draw(None)
+        finally:
+            runtime.close()
+
     def test_public_elyx_callback_helpers_and_safe_mvel_subset(self):
         from android_telegram import install_modules
         install_modules()

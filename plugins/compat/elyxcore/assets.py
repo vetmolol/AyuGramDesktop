@@ -1,13 +1,66 @@
 # This compatibility layer is derived from the exteraGram plugin SDK.
 # Copyright @exteraGram, 2022-2026. Licensed under GPL-3.0-or-later with the
 # additional terms in exteraGram's ADDITIONAL_TERMS.md.
-"""Filesystem-backed Elyx assets; Android drawable conversion is unavailable."""
+"""Filesystem-backed Elyx assets and raster adapters for Desktop plugins."""
 
 from __future__ import annotations
 
 import json
 import string
 from pathlib import Path
+
+
+_MAX_BITMAP_EDGE = 4096
+_MAX_BITMAP_PIXELS = 16_777_216
+
+
+class DesktopBitmapDrawable:
+	"""Raster bitmap facade for Elyx code that reads drawable dimensions."""
+
+	def __init__(self, bitmap):
+		self._bitmap = bitmap
+		self._bounds = (0, 0, bitmap.getWidth(), bitmap.getHeight())
+		self._alpha = 255
+
+	def getBitmap(self):
+		return self._bitmap
+
+	def getIntrinsicWidth(self):
+		return self._bitmap.getWidth()
+
+	def getIntrinsicHeight(self):
+		return self._bitmap.getHeight()
+
+	def getBounds(self):
+		return self._bounds
+
+	def setBounds(self, left, top=None, right=None, bottom=None):
+		if top is None and right is None and bottom is None:
+			try:
+				left, top, right, bottom = left
+			except (TypeError, ValueError):
+				raise TypeError("bounds must be a four-item sequence") from None
+		values = (left, top, right, bottom)
+		if any(isinstance(value, bool) or not isinstance(value, int)
+				for value in values):
+			raise TypeError("bounds must contain integers")
+		if right < left or bottom < top:
+			raise ValueError("bounds right and bottom must not precede left and top")
+		self._bounds = values
+
+	def setAlpha(self, alpha):
+		if isinstance(alpha, bool) or not isinstance(alpha, int):
+			raise TypeError("alpha must be an integer")
+		if not 0 <= alpha <= 255:
+			raise ValueError("alpha must be in range 0..255")
+		self._alpha = alpha
+
+	def getAlpha(self):
+		return self._alpha
+
+	def draw(self, *_args, **_kwargs):
+		raise NotImplementedError(
+			"Android Canvas drawing is unavailable on AyuGram Desktop")
 
 
 def normalize_name(name):
@@ -89,17 +142,50 @@ class Asset:
 		except UnicodeDecodeError:
 			return self.content_bytes()
 
-	def _no_desktop_drawable(self, *_args, **_kwargs):
-		raise NotImplementedError(
-			"Elyx Android drawable conversion is unavailable on AyuGram Desktop")
+	def to_image_location(self):
+		from android_telegram import _DesktopImageLocation
+		return _DesktopImageLocation.getForPath(self.path_str)
 
-	to_image_location = _no_desktop_drawable
-	to_drawable = _no_desktop_drawable
-	to_bitmap_drawable = _no_desktop_drawable
-	to_lottie_drawable = _no_desktop_drawable
-	to_svg_drawable = _no_desktop_drawable
-	to_svg_thumb = _no_desktop_drawable
-	to_svg_bitmap = _no_desktop_drawable
+	def to_bitmap_drawable(self, width=None, height=None):
+		from PIL import Image
+		from android_telegram import _DesktopBitmap
+
+		if width is not None and (isinstance(width, bool)
+				or not isinstance(width, int) or not 1 <= width <= _MAX_BITMAP_EDGE):
+			raise ValueError(f"width must be an integer in 1..{_MAX_BITMAP_EDGE}")
+		if height is not None and (isinstance(height, bool)
+				or not isinstance(height, int) or not 1 <= height <= _MAX_BITMAP_EDGE):
+			raise ValueError(f"height must be an integer in 1..{_MAX_BITMAP_EDGE}")
+		with Image.open(self.path) as source:
+			if source.width * source.height > _MAX_BITMAP_PIXELS:
+				raise ValueError("Asset image exceeds the Desktop pixel limit")
+			source.load()
+			image = source.convert("RGBA")
+		if width is not None or height is not None:
+			old_width, old_height = image.size
+			if width is None:
+				width = max(1, round(old_width * height / old_height))
+			elif height is None:
+				height = max(1, round(old_height * width / old_width))
+			if width * height > _MAX_BITMAP_PIXELS:
+				image.close()
+				raise ValueError("Requested bitmap exceeds the Desktop pixel limit")
+			resized = image.resize((width, height), Image.Resampling.LANCZOS)
+			image.close()
+			image = resized
+		return DesktopBitmapDrawable(_DesktopBitmap(image))
+
+	def to_drawable(self):
+		return self.to_bitmap_drawable()
+
+	def _no_desktop_vector(self, *_args, **_kwargs):
+		raise NotImplementedError(
+			"Elyx SVG and Lottie rendering is unavailable on AyuGram Desktop")
+
+	to_lottie_drawable = _no_desktop_vector
+	to_svg_drawable = _no_desktop_vector
+	to_svg_thumb = _no_desktop_vector
+	to_svg_bitmap = _no_desktop_vector
 
 	def __repr__(self):
 		return f"<Elyx.Asset name={self.name} path={self.path_str}>"
