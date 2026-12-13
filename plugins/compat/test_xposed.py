@@ -84,6 +84,23 @@ class PartialHooksDemo(BasePlugin):
             1, {"peer_id": 9, "message_id": 42, "views": 13})
         self.assertEqual(result, {"views": 130, "plugins": ["xposed_test"]})
 
+    def test_partial_return_hook_bridges_user_status(self):
+        plugin = self._plugin('''
+from base_plugin import BasePlugin
+from hook_utils import get_method
+class PartialHooksDemo(BasePlugin):
+    def on_plugin_load(self):
+        self.handle = self.hook_return_value(
+            get_method("org.telegram.messenger.LocaleController",
+                "formatUserStatus", "int", "user", "boolean", "boolean",
+                "boolean"), lambda chain: "◷ " + chain.proceed())
+''')
+        self.assertIsNotNone(plugin.handle)
+        result = self.runtime.dispatch_event_hook("ui_transform", "user_status",
+            1, {"peer_id": 9, "status": "last seen recently"})
+        self.assertEqual(result, {"status": "◷ last seen recently",
+            "plugins": ["xposed_test"]})
+
     def test_partial_hooks_demo_supported_locale_hooks_are_callable(self):
         plugin = self._plugin('''
 from base_plugin import BasePlugin

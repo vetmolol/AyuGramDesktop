@@ -2832,6 +2832,28 @@ class Plugin(BasePlugin):
             3, {"peer_id": 42, "message_id": 81, "views": 7})
         self.assertEqual(result, {"views": 7, "plugins": []})
 
+    def test_ui_user_status_transform_dispatches_partial_return_hook(self):
+        path = self.plugin("user_status_hook", '''
+from base_plugin import BasePlugin
+from hook_utils import get_method
+class Plugin(BasePlugin):
+    def on_plugin_load(self):
+        self.handle = self.hook_return_value(
+            get_method("org.telegram.messenger.LocaleController",
+                "formatUserStatus", "int", "user", "boolean", "boolean",
+                "boolean"), lambda chain: "◷ " + chain.proceed())
+''')
+        self.runtime.load(path)
+        result = self.runtime.dispatch_event_hook("ui_transform", "user_status",
+            3, {"peer_id": 42, "status": "last seen recently"})
+        self.assertEqual(result, {"status": "◷ last seen recently",
+            "plugins": ["user_status_hook"]})
+
+    def test_ui_user_status_transform_without_matching_hook_keeps_status(self):
+        result = self.runtime.dispatch_event_hook("ui_transform", "user_status",
+            3, {"peer_id": 42, "status": "last seen recently"})
+        self.assertEqual(result, {"status": "last seen recently", "plugins": []})
+
     def test_registered_update_and_request_hooks_are_dispatched_in_priority_order(self):
         path = self.plugin("event_hooks", '''
 from base_plugin import BasePlugin, HookResult

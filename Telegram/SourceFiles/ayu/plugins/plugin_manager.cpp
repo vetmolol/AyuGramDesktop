@@ -24,6 +24,8 @@ void Manager::invalidateHookCache() {
 	_peerNamePending.clear();
 	_messageViewsCache.clear();
 	_messageViewsPending.clear();
+	_userStatusCache.clear();
+	_userStatusPending.clear();
 	++_hookGeneration;
 }
 
@@ -343,6 +345,58 @@ int Manager::displayMessageViews(
 		_messageViewsPending.remove(key);
 	}
 	return views;
+}
+
+QString Manager::displayUserStatus(
+		int account,
+		qint64 peerId,
+		const QString &status,
+		std::function<void()> changed) {
+	if (status.isEmpty() || !active()
+		|| !mayHaveHook(QStringLiteral("ui_transform"),
+			QStringLiteral("user_status"))) {
+		return status;
+	}
+	const auto key = QString::number(account) + QLatin1Char('\n')
+		+ QString::number(peerId) + QLatin1Char('\n') + status;
+	if (_userStatusCache.contains(key)) {
+		return _userStatusCache.value(key);
+	} else if (_userStatusPending.contains(key)) {
+		return status;
+	}
+	const auto generation = _hookGeneration;
+	_userStatusPending.insert(key, generation);
+	const auto accepted = pluginHook(QStringLiteral("ui_transform"),
+		QStringLiteral("user_status"), account,
+		QJsonObject{
+			{QStringLiteral("peer_id"), double(peerId)},
+			{QStringLiteral("status"), status},
+		}, QJsonValue(),
+		[this, key, status, generation, changed = std::move(changed)](
+				QJsonObject response) mutable {
+			if (_userStatusPending.value(key, -1) == generation) {
+				_userStatusPending.remove(key);
+			}
+			if (generation != _hookGeneration) {
+				return;
+			}
+			auto result = status;
+			if (response.value(QStringLiteral("ok")).toBool()) {
+				const auto value = response.value(QStringLiteral("result"))
+					.toObject().value(QStringLiteral("status"));
+				if (value.isString()) {
+					result = value.toString();
+				}
+			}
+			_userStatusCache.insert(key, result);
+			if (result != status && changed) {
+				changed();
+			}
+	});
+	if (!accepted && _userStatusPending.value(key, -1) == generation) {
+		_userStatusPending.remove(key);
+	}
+	return status;
 }
 
 bool Manager::appEvent(const QString &event, Callback callback) {

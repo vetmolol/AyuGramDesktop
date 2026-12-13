@@ -1394,6 +1394,24 @@ class PluginRuntime:
                     if has_field_read_hook(plugin, target_owner, "measureTime",
                         _DesktopTLRPCMessage, "views")]
                 return {"views": transformed, "plugins": plugins}
+            if event_name == "user_status":
+                status = payload.get("status")
+                if not isinstance(status, str) or len(status) > 4096:
+                    raise TypeError("user_status transform requires a string status")
+                from android_telegram import _DesktopLocaleController
+                from xposed import has_return_value_hook
+                target = find_class("org.telegram.messenger.LocaleController")
+                if target is None:
+                    raise RuntimeError("Desktop user-status hook target is unavailable")
+                target_owner = getattr(target, "_target", target)
+                with account_scope(account):
+                    result = target.formatUserStatus(0, {"status": status},
+                        False, False, False)
+                transformed = result if isinstance(result, str) else status
+                plugins = [plugin.id for plugin, _module_name in self._plugins.values()
+                    if has_return_value_hook(plugin, _DesktopLocaleController,
+                        "formatUserStatus")]
+                return {"status": transformed, "plugins": plugins}
             raise ValueError(f"Unsupported plugin UI transform: {event_name!r}")
 
         callbacks = {

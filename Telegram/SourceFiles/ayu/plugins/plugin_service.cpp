@@ -1034,6 +1034,18 @@ int DisplayMessageViews(
 		std::move(changed));
 }
 
+QString DisplayUserStatus(
+		int account,
+		qint64 peerId,
+		const QString &status,
+		std::function<void()> changed) {
+	return Instance()->displayUserStatus(
+		account,
+		peerId,
+		status,
+		std::move(changed));
+}
+
 void DispatchHook(
 		const QString &kind,
 		int account,

@@ -59,6 +59,8 @@ public:
 		std::function<void()> changed);
 	int displayMessageViews(int account, qint64 peerId, qint64 messageId,
 		int views, std::function<void()> changed);
+	QString displayUserStatus(int account, qint64 peerId,
+		const QString &status, std::function<void()> changed);
 	void stop();
 
 private:
@@ -71,6 +73,8 @@ private:
 	QHash<QString, int> _peerNamePending;
 	QHash<QString, int> _messageViewsCache;
 	QHash<QString, int> _messageViewsPending;
+	QHash<QString, QString> _userStatusCache;
+	QHash<QString, int> _userStatusPending;
 	int _hookGeneration = 0;
 	bool _hasIntentHandlers = false;
 };

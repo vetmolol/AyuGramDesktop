@@ -1062,6 +1062,13 @@ def has_field_read_hook(plugin, caller, caller_name, owner, field_name):
 		for record in state["read"])
 
 
+def has_return_value_hook(plugin, owner, method_name):
+	"""Return whether the plugin hooks returns from this shim method."""
+	target = _targets.get((owner, method_name))
+	return bool(target and any(record.plugin is plugin
+		for record in target["partial_records"]))
+
+
 def hook_return_value(plugin, in_method, callback, occurrence=-1, priority=0):
     if not isinstance(in_method, MethodReference):
         plugin.logger.warning(
