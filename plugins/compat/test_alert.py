@@ -240,6 +240,19 @@ class Dialog(BasePlugin):
 		plugin = self.runtime._plugins["dialog"][0]
 		self.assertIsNone(plugin.builder.get_button(-1))
 
+	def test_theme_color_key_styles_buttons_in_native_dialog(self):
+		from ui.alert import AlertDialogBuilder
+		from runtime import _plugin_scope
+		plugin = self.runtime._plugins["dialog"][0]
+		builder = AlertDialogBuilder(None)
+		builder.set_dialog_button_color_key("key_text_RedBold")
+		builder.set_positive_button("Continue")
+		with collect_effects() as effects, _plugin_scope(plugin):
+			builder.show()
+		self.assertEqual(effects[0]["buttons"][0]["text_color"], 0xFFE53935)
+		dispatch(self.runtime, {"op": "alert_dialog_closed",
+			"dialog_id": effects[0]["dialog_id"], "cancelled": False})
+
 	def test_android_custom_view_serializes_and_routes_native_actions(self):
 		self.runtime.set_selected_account(0)
 		effect = self._show(row=4)
