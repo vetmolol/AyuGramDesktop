@@ -943,13 +943,14 @@ void NewsList::addMember(
 
 not_null<Ui::NewsRow*> NewsList::createRow(not_null<HistoryItem*> item) {
 	const auto created = std::make_shared<Ui::NewsRow*>();
-	_rows.push_back(std::make_unique<Ui::NewsRow>(item, [=] {
-		if (*created && ranges::any_of(_rows, [=](const auto &row) {
-				return row.get() == *created;
-			})) {
-			repaintRow(*created);
-		}
-	}));
+	_rows.push_back(std::make_unique<Ui::NewsRow>(item,
+		crl::guard(this, [this, created] {
+			if (*created && ranges::any_of(_rows, [=](const auto &row) {
+					return row.get() == *created;
+				})) {
+				repaintRow(*created);
+			}
+		})));
 	const auto result = _rows.back().get();
 	*created = result;
 	return result;
