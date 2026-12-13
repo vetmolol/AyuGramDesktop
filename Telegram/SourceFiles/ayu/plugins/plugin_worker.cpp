@@ -151,6 +151,30 @@ std::optional<qint64> SafeJsonInteger(const QJsonValue &value) {
 	return static_cast<qint64>(number);
 }
 
+void ApplyPluginViewStyle(QWidget *widget) {
+	auto style = widget->property("ayugramDrawableStyle").toString();
+	auto ok = false;
+	const auto background = widget->property(
+		"ayugramBackgroundColor").toLongLong(&ok);
+	if (ok && background >= 0 && background <= 0xFFFFFFFFLL) {
+		style += QStringLiteral("background-color: %1;").arg(
+			QColor::fromRgba(static_cast<QRgb>(background)).name(QColor::HexArgb));
+	}
+	const auto textColor = widget->property("ayugramTextColor").toLongLong(&ok);
+	if (ok && textColor >= 0 && textColor <= 0xFFFFFFFFLL) {
+		style += QStringLiteral("color: %1;").arg(
+			QColor::fromRgba(static_cast<QRgb>(textColor)).name(QColor::HexArgb));
+	}
+	style += widget->property("ayugramExtraStyle").toString();
+	widget->setStyleSheet(style);
+}
+
+void AppendPluginViewStyle(QWidget *widget, const QString &extra) {
+	widget->setProperty("ayugramExtraStyle",
+		widget->property("ayugramExtraStyle").toString() + extra);
+	ApplyPluginViewStyle(widget);
+}
+
 QPixmap PluginImagePixmap(const QJsonValue &value) {
 	if (!value.isString()
 		|| value.toString().size() > (kMaxPluginImageData * 4 / 3 + 8)) {
@@ -490,7 +514,8 @@ QWidget *BuildAlertView(
 		if (!pixmap.isNull()) image->setPixmap(pixmap);
 		const auto radius = spec.value(QStringLiteral("round_radius")).toInt();
 		if (radius > 0) {
-			image->setStyleSheet(QStringLiteral("border-radius: %1px;").arg(radius));
+			AppendPluginViewStyle(image,
+				QStringLiteral("border-radius: %1px;").arg(radius));
 		}
 		widget = image;
 	} else if (type == QStringLiteral("check_box")) {
@@ -553,9 +578,18 @@ QWidget *BuildAlertView(
 	}
 	widget->setProperty("ayugramViewType", type);
 	views.insert(*id, widget);
-	const auto drawableStyle = PluginDrawableStyle(
-		spec.value(QStringLiteral("background")));
-	if (!drawableStyle.isEmpty()) widget->setStyleSheet(drawableStyle);
+	widget->setProperty("ayugramDrawableStyle", PluginDrawableStyle(
+		spec.value(QStringLiteral("background"))));
+	const auto backgroundColor = SafeJsonInteger(
+		spec.value(QStringLiteral("background_color")));
+	widget->setProperty("ayugramBackgroundColor", backgroundColor
+		? QVariant::fromValue<qint64>(*backgroundColor)
+		: QVariant());
+	const auto textColor = SafeJsonInteger(spec.value(QStringLiteral("text_color")));
+	widget->setProperty("ayugramTextColor", textColor
+		? QVariant::fromValue<qint64>(*textColor)
+		: QVariant());
+	ApplyPluginViewStyle(widget);
 	const auto padding = spec.value(QStringLiteral("padding")).toArray();
 	if (padding.size() == 4) {
 		widget->setContentsMargins(padding.at(0).toInt(),
@@ -564,15 +598,6 @@ QWidget *BuildAlertView(
 	}
 	const auto enabled = spec.value(QStringLiteral("enabled"));
 	if (enabled.isBool()) widget->setEnabled(enabled.toBool());
-	const auto backgroundColor = SafeJsonInteger(
-		spec.value(QStringLiteral("background_color")));
-	if (backgroundColor && *backgroundColor >= 0
-		&& *backgroundColor <= 0xFFFFFFFFLL) {
-		widget->setStyleSheet(widget->styleSheet()
-			+ QStringLiteral("background-color: %1;").arg(
-				QColor::fromRgba(static_cast<QRgb>(*backgroundColor))
-					.name(QColor::HexArgb)));
-	}
 	const auto visibility = spec.value(QStringLiteral("visibility")).toInt(0);
 	widget->setVisible(visibility == 0);
 	const auto layout = spec.value(QStringLiteral("layout")).toObject();
@@ -580,11 +605,6 @@ QWidget *BuildAlertView(
 	if (height > 0) widget->setFixedHeight(height);
 	const auto width = layout.value(QStringLiteral("width")).toInt(-2);
 	if (width > 0) widget->setFixedWidth(width);
-	const auto color = SafeJsonInteger(spec.value(QStringLiteral("text_color")));
-	if (color && *color >= 0 && *color <= 0xFFFFFFFFLL) {
-		widget->setStyleSheet(QStringLiteral("color: %1;").arg(
-			QColor::fromRgba(static_cast<QRgb>(*color)).name(QColor::HexArgb)));
-	}
 	if (auto checkbox = qobject_cast<QCheckBox*>(widget)) {
 		const auto tint = spec.value(QStringLiteral("button_tint")).toObject();
 		const auto colors = tint.value(QStringLiteral("colors")).toArray();
@@ -594,8 +614,7 @@ QWidget *BuildAlertView(
 			if (unchecked && checked
 				&& *unchecked >= 0 && *unchecked <= 0xFFFFFFFFLL
 				&& *checked >= 0 && *checked <= 0xFFFFFFFFLL) {
-				checkbox->setStyleSheet(checkbox->styleSheet()
-					+ QStringLiteral(
+				AppendPluginViewStyle(checkbox, QStringLiteral(
 						"QCheckBox::indicator:unchecked { background-color: %1; }"
 						"QCheckBox::indicator:checked { background-color: %2; }")
 						.arg(QColor::fromRgba(static_cast<QRgb>(*unchecked))
@@ -653,8 +672,8 @@ QWidget *BuildAlertView(
 				: (horizontal & Qt::AlignRight)
 				? QStringLiteral("right")
 				: QStringLiteral("center");
-			button->setStyleSheet(button->styleSheet()
-				+ QStringLiteral("\nQPushButton { text-align: %1; }").arg(textAlign));
+			AppendPluginViewStyle(button,
+				QStringLiteral("\nQPushButton { text-align: %1; }").arg(textAlign));
 		} else if (auto edit = qobject_cast<QLineEdit*>(widget)) {
 			edit->setAlignment(alignment);
 		}
@@ -1002,8 +1021,8 @@ void UpdateAlertViewEffect(const QJsonObject &effect) {
 				: (horizontal & Qt::AlignRight)
 				? QStringLiteral("right")
 				: QStringLiteral("center");
-			button->setStyleSheet(button->styleSheet()
-				+ QStringLiteral("\nQPushButton { text-align: %1; }").arg(textAlign));
+			AppendPluginViewStyle(button,
+				QStringLiteral("\nQPushButton { text-align: %1; }").arg(textAlign));
 		} else if (auto edit = qobject_cast<QLineEdit*>(view.data())) {
 			edit->setAlignment(alignment);
 		}
@@ -1017,8 +1036,23 @@ void UpdateAlertViewEffect(const QJsonObject &effect) {
 	}
 	const auto color = SafeJsonInteger(effect.value(QStringLiteral("text_color")));
 	if (color && *color >= 0 && *color <= 0xFFFFFFFFLL) {
-		view->setStyleSheet(QStringLiteral("color: %1;").arg(
-			QColor::fromRgba(static_cast<QRgb>(*color)).name(QColor::HexArgb)));
+		view->setProperty("ayugramTextColor", QVariant::fromValue<qint64>(*color));
+		ApplyPluginViewStyle(view);
+	}
+	if (effect.contains(QStringLiteral("background"))) {
+		view->setProperty("ayugramDrawableStyle", PluginDrawableStyle(
+			effect.value(QStringLiteral("background"))));
+	}
+	if (effect.contains(QStringLiteral("background_color"))) {
+		const auto background = SafeJsonInteger(
+			effect.value(QStringLiteral("background_color")));
+		view->setProperty("ayugramBackgroundColor", background
+			? QVariant::fromValue<qint64>(*background)
+			: QVariant());
+	}
+	if (effect.contains(QStringLiteral("background"))
+		|| effect.contains(QStringLiteral("background_color"))) {
+		ApplyPluginViewStyle(view);
 	}
 	const auto imageData = effect.value(QStringLiteral("image_data"));
 	if (const auto label = qobject_cast<QLabel*>(view.data())) {

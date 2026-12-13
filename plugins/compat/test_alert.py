@@ -318,6 +318,23 @@ class Dialog(BasePlugin):
 			"dialog_id": effect["dialog_id"], "view_id": link["id"]})
 		self.assertTrue(plugin.get_setting("link_clicked"))
 
+	def test_android_custom_view_background_changes_are_sent_after_show(self):
+		from android_telegram import _AndroidDrawable
+		self.runtime.set_selected_account(0)
+		effect = self._show(row=4)
+		plugin = self.runtime._plugins["dialog"][0]
+		with collect_effects() as effects:
+			plugin.form.setBackground(_AndroidDrawable.GradientDrawable())
+		self.assertEqual(effects[0]["type"], "update_alert_view")
+		self.assertEqual(effects[0]["view_id"], plugin.form.view_id)
+		self.assertEqual(effects[0]["background"]["type"], "GradientDrawable")
+		with collect_effects() as effects:
+			plugin.form.setBackgroundColor(0xFF123456)
+		self.assertEqual(effects, [{"type": "update_alert_view",
+			"dialog_id": effect["dialog_id"], "view_id": plugin.form.view_id,
+			"background": None, "background_color": 0xFF123456,
+			"background_set": True}])
+
 	def test_android_view_features_fail_with_explicit_compatibility_errors(self):
 		from ui.alert import AlertDialogBuilder
 		builder = AlertDialogBuilder(None)
