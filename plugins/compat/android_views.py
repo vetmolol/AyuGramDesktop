@@ -2,10 +2,36 @@
 
 from __future__ import annotations
 
+import base64
+from io import BytesIO
 from itertools import count
 
 
 _ids = count(1)
+_MAX_VIEW_IMAGE_EDGE = 4096
+_MAX_VIEW_IMAGE_PIXELS = 16_777_216
+_MAX_VIEW_IMAGE_BYTES = 4 * 1024 * 1024
+
+
+def _bitmap_png_data(drawable):
+	get_bitmap = getattr(drawable, "getBitmap", None)
+	if not callable(get_bitmap):
+		return None
+	bitmap = get_bitmap()
+	image = getattr(bitmap, "_image", None)
+	if image is None:
+		return None
+	width, height = getattr(image, "size", (0, 0))
+	if (not 1 <= width <= _MAX_VIEW_IMAGE_EDGE
+			or not 1 <= height <= _MAX_VIEW_IMAGE_EDGE
+			or width * height > _MAX_VIEW_IMAGE_PIXELS):
+		raise ValueError("Android image drawable exceeds the Desktop pixel limit")
+	output = BytesIO()
+	image.save(output, format="PNG", optimize=False)
+	data = output.getvalue()
+	if len(data) > _MAX_VIEW_IMAGE_BYTES:
+		raise ValueError("Android image drawable exceeds the 4 MiB dialog limit")
+	return base64.b64encode(data).decode("ascii")
 
 
 class JavaText(str):
@@ -496,16 +522,20 @@ class ImageView(View):
 	def __init__(self, context=None):
 		super().__init__(context)
 		self.drawable = None
+		self.image_data = None
 		self.scale_type = self.ScaleType.FIT_CENTER
 		self.color_filter = None
 
 	def setImageDrawable(self, drawable):
 		self.drawable = drawable
-		self._changed(image_drawable=drawable.__class__.__name__ if drawable else None)
+		self.image_data = _bitmap_png_data(drawable) if drawable else None
+		self._changed(image_drawable=drawable.__class__.__name__ if drawable else None,
+			image_data=self.image_data)
 
 	def setImageResource(self, resource):
 		self.drawable = ("resource", int(resource))
-		self._changed(image_drawable={"resource": int(resource)})
+		self.image_data = None
+		self._changed(image_drawable={"resource": int(resource)}, image_data=None)
 
 	def setScaleType(self, scale_type):
 		if scale_type not in vars(self.ScaleType).values():
@@ -519,6 +549,7 @@ class ImageView(View):
 
 	def _serialize_fields(self):
 		return {**super()._serialize_fields(), "scale_type": self.scale_type,
+			"image_data": self.image_data,
 			"image_drawable": (self.drawable.__class__.__name__
 				if self.drawable is not None and not isinstance(self.drawable, tuple)
 				else self.drawable)}

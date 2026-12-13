@@ -1,14 +1,37 @@
 import tempfile
 import unittest
+import base64
+from io import BytesIO
 from pathlib import Path
 
-from android_views import CheckBox, EditText, LinearLayout, ScrollView, TextView, View
+from android_views import CheckBox, EditText, ImageView, LinearLayout, ScrollView, TextView, View
 from desktop_effects import collect_effects
 from runtime import PluginRuntime
 from worker import dispatch
 
 
 class AlertDialogTests(unittest.TestCase):
+	def test_bitmap_drawable_serializes_as_bounded_png_for_qt_dialog(self):
+		from PIL import Image
+		from android_telegram import _DesktopBitmap
+		from elyxcore.assets import DesktopBitmapDrawable
+		view = ImageView()
+		view.setImageDrawable(DesktopBitmapDrawable(_DesktopBitmap(
+			Image.new("RGBA", (12, 8), (12, 34, 56, 255)))))
+		serialized = view.serialize()
+		self.assertEqual(serialized["type"], "image_view")
+		png = base64.b64decode(serialized["image_data"], validate=True)
+		with Image.open(BytesIO(png)) as image:
+			self.assertEqual(image.size, (12, 8))
+			self.assertEqual(image.getpixel((0, 0)), (12, 34, 56, 255))
+
+	def test_dialog_image_payload_has_an_aggregate_size_limit(self):
+		from ui.alert import _validate_view_image_payload
+		with self.assertRaisesRegex(ValueError, "5 MiB"):
+			_validate_view_image_payload({"children": [
+				{"image_data": "a" * (3 * 1024 * 1024)},
+				{"image_data": "b" * (3 * 1024 * 1024)}]})
+
 	def test_android_view_group_child_access_and_order(self):
 		from android_views import ViewGroup
 		parent = ViewGroup()

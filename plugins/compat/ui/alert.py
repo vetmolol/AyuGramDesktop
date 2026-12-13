@@ -15,6 +15,26 @@ BUTTON_NEUTRAL = -3
 
 _ids = count(1)
 _dialogs = {}
+_MAX_DIALOG_IMAGE_DATA_BYTES = 5 * 1024 * 1024
+
+
+def _validate_view_image_payload(view):
+	if view is None:
+		return
+	total = 0
+	pending = [view]
+	while pending:
+		current = pending.pop()
+		if not isinstance(current, dict):
+			continue
+		image_data = current.get("image_data")
+		if isinstance(image_data, str):
+			total += len(image_data)
+			if total > _MAX_DIALOG_IMAGE_DATA_BYTES:
+				raise ValueError("Android dialog images exceed the 5 MiB payload limit")
+		children = current.get("children")
+		if isinstance(children, list):
+			pending.extend(children)
 
 
 class _DesktopButton:
@@ -282,9 +302,10 @@ class AlertDialogBuilder:
 			raise RuntimeError("AlertDialogBuilder must be shown from a plugin callback")
 		if self._dialog_id is not None:
 			raise RuntimeError("A dismissed dialog builder cannot be shown again")
+		view = self._view.serialize(self) if self._view is not None else None
+		_validate_view_image_payload(view)
 		self._dialog_id = next(_ids)
 		_dialogs[self._dialog_id] = (plugin, self)
-		view = self._view.serialize(self) if self._view is not None else None
 		buttons = []
 		for which, data in self.buttons.items():
 			button = {"which": which, "text": data["text"],

@@ -59,6 +59,9 @@
 #include <QtWidgets/QWidget>
 #include <QtWidgets/QBoxLayout>
 #include <QtCore/QSignalBlocker>
+#include <QtCore/QBuffer>
+#include <QtGui/QImageReader>
+#include <QtGui/QPixmap>
 
 #include <climits>
 #include <algorithm>
@@ -71,6 +74,9 @@ namespace {
 
 constexpr auto kMaxResponseBytes = 8 * 1024 * 1024;
 constexpr auto kMaxPendingRequests = 128;
+constexpr auto kMaxPluginImageData = 4 * 1024 * 1024;
+constexpr auto kMaxPluginImageEdge = 4096;
+constexpr auto kMaxPluginImagePixels = 16'777'216;
 
 QJsonObject Error(const QString &error) {
 	return {{"ok", false}, {"error", error}};
@@ -88,6 +94,29 @@ std::optional<qint64> SafeJsonInteger(const QJsonValue &value) {
 		return std::nullopt;
 	}
 	return static_cast<qint64>(number);
+}
+
+QPixmap PluginImagePixmap(const QJsonValue &value) {
+	if (!value.isString()
+		|| value.toString().size() > (kMaxPluginImageData * 4 / 3 + 8)) {
+		return {};
+	}
+	const auto bytes = QByteArray::fromBase64(value.toString().toLatin1());
+	if (bytes.isEmpty() || bytes.size() > kMaxPluginImageData) return {};
+	auto buffer = QBuffer();
+	buffer.setData(bytes);
+	if (!buffer.open(QIODevice::ReadOnly)) return {};
+	auto reader = QImageReader(&buffer);
+	reader.setDecideFormatFromContent(true);
+	const auto size = reader.size();
+	if (size.width() < 1 || size.height() < 1
+		|| size.width() > kMaxPluginImageEdge
+		|| size.height() > kMaxPluginImageEdge
+		|| qint64(size.width()) * size.height() > kMaxPluginImagePixels) {
+		return {};
+	}
+	const auto image = reader.read();
+	return image.isNull() ? QPixmap() : QPixmap::fromImage(image);
 }
 
 bool AppendTextEntities(TextWithTags &text, const QJsonArray &entities) {
@@ -401,6 +430,9 @@ QWidget *BuildAlertView(
 		auto image = new QLabel(QStringLiteral("□"));
 		image->setAlignment(Qt::AlignCenter);
 		image->setMinimumSize(48, 48);
+		const auto pixmap = PluginImagePixmap(
+			spec.value(QStringLiteral("image_data")));
+		if (!pixmap.isNull()) image->setPixmap(pixmap);
 		const auto radius = spec.value(QStringLiteral("round_radius")).toInt();
 		if (radius > 0) {
 			image->setStyleSheet(QStringLiteral("border-radius: %1px;").arg(radius));
@@ -929,6 +961,19 @@ void UpdateAlertViewEffect(const QJsonObject &effect) {
 	if (color && *color >= 0 && *color <= 0xFFFFFFFFLL) {
 		view->setStyleSheet(QStringLiteral("color: %1;").arg(
 			QColor::fromRgba(static_cast<QRgb>(*color)).name(QColor::HexArgb)));
+	}
+	const auto imageData = effect.value(QStringLiteral("image_data"));
+	if (const auto label = qobject_cast<QLabel*>(view.data())) {
+		if (imageData.isNull()) {
+			label->setPixmap(QPixmap());
+			label->setText(QStringLiteral("□"));
+		} else if (imageData.isString()) {
+			const auto pixmap = PluginImagePixmap(imageData);
+			if (!pixmap.isNull()) {
+				label->setText(QString());
+				label->setPixmap(pixmap);
+			}
+		}
 	}
 }
 
