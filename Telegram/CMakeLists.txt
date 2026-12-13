@@ -3511,6 +3511,31 @@ endif()
 
 set_target_properties(Telegram PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${output_folder})
 
+# Elyx assets need the same QtSvg renderer used by AyuGram's native UI. Keep
+# this small helper beside the application so the isolated Python plugin
+# worker can rasterize SVGs without shipping a second rendering stack.
+find_package(Qt6QOffscreenIntegrationPlugin 6.12 REQUIRED CONFIG
+    PATHS "${Qt6Gui_DIR}"
+    NO_DEFAULT_PATH
+)
+add_executable(AyuPluginAssetRenderer
+    "${CMAKE_CURRENT_SOURCE_DIR}/../plugins/compat/asset_renderer/main.cpp"
+)
+set_target_properties(AyuPluginAssetRenderer PROPERTIES
+    OUTPUT_NAME ayu_plugin_asset_renderer
+)
+set_target_properties(AyuPluginAssetRenderer PROPERTIES
+    RUNTIME_OUTPUT_DIRECTORY "$<TARGET_FILE_DIR:Telegram>"
+)
+target_link_libraries(AyuPluginAssetRenderer PRIVATE
+	Qt6::Core
+	Qt6::Gui
+	Qt6::Svg
+    Qt6::QOffscreenIntegrationPlugin
+    Qt6::QOffscreenIntegrationPlugin_init
+)
+add_dependencies(Telegram AyuPluginAssetRenderer)
+
 if (MSVC)
     target_link_libraries(Telegram
     PRIVATE
@@ -3732,7 +3757,7 @@ if (LINUX AND DESKTOP_APP_USE_PACKAGED)
     configure_file("../lib/xdg/com.ayugram.desktop.service" "${CMAKE_CURRENT_BINARY_DIR}/com.ayugram.desktop.service" @ONLY)
     configure_file("../lib/xdg/com.ayugram.desktop.metainfo.xml" "${CMAKE_CURRENT_BINARY_DIR}/com.ayugram.desktop.metainfo.xml" @ONLY)
     generate_appstream_changelog(Telegram "${CMAKE_SOURCE_DIR}/changelog.txt" "${CMAKE_CURRENT_BINARY_DIR}/com.ayugram.desktop.metainfo.xml")
-    install(TARGETS Telegram RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}" BUNDLE DESTINATION "${CMAKE_INSTALL_BINDIR}")
+    install(TARGETS Telegram AyuPluginAssetRenderer RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}" BUNDLE DESTINATION "${CMAKE_INSTALL_BINDIR}")
     install(FILES "Resources/art/icon16.png" DESTINATION "${CMAKE_INSTALL_DATAROOTDIR}/icons/hicolor/16x16/apps" RENAME "com.ayugram.desktop.png")
     install(FILES "Resources/art/icon16@2x.png" DESTINATION "${CMAKE_INSTALL_DATAROOTDIR}/icons/hicolor/16x16@2/apps" RENAME "com.ayugram.desktop.png")
     install(FILES "Resources/art/icon32.png" DESTINATION "${CMAKE_INSTALL_DATAROOTDIR}/icons/hicolor/32x32/apps" RENAME "com.ayugram.desktop.png")

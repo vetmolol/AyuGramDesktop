@@ -1772,6 +1772,9 @@ class _DesktopTheme:
 		"key_dialogTextBlack": 0xFF202124,
 		"key_dialogTextHint": 0xFF777777,
 		"key_dialogTextLink": 0xFF3390EC,
+		"key_windowBackgroundWhiteBlueIcon": 0xFF3390EC,
+		"key_windowBackgroundWhiteBlueText": 0xFF3390EC,
+		"key_windowBackgroundWhiteGrayText": 0xFF707579,
 		"key_checkbox": 0xFF8A8A8A,
 		"key_checkboxCheck": 0xFF3390EC,
 	}

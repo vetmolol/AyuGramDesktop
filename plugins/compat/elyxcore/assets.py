@@ -6,8 +6,10 @@
 from __future__ import annotations
 
 import json
+import math
 import os
 import string
+import subprocess
 import tempfile
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -19,6 +21,8 @@ _MAX_BITMAP_EDGE = 4096
 _MAX_BITMAP_PIXELS = 16_777_216
 _MAX_REMOTE_ASSET_BYTES = 20 * 1024 * 1024
 _REMOTE_ASSET_TIMEOUT_SECONDS = 15
+_MAX_SVG_SCALE = 16.0
+_SVG_RENDER_TIMEOUT_SECONDS = 15
 
 
 class DesktopBitmapDrawable:
@@ -255,14 +259,72 @@ class Asset:
 	def to_drawable(self):
 		return self.to_bitmap_drawable()
 
-	def _no_desktop_vector(self, *_args, **_kwargs):
-		raise NotImplementedError(
-			"Elyx SVG and Lottie rendering is unavailable on AyuGram Desktop")
+	def _render_svg(self, width=None, height=None, tint=None, scale=1.0):
+		from android_telegram import _DesktopBitmap
 
-	to_lottie_drawable = _no_desktop_vector
-	to_svg_drawable = _no_desktop_vector
-	to_svg_thumb = _no_desktop_vector
-	to_svg_bitmap = _no_desktop_vector
+		for label, value in (("width", width), ("height", height)):
+			if value is not None and (isinstance(value, bool)
+					or not isinstance(value, int)
+					or not 1 <= value <= _MAX_BITMAP_EDGE):
+				raise ValueError(
+					f"{label} must be an integer in 1..{_MAX_BITMAP_EDGE}")
+		if isinstance(scale, bool) or not isinstance(scale, (int, float)) \
+				or not math.isfinite(scale) or not 0 < scale <= _MAX_SVG_SCALE:
+			raise ValueError(f"scale must be a finite number in 0..{_MAX_SVG_SCALE}")
+		if tint is not None and (isinstance(tint, bool)
+				or not isinstance(tint, int) or not 0 <= tint <= 0xFFFFFFFF):
+			raise ValueError("tint must be an ARGB integer")
+		if self.ext.lower() != "svg":
+			raise ValueError(f"Expected an SVG asset, got .{self.ext or 'unknown'}")
+		renderer = _svg_renderer_executable()
+		arguments = [renderer, self.path_str, str(width or 0), str(height or 0),
+			"none" if tint is None else f"{tint:08x}", str(float(scale))]
+		kwargs = {
+			"stdout": subprocess.PIPE,
+			"stderr": subprocess.PIPE,
+			"timeout": _SVG_RENDER_TIMEOUT_SECONDS,
+			"check": False,
+		}
+		if os.name == "nt":
+			kwargs["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+		try:
+			result = subprocess.run(arguments, **kwargs)
+		except subprocess.TimeoutExpired as error:
+			raise TimeoutError("SVG rendering exceeded the 15 second time limit") from error
+		if result.returncode:
+			reason = result.stderr.decode("utf-8", errors="replace").strip()
+			raise ValueError(reason or "QtSvg could not render this asset")
+		if len(result.stdout) < 14 or result.stdout[:6] != b"AYSVG1":
+			raise ValueError("QtSvg returned an invalid bitmap response")
+		bitmap_width = int.from_bytes(result.stdout[6:10], "big")
+		bitmap_height = int.from_bytes(result.stdout[10:14], "big")
+		if not 1 <= bitmap_width <= _MAX_BITMAP_EDGE \
+				or not 1 <= bitmap_height <= _MAX_BITMAP_EDGE \
+				or bitmap_width * bitmap_height > _MAX_BITMAP_PIXELS \
+				or len(result.stdout) != 14 + bitmap_width * bitmap_height * 4:
+			raise ValueError("QtSvg returned an invalid or oversized bitmap")
+		from PIL import Image
+		image = Image.frombytes("RGBA", (bitmap_width, bitmap_height),
+			result.stdout[14:])
+		return _DesktopBitmap(image)
+
+	def to_svg_bitmap(self, width=None, height=None, white=False):
+		if not isinstance(white, bool):
+			raise TypeError("white must be a boolean")
+		return self._render_svg(width, height,
+			tint=0xFFFFFFFF if white else None)
+
+	def to_svg_drawable(self):
+		return DesktopBitmapDrawable(self._render_svg())
+
+	def to_svg_thumb(self, theme_key, scale=1.0):
+		from org.telegram.ui.ActionBar import Theme
+		color = Theme.getColor(theme_key)
+		return self._render_svg(tint=color, scale=scale)
+
+	def to_lottie_drawable(self, *_args, **_kwargs):
+		raise NotImplementedError(
+			"Animated Elyx Lottie drawables are not implemented on AyuGram Desktop")
 
 	def __repr__(self):
 		return f"<Elyx.Asset name={self.name} path={self.path_str}>"
@@ -320,6 +382,22 @@ def _active_plugin_id():
 	if not isinstance(plugin_id, str) or not plugin_id:
 		raise RuntimeError("temporary Elyx assets require an active Elyx plugin")
 	return plugin_id
+
+
+def _svg_renderer_executable():
+	name = "ayu_plugin_asset_renderer.exe" if os.name == "nt" \
+		else "ayu_plugin_asset_renderer"
+	configured = os.environ.get("AYUGRAM_PLUGIN_ASSET_RENDERER")
+	if configured:
+		candidate = Path(configured).expanduser()
+		if candidate.is_file():
+			return str(candidate.resolve())
+	for parent in Path(__file__).resolve().parents:
+		candidate = parent / name
+		if candidate.is_file():
+			return str(candidate)
+	raise FileNotFoundError(
+		"The AyuGram QtSvg helper is missing; rebuild or reinstall AyuGram Desktop")
 
 
 class _SafeRedirectHandler(HTTPRedirectHandler):

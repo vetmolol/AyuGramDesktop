@@ -1,5 +1,6 @@
 import json
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import os
 import py_compile
 import tempfile
 import threading
@@ -215,6 +216,49 @@ class Probe(BasePlugin):
                 drawable.draw(None)
         finally:
             runtime.close()
+
+    def test_public_elyx_svg_asset_helpers_use_qtsvg_renderer(self):
+        from android_telegram import install_modules
+        install_modules()
+        from elyxcore import Asset
+
+        helper = os.environ.get("AYUGRAM_PLUGIN_ASSET_RENDERER")
+        if not helper or not Path(helper).is_file():
+            self.skipTest("QtSvg helper must be built with AyuGram Desktop")
+        source = self.root / "logo.svg"
+        source.write_text(
+            '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="12" '
+            'viewBox="0 0 24 12"><rect width="12" height="12" '
+            'fill="#ff0000"/><rect x="12" width="12" height="12" '
+            'fill="#0000ff"/></svg>', encoding="utf-8")
+        asset = Asset.from_path(source)
+        with patch.dict(os.environ, {"AYUGRAM_PLUGIN_ASSET_RENDERER": helper}):
+            bitmap = asset.to_svg_bitmap(64, 32)
+            image = bitmap._require_image()
+            self.assertEqual((bitmap.getWidth(), bitmap.getHeight()), (64, 32))
+            self.assertEqual(image.getpixel((8, 16)), (255, 0, 0, 255))
+            self.assertEqual(image.getpixel((56, 16)), (0, 0, 255, 255))
+
+            white = asset.to_svg_bitmap(64, 32, white=True)._require_image()
+            self.assertEqual(white.getpixel((8, 16)), (255, 255, 255, 255))
+            drawable = asset.to_svg_drawable()
+            self.assertEqual((drawable.getIntrinsicWidth(),
+                drawable.getIntrinsicHeight()), (24, 12))
+
+            from org.telegram.ui.ActionBar import Theme
+            thumb = asset.to_svg_thumb(
+                Theme.key_windowBackgroundWhiteBlueIcon, 2.0)
+            self.assertEqual((thumb.getWidth(), thumb.getHeight()), (48, 24))
+            self.assertEqual(thumb._require_image().getpixel((8, 12)),
+                (51, 144, 236, 255))
+
+            external = self.root / "external.svg"
+            external.write_text(
+                '<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1">'
+                '<image href="file:///Windows/win.ini" width="1" height="1"/>'
+                '</svg>', encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "External SVG resources"):
+                Asset.from_path(external).to_svg_bitmap(16, 16)
 
     def test_public_elyx_temporary_url_asset_download_is_plugin_scoped(self):
         payload = b"downloaded Elyx asset"
