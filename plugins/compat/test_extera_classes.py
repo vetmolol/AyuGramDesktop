@@ -11,6 +11,15 @@ from java.util import ArrayList
 
 
 class ExteraClassesTests(unittest.TestCase):
+	def test_sdk_version_module_exposes_desktop_compatibility_markers(self):
+		import _sdk_version
+
+		self.assertEqual(_sdk_version.__version__, "1.4.6.5")
+		self.assertEqual(_sdk_version.version, (1, 4, 6, 5))
+		self.assertEqual(_sdk_version.X.BUILD_VERSION, 66999)
+		self.assertIsNone(_sdk_version.Z.c())
+		self.assertTrue(_sdk_version.__start__())
+
 	def test_managed_peer_wraps_python_backed_base_and_calls_parent(self):
 		@java_subclass(ArrayList)
 		class CountingList(Base):
