@@ -69,13 +69,14 @@ def _environment(root):
 	environment = {
 		"refmap": refmap,
 		"metainfo": metadata,
+		"_plugin_id": plugin_id,
 		"settings": SettingsController(plugin_id),
 	}
 	assets_path = refmap.get("assets") or ("assets" if (root / "assets").is_dir() else None)
 	if isinstance(assets_path, str):
 		candidate = (root / assets_path).resolve()
 		if candidate.is_relative_to(root.resolve()) and candidate.is_dir():
-			environment["assets"] = Assets(candidate)
+			environment["assets"] = Assets(candidate, plugin_id)
 	strings_path = refmap.get("strings")
 	if isinstance(strings_path, str):
 		candidate = (root / strings_path).resolve()

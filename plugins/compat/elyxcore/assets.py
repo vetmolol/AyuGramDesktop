@@ -6,12 +6,19 @@
 from __future__ import annotations
 
 import json
+import os
 import string
+import tempfile
 from pathlib import Path
+from urllib.parse import urlsplit
+from urllib.error import HTTPError
+from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 
 _MAX_BITMAP_EDGE = 4096
 _MAX_BITMAP_PIXELS = 16_777_216
+_MAX_REMOTE_ASSET_BYTES = 20 * 1024 * 1024
+_REMOTE_ASSET_TIMEOUT_SECONDS = 15
 
 
 class DesktopBitmapDrawable:
@@ -92,10 +99,11 @@ def load_data_file(path):
 
 
 class Asset:
-	def __init__(self, dir_path, filename, name):
+	def __init__(self, dir_path, filename, name, plugin_id=None):
 		self.dir_path = Path(dir_path)
 		self.filename = str(filename)
 		self.name = normalize_name(str(name))
+		self.plugin_id = plugin_id
 		self.ext = Path(self.filename).suffix.lstrip(".")
 		if not self.dir_path.is_dir():
 			raise AssetsDirNotFoundException(str(self.dir_path))
@@ -104,11 +112,80 @@ class Asset:
 				f'Asset "{name}" not found in directory {self.dir_path}')
 
 	@classmethod
-	def from_path(cls, path):
+	def from_path(cls, path, plugin_id=None):
 		path = Path(path)
 		if not path.is_file():
 			raise FileNotFoundError(path)
-		return cls(path.parent, path.name, path.stem)
+		return cls(path.parent, path.name, path.stem, plugin_id)
+
+	@classmethod
+	def temp_asset_from_url(cls, url, filename):
+		if not isinstance(url, str) or not url or len(url) > 2048:
+			raise ValueError("url must be a non-empty URL of at most 2048 characters")
+		if not isinstance(filename, str) or not filename or len(filename) > 255 \
+				or filename in {".", ".."} \
+				or Path(filename).name != filename \
+				or "/" in filename or "\\" in filename or ":" in filename \
+				or any(ord(char) < 32 for char in filename) \
+				or filename.endswith((".", " ")):
+			raise ValueError("filename must be a simple file name")
+		plugin_id = _active_plugin_id()
+		parts = urlsplit(url)
+		if parts.scheme.lower() not in {"http", "https"} \
+				or not parts.hostname or parts.username is not None \
+				or parts.password is not None:
+			raise ValueError("url must use HTTP or HTTPS without embedded credentials")
+		request = Request(url, headers={"User-Agent": "AyuGram Elyx asset"})
+		try:
+			response = _SafeRedirectHandler().open(
+				request, timeout=_REMOTE_ASSET_TIMEOUT_SECONDS)
+		except HTTPError as error:
+			if error.code in {301, 302, 303, 307, 308}:
+				error.close()
+				raise ValueError("unsafe Elyx asset redirect") from error
+			raise
+		with response:
+			final = urlsplit(response.geturl())
+			if final.scheme.lower() not in {"http", "https"} \
+					or not final.hostname or final.username is not None \
+					or final.password is not None:
+				raise ValueError("redirect target must use HTTP or HTTPS without credentials")
+			length = response.headers.get("Content-Length")
+			if length is not None:
+				try:
+					declared_length = int(length)
+				except ValueError:
+					# Invalid content lengths are ignored; streaming remains bounded.
+					pass
+				else:
+					if declared_length < 0:
+						raise ValueError("invalid remote Elyx asset Content-Length")
+					if declared_length > _MAX_REMOTE_ASSET_BYTES:
+						raise ValueError("remote Elyx asset exceeds the 20 MiB limit")
+			from file_utils import get_cache_dir
+			directory = Path(get_cache_dir()) / "elyx_assets" / plugin_id
+			directory.mkdir(parents=True, exist_ok=True)
+			target = directory / filename
+			descriptor, temporary = tempfile.mkstemp(
+				prefix=".elyx-", suffix=".tmp", dir=directory)
+			try:
+				total = 0
+				with os.fdopen(descriptor, "wb") as output:
+					while True:
+						chunk = response.read(64 * 1024)
+						if not chunk:
+							break
+						total += len(chunk)
+						if total > _MAX_REMOTE_ASSET_BYTES:
+							raise ValueError("remote Elyx asset exceeds the 20 MiB limit")
+						output.write(chunk)
+					output.flush()
+					os.fsync(output.fileno())
+				os.replace(temporary, target)
+			finally:
+				if os.path.exists(temporary):
+					os.unlink(temporary)
+		return cls.from_path(target, plugin_id)
 
 	@property
 	def path(self):
@@ -192,8 +269,9 @@ class Asset:
 
 
 class Assets:
-	def __init__(self, dir_path):
+	def __init__(self, dir_path, plugin_id=None):
 		self.dir_path = Path(dir_path)
+		self.plugin_id = plugin_id
 		if not self.dir_path.is_dir():
 			raise AssetsDirNotFoundException(str(self.dir_path))
 		self.files = {entry.name: entry for entry in self.dir_path.iterdir()}
@@ -201,7 +279,7 @@ class Assets:
 
 	@property
 	def parent(self):
-		return Assets(self.dir_path.parent)
+		return Assets(self.dir_path.parent, self.plugin_id)
 
 	def get(self, name):
 		if not isinstance(name, str) or not name:
@@ -214,8 +292,8 @@ class Assets:
 			raise AssetNotFoundException(
 				f'Asset "{name}" not found in directory {self.dir_path}')
 		path = self.dir_path / actual
-		return Assets(path) if path.is_dir() else Asset(
-			self.dir_path, actual, Path(actual).stem)
+		return Assets(path, self.plugin_id) if path.is_dir() else Asset(
+			self.dir_path, actual, Path(actual).stem, self.plugin_id)
 
 	def __getitem__(self, name):
 		return self.get(name)
@@ -233,3 +311,32 @@ class Assets:
 
 	def __len__(self):
 		return len(self.files)
+
+
+def _active_plugin_id():
+	from elyx import get_environment
+	environment = get_environment()
+	plugin_id = environment.get("_plugin_id")
+	if not isinstance(plugin_id, str) or not plugin_id:
+		raise RuntimeError("temporary Elyx assets require an active Elyx plugin")
+	return plugin_id
+
+
+class _SafeRedirectHandler(HTTPRedirectHandler):
+	max_redirections = 5
+	max_repeats = 3
+
+	def redirect_request(self, request, response, code, message, headers, new_url):
+		parts = urlsplit(new_url)
+		if parts.scheme.lower() not in {"http", "https"} \
+				or not parts.hostname or parts.username is not None \
+				or parts.password is not None:
+			raise ValueError("redirect target must use HTTP or HTTPS without credentials")
+		if urlsplit(request.full_url).scheme.lower() == "https" \
+				and parts.scheme.lower() != "https":
+			raise ValueError("HTTPS Elyx asset redirects may not downgrade to HTTP")
+		return super().redirect_request(
+			request, response, code, message, headers, new_url)
+
+	def open(self, request, timeout):
+		return build_opener(self).open(request, timeout=timeout)

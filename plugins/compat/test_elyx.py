@@ -1,6 +1,8 @@
 import json
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import py_compile
 import tempfile
+import threading
 import unittest
 import zipfile
 from pathlib import Path
@@ -213,6 +215,86 @@ class Probe(BasePlugin):
                 drawable.draw(None)
         finally:
             runtime.close()
+
+    def test_public_elyx_temporary_url_asset_download_is_plugin_scoped(self):
+        payload = b"downloaded Elyx asset"
+
+        class Handler(BaseHTTPRequestHandler):
+            def do_GET(self):
+                if self.path == "/large":
+                    self.send_response(200)
+                    self.send_header("Content-Length", str(20 * 1024 * 1024 + 1))
+                    self.end_headers()
+                    return
+                if self.path == "/redirect-file":
+                    self.send_response(302)
+                    self.send_header("Location", "file:///windows/win.ini")
+                    self.end_headers()
+                    return
+                if self.path != "/asset.bin":
+                    self.send_error(404)
+                    return
+                self.send_response(200)
+                self.send_header("Content-Length", str(len(payload)))
+                self.end_headers()
+                self.wfile.write(payload)
+
+            def log_message(self, *_args):
+                pass
+
+        server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        runtime = PluginRuntime()
+        cache = self.root / "plugin-cache"
+        self.write_archive({
+            "metainfo.yaml": json.dumps({
+                "__id__": "elyx_probe", "__name__": "Elyx Probe",
+                "__version__": "1.2",
+            }),
+            "src/main.py": f'''
+from base_plugin import BasePlugin, HookResult, HookStrategy
+from elyx import Asset
+__id__ = "elyx_probe"
+__name__ = "Elyx Probe"
+class Probe(BasePlugin):
+    def on_plugin_load(self): self.add_on_send_message_hook()
+    def on_send_message_hook(self, account, params):
+        asset = Asset.temp_asset_from_url(
+            "http://127.0.0.1:{server.server_port}/asset.bin", "download.bin")
+        invalid = (
+            ("file:///windows/win.ini", "file.bin"),
+            ("http://user:pass@127.0.0.1:{server.server_port}/asset.bin", "auth.bin"),
+            ("http://127.0.0.1:{server.server_port}/asset.bin", "../escape.bin"),
+            ("http://127.0.0.1:{server.server_port}/large", "large.bin"),
+            ("http://127.0.0.1:{server.server_port}/redirect-file", "redirect.bin"),
+        )
+        for url, filename in invalid:
+            try:
+                Asset.temp_asset_from_url(url, filename)
+            except ValueError:
+                pass
+            else:
+                raise AssertionError("unsafe temporary asset accepted: " + url)
+        params.message += "|" + asset.content_string() + "|" + asset.plugin_id
+        return HookResult(strategy=HookStrategy.MODIFY, params=params)
+''',
+        })
+        try:
+            from android_telegram import install_modules
+            install_modules()
+            runtime.load(self.archive, dependency_requirements=[])
+            with patch("file_utils.get_cache_dir", return_value=str(cache)):
+                result = runtime.send_message(0, "hello")
+            self.assertEqual(result["message"],
+                "hello|downloaded Elyx asset|elyx_probe")
+            path = cache / "elyx_assets" / "elyx_probe" / "download.bin"
+            self.assertEqual(path.read_bytes(), payload)
+        finally:
+            runtime.close()
+            server.shutdown()
+            server.server_close()
+            thread.join(timeout=2)
 
     def test_public_elyx_callback_helpers_and_safe_mvel_subset(self):
         from android_telegram import install_modules
