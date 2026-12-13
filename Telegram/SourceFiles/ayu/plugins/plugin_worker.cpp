@@ -43,6 +43,7 @@
 #include <QtGui/QClipboard>
 #include <QtGui/QGuiApplication>
 #include <QtGui/QPainter>
+#include <QtGui/QPainterPath>
 #include <QtGui/QResizeEvent>
 #include <QtGui/QIntValidator>
 #include <QtGui/QPalette>
@@ -239,6 +240,11 @@ public:
 		refresh();
 	}
 
+	void setRoundRadius(int radius) {
+		_roundRadius = qMax(0, radius);
+		refresh();
+	}
+
 	void setColorFilter(std::optional<QRgb> color, qint64 mode) {
 		_colorFilter = color;
 		_filterMode = PluginPorterDuffMode(mode).value_or(
@@ -270,7 +276,7 @@ private:
 			QLabel::setPixmap(QPixmap());
 			return;
 		}
-		const auto target = size().boundedTo(QSize(4096, 4096));
+		const auto target = contentsRect().size().boundedTo(QSize(4096, 4096));
 		if (target.isEmpty()) return;
 		auto displayed = pixmap;
 		switch (_scaleType) {
@@ -322,6 +328,23 @@ private:
 			setAlignment(Qt::AlignCenter);
 			break;
 		}
+		if (_roundRadius > 0) {
+			auto image = QImage(displayed.size(),
+				QImage::Format_ARGB32_Premultiplied);
+			image.fill(Qt::transparent);
+			auto painter = QPainter(&image);
+			painter.setRenderHint(QPainter::Antialiasing);
+			painter.setClipPath([&] {
+				auto path = QPainterPath();
+				path.addRoundedRect(QRectF(image.rect()),
+					qMin(_roundRadius, qMin(image.width(), image.height()) / 2),
+					qMin(_roundRadius, qMin(image.width(), image.height()) / 2));
+				return path;
+			}());
+			painter.drawPixmap(0, 0, displayed);
+			painter.end();
+			displayed = QPixmap::fromImage(image);
+		}
 		QLabel::setPixmap(displayed);
 	}
 
@@ -329,6 +352,7 @@ private:
 	std::optional<QRgb> _colorFilter;
 	QPainter::CompositionMode _filterMode = QPainter::CompositionMode_SourceIn;
 	int _scaleType = 3;
+	int _roundRadius = 0;
 };
 
 bool AppendTextEntities(TextWithTags &text, const QJsonArray &entities) {
@@ -655,6 +679,7 @@ QWidget *BuildAlertView(
 		}
 		const auto radius = spec.value(QStringLiteral("round_radius")).toInt();
 		if (radius > 0) {
+			image->setRoundRadius(radius);
 			AppendPluginViewStyle(image,
 				QStringLiteral("border-radius: %1px;").arg(radius));
 		}
@@ -1212,6 +1237,10 @@ void UpdateAlertViewEffect(const QJsonObject &effect) {
 		const auto scaleType = SafeJsonInteger(
 			effect.value(QStringLiteral("scale_type")));
 		if (scaleType) image->setScaleType(int(*scaleType));
+		const auto roundRadius = SafeJsonInteger(
+			effect.value(QStringLiteral("round_radius")));
+		if (roundRadius) image->setRoundRadius(int(std::clamp(
+			*roundRadius, qint64(0), qint64(2048))));
 		if (effect.contains(QStringLiteral("color_filter"))) {
 			const auto color = SafeJsonInteger(
 				effect.value(QStringLiteral("color_filter")));
