@@ -13,6 +13,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "api/api_news_interests.h"
 #include "api/api_news_settings.h"
 #include "apiwrap.h"
+#include "ayu/plugins/plugin_service.h"
 #include "base/call_delayed.h"
 #include "base/unixtime.h"
 #include "boxes/transfer_gift_box.h"
@@ -943,7 +944,11 @@ void NewsList::addMember(
 not_null<Ui::NewsRow*> NewsList::createRow(not_null<HistoryItem*> item) {
 	const auto created = std::make_shared<Ui::NewsRow*>();
 	_rows.push_back(std::make_unique<Ui::NewsRow>(item, [=] {
-		repaintRow(*created);
+		if (*created && ranges::any_of(_rows, [=](const auto &row) {
+				return row.get() == *created;
+			})) {
+			repaintRow(*created);
+		}
 	}));
 	const auto result = _rows.back().get();
 	*created = result;
