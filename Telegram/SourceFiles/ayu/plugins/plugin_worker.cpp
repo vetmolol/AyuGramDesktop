@@ -598,6 +598,24 @@ void RequestAlertDialogViewAction(
 	}, 30000);
 }
 
+Qt::Alignment PluginGravityAlignment(qint64 gravity) {
+	auto result = Qt::Alignment();
+	auto horizontal = int(gravity & 0x7);
+	if (gravity & 0x00800000) {
+		const auto direction = QGuiApplication::layoutDirection();
+		if (horizontal == 3) horizontal = (direction == Qt::RightToLeft) ? 5 : 3;
+		else if (horizontal == 5) horizontal = (direction == Qt::RightToLeft) ? 3 : 5;
+	}
+	if (horizontal == 1) result |= Qt::AlignHCenter;
+	else if (horizontal == 3) result |= Qt::AlignLeft;
+	else if (horizontal == 5) result |= Qt::AlignRight;
+	const auto vertical = int(gravity & 0x70);
+	if (vertical == 0x10) result |= Qt::AlignVCenter;
+	else if (vertical == 0x50) result |= Qt::AlignBottom;
+	else if (vertical == 0x30) result |= Qt::AlignTop;
+	return result;
+}
+
 QWidget *BuildAlertView(
 		const QJsonObject &spec,
 		qint64 dialogId,
@@ -634,6 +652,9 @@ QWidget *BuildAlertView(
 				views, depth + 1, count);
 			if (!child) continue;
 			const auto layoutSpec = childSpec.value(QStringLiteral("layout")).toObject();
+			const auto alignment = PluginGravityAlignment(
+				SafeJsonInteger(layoutSpec.value(QStringLiteral("gravity")))
+					.value_or(0));
 			const auto margins = layoutSpec.value(QStringLiteral("margins")).toArray();
 			if (margins.size() == 4) {
 				const auto left = margins.at(0).toInt();
@@ -650,7 +671,8 @@ QWidget *BuildAlertView(
 				}
 			}
 			childLayout->addWidget(child,
-				qMax(0, int(layoutSpec.value(QStringLiteral("weight")).toDouble())));
+				qMax(0, int(layoutSpec.value(QStringLiteral("weight")).toDouble())),
+				alignment);
 		}
 	} else if (type == QStringLiteral("scroll_view")) {
 		auto scroll = new QScrollArea();
@@ -771,6 +793,10 @@ QWidget *BuildAlertView(
 	if (height > 0) widget->setFixedHeight(height);
 	const auto width = layout.value(QStringLiteral("width")).toInt(-2);
 	if (width > 0) widget->setFixedWidth(width);
+	auto sizePolicy = widget->sizePolicy();
+	if (width == -1) sizePolicy.setHorizontalPolicy(QSizePolicy::Expanding);
+	if (height == -1) sizePolicy.setVerticalPolicy(QSizePolicy::Expanding);
+	widget->setSizePolicy(sizePolicy);
 	if (auto checkbox = qobject_cast<QCheckBox*>(widget)) {
 		const auto tint = spec.value(QStringLiteral("button_tint")).toObject();
 		const auto colors = tint.value(QStringLiteral("colors")).toArray();
@@ -821,14 +847,8 @@ QWidget *BuildAlertView(
 	}
 	const auto gravity = spec.value(QStringLiteral("gravity"));
 	if (gravity.isDouble()) {
-		const auto value = gravity.toInt();
-		auto alignment = Qt::Alignment();
-		if ((value & 0x7) == 1) alignment |= Qt::AlignHCenter;
-		else if ((value & 0x7) == 3) alignment |= Qt::AlignLeft;
-		else if ((value & 0x7) == 5) alignment |= Qt::AlignRight;
-		if ((value & 0x70) == 0x10) alignment |= Qt::AlignVCenter;
-		else if ((value & 0x70) == 0x50) alignment |= Qt::AlignBottom;
-		else if ((value & 0x70) == 0x30) alignment |= Qt::AlignTop;
+		const auto alignment = PluginGravityAlignment(
+			SafeJsonInteger(gravity).value_or(0));
 		if (auto label = qobject_cast<QLabel*>(widget)) {
 			label->setAlignment(alignment);
 		} else if (auto button = qobject_cast<QPushButton*>(widget)) {
@@ -1170,14 +1190,8 @@ void UpdateAlertViewEffect(const QJsonObject &effect) {
 	}
 	const auto gravity = effect.value(QStringLiteral("gravity"));
 	if (gravity.isDouble()) {
-		const auto value = gravity.toInt();
-		auto alignment = Qt::Alignment();
-		if ((value & 0x7) == 1) alignment |= Qt::AlignHCenter;
-		else if ((value & 0x7) == 3) alignment |= Qt::AlignLeft;
-		else if ((value & 0x7) == 5) alignment |= Qt::AlignRight;
-		if ((value & 0x70) == 0x10) alignment |= Qt::AlignVCenter;
-		else if ((value & 0x70) == 0x50) alignment |= Qt::AlignBottom;
-		else if ((value & 0x70) == 0x30) alignment |= Qt::AlignTop;
+		const auto alignment = PluginGravityAlignment(
+			SafeJsonInteger(gravity).value_or(0));
 		if (auto label = qobject_cast<QLabel*>(view.data())) {
 			label->setAlignment(alignment);
 		} else if (auto button = qobject_cast<QPushButton*>(view.data())) {
