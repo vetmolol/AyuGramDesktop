@@ -27,7 +27,7 @@ class AndroidUtilsTests(unittest.TestCase):
         from android.view import MotionEvent
         from android.widget import ImageView
         from androidx.core.widget import NestedScrollView
-        from android_views import ScrollView
+        from android_views import ScrollView, View
 
         self.assertEqual(Color.parseColor("#e0e0e0"), 0xFFE0E0E0)
         self.assertEqual(Color.BLUE, 0xFF0000FF)
@@ -37,7 +37,18 @@ class AndroidUtilsTests(unittest.TestCase):
         shape.setColor(Color.WHITE)
         shape.setCornerRadius(8)
         self.assertEqual(shape.corner_radius, 8)
-        self.assertIsInstance(RippleDrawable(Color.BLUE, shape), RippleDrawable)
+        view = View()
+        view.setBackground(shape)
+        self.assertEqual(view.serialize()["background"], {
+            "type": "GradientDrawable", "shape": GradientDrawable.RECTANGLE,
+            "color": Color.WHITE, "corner_radius": 8})
+        ripple = RippleDrawable(Color.BLUE, shape)
+        self.assertIsInstance(ripple, RippleDrawable)
+        view.setBackground(ripple)
+        self.assertEqual(view.serialize()["background"]["content"]["type"],
+            "GradientDrawable")
+        view.setBackgroundColor(Color.BLUE)
+        self.assertIsNone(view.serialize()["background"])
         text = SpannableString("old new")
         span = StrikethroughSpan()
         text.setSpan(span, 0, 3, SpannableString.SPAN_EXCLUSIVE_EXCLUSIVE)

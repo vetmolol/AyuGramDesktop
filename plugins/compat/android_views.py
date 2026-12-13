@@ -175,9 +175,10 @@ class View:
 
 	def setBackground(self, drawable):
 		self.background_drawable = drawable
+		self.background_color = None
 		self.background_set = drawable is not None
 		self._changed(background=self._drawable_descriptor(drawable),
-			background_set=self.background_set)
+			background_color=None, background_set=self.background_set)
 
 	def animate(self):
 		return _ViewPropertyAnimator(self)
@@ -194,6 +195,14 @@ class View:
 			value = getattr(drawable, key, None)
 			if value is not None:
 				result[key] = list(value) if isinstance(value, tuple) else value
+		if drawable.__class__.__name__ == "RippleDrawable":
+			color = drawable.color
+			colors = getattr(color, "colors", None)
+			if colors:
+				color = colors[-1]
+			result["color"] = _color(color)
+			result["content"] = View._drawable_descriptor(drawable.content)
+			result["mask"] = View._drawable_descriptor(drawable.mask)
 		return result
 
 	def onMeasure(self, width_measure_spec, height_measure_spec):
@@ -226,8 +235,10 @@ class View:
 
 	def setBackgroundColor(self, color):
 		self.background_color = _color(color)
+		self.background_drawable = None
 		self.background_set = True
-		self._changed(background_color=self.background_color)
+		self._changed(background=None, background_color=self.background_color,
+			background_set=True)
 
 	def setLayoutParams(self, params):
 		if not isinstance(params, _LayoutParams):

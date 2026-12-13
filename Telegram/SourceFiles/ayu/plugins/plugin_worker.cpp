@@ -78,6 +78,61 @@ constexpr auto kMaxPluginImageData = 4 * 1024 * 1024;
 constexpr auto kMaxPluginImageEdge = 4096;
 constexpr auto kMaxPluginImagePixels = 16'777'216;
 
+std::optional<qint64> SafeJsonInteger(const QJsonValue &value);
+
+QString PluginDrawableStyle(const QJsonValue &value, int depth = 0) {
+	if (!value.isObject() || depth > 4) return {};
+	const auto drawable = value.toObject();
+	const auto type = drawable.value(QStringLiteral("type")).toString();
+	if (type == QStringLiteral("RippleDrawable")) {
+		return PluginDrawableStyle(
+			drawable.value(QStringLiteral("content")), depth + 1);
+	}
+	if (type != QStringLiteral("GradientDrawable")) return {};
+	const auto shape = drawable.value(QStringLiteral("shape")).toInt();
+	if (shape == 3) return {}; // Android ring geometry has no Qt stylesheet equivalent.
+	const auto color = SafeJsonInteger(drawable.value(QStringLiteral("color")));
+	auto style = QString();
+	if (shape == 2) {
+		style += QStringLiteral("background: transparent;");
+	} else if (color && *color >= 0 && *color <= 0xFFFFFFFFLL) {
+		style += QStringLiteral("background-color: %1;").arg(
+			QColor::fromRgba(static_cast<QRgb>(*color)).name(QColor::HexArgb));
+	}
+	const auto stroke = drawable.value(QStringLiteral("stroke")).toArray();
+	if (stroke.size() == 2) {
+		const auto width = SafeJsonInteger(stroke.at(0));
+		const auto strokeColor = SafeJsonInteger(stroke.at(1));
+		if (width && strokeColor && *width >= 0 && *width <= 64
+			&& *strokeColor >= 0 && *strokeColor <= 0xFFFFFFFFLL) {
+			style += (shape == 2)
+				? QStringLiteral("border-top: %1px solid %2;").arg(*width).arg(
+					QColor::fromRgba(static_cast<QRgb>(*strokeColor))
+						.name(QColor::HexArgb))
+				: QStringLiteral("border: %1px solid %2;").arg(*width).arg(
+					QColor::fromRgba(static_cast<QRgb>(*strokeColor))
+						.name(QColor::HexArgb));
+		}
+	}
+	if (shape == 1) {
+		style += QStringLiteral("border-radius: 9999px;");
+	} else {
+		auto radius = drawable.value(QStringLiteral("corner_radius")).toDouble();
+		const auto radii = drawable.value(QStringLiteral("corner_radii")).toArray();
+		if (radius <= 0 && !radii.isEmpty()) {
+			auto total = 0.;
+			for (const auto &part : radii) {
+				if (part.isDouble()) total += qBound(0., part.toDouble(), 512.);
+			}
+			radius = total / radii.size();
+		}
+		if (std::isfinite(radius) && radius > 0 && radius <= 512.) {
+			style += QStringLiteral("border-radius: %1px;").arg(radius);
+		}
+	}
+	return style;
+}
+
 QJsonObject Error(const QString &error) {
 	return {{"ok", false}, {"error", error}};
 }
@@ -498,6 +553,9 @@ QWidget *BuildAlertView(
 	}
 	widget->setProperty("ayugramViewType", type);
 	views.insert(*id, widget);
+	const auto drawableStyle = PluginDrawableStyle(
+		spec.value(QStringLiteral("background")));
+	if (!drawableStyle.isEmpty()) widget->setStyleSheet(drawableStyle);
 	const auto padding = spec.value(QStringLiteral("padding")).toArray();
 	if (padding.size() == 4) {
 		widget->setContentsMargins(padding.at(0).toInt(),
