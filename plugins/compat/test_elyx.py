@@ -153,6 +153,22 @@ class Probe(BasePlugin):
         with self.assertRaisesRegex(NameError, "Unknown MVEL name"):
             mvel_execute("__import__('os').system('x')", {})
 
+    def test_elyx_localization_debug_log_matches_sdk_gate(self):
+        from unittest.mock import patch
+        from elyxcore import localization
+
+        original = localization._debug_logs
+        try:
+            localization._debug_logs = False
+            with patch("elyxcore.localization.logcat") as logcat:
+                localization.dlog("hidden")
+                logcat.assert_not_called()
+                localization._debug_logs = True
+                localization.dlog("visible")
+                logcat.assert_called_once_with("visible")
+        finally:
+            localization._debug_logs = original
+
     def test_eaf_archive_is_inspected_loaded_and_unloaded(self):
         self.archive = self.root / "portable.eaf"
         self.write_archive()

@@ -7,6 +7,17 @@ from __future__ import annotations
 
 import locale
 
+from android_utils import log as logcat
+
+
+_debug_logs = False
+
+
+def dlog(msg: str) -> None:
+	"""Emit Elyx diagnostic output only when its debug flag is enabled."""
+	if _debug_logs:
+		logcat(msg)
+
 
 class Strings:
 	def __init__(self, all_strings):
