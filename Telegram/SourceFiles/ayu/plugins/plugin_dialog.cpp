@@ -1530,7 +1530,8 @@ void ShowManager(const QString &workingDirectory) {
 	bool started = false;
 	if (!EnsureStarted(workingDirectory, &started)) {
 		QMessageBox::warning(nullptr, QStringLiteral("Плагины"),
-			QStringLiteral("Не найден Python 3.11 или файлы системы плагинов."));
+			QStringLiteral("Не найден Python 3.11 или файлы системы плагинов. "
+				"Установите Python 3.11 или задайте AYUGRAM_PYTHON311."));
 		return;
 	}
 	const auto manager = Instance();

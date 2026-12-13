@@ -41,6 +41,7 @@
 #include <QtCore/QMimeDatabase>
 #include <QtCore/QPointer>
 #include <QtCore/QMap>
+#include <QtCore/QProcess>
 #include <QtCore/QSettings>
 #include <QtCore/QSet>
 #include <QtCore/QStandardPaths>
@@ -341,23 +342,76 @@ void TrackApplicationLifecycle() {
 	LifecycleTracked() = true;
 }
 
+QString ValidatedPython311(const QString &candidate) {
+	auto executable = candidate.trimmed();
+	if (executable.size() >= 2 && executable.startsWith(QLatin1Char('"'))
+		&& executable.endsWith(QLatin1Char('"'))) {
+		executable = executable.mid(1, executable.size() - 2);
+	}
+	if (executable.isEmpty() || !QFileInfo(executable).isFile()) return {};
+#ifdef Q_OS_WIN
+	const auto normalized = QDir::fromNativeSeparators(
+		QFileInfo(executable).absoluteFilePath());
+	if (normalized.contains(QStringLiteral("/WindowsApps/"), Qt::CaseInsensitive)) {
+		return {};
+	}
+#endif
+	auto process = QProcess();
+	process.start(executable, { QStringLiteral("--version") });
+	if (!process.waitForStarted(1000)) return {};
+	if (!process.waitForFinished(3000)) {
+		process.kill();
+		process.waitForFinished(1000);
+		return {};
+	}
+	const auto version = QString::fromUtf8(
+		process.readAllStandardOutput() + process.readAllStandardError()).trimmed();
+	return (process.exitStatus() == QProcess::NormalExit
+		&& process.exitCode() == 0
+		&& version.startsWith(QStringLiteral("Python 3.11.")))
+		? executable
+		: QString();
+}
+
 QString Python311() {
 	const auto bundled = QCoreApplication::applicationDirPath()
 		+ QStringLiteral("/modules/plugins/python/python.exe");
-	if (QFileInfo::exists(bundled)) return bundled;
+	if (const auto python = ValidatedPython311(bundled); !python.isEmpty()) {
+		return python;
+	}
 #ifdef Q_OS_WIN
+	if (const auto configured = qEnvironmentVariable("AYUGRAM_PYTHON311"); !configured.isEmpty()) {
+		if (const auto python = ValidatedPython311(configured); !python.isEmpty()) {
+			return python;
+		}
+	}
 	for (const auto &root : {QStringLiteral("HKEY_CURRENT_USER"), QStringLiteral("HKEY_LOCAL_MACHINE")}) {
 		QSettings registry(root + QStringLiteral("\\Software\\Python\\PythonCore\\3.11\\InstallPath"),
 			QSettings::NativeFormat);
 		const auto executable = registry.value(QStringLiteral("ExecutablePath")).toString();
-		if (QFileInfo::exists(executable)) return executable;
+		if (const auto python = ValidatedPython311(executable); !python.isEmpty()) {
+			return python;
+		}
 		const auto path = registry.value(QStringLiteral(".")).toString();
 		const auto candidate = QDir(path).filePath(QStringLiteral("python.exe"));
-		if (!path.isEmpty() && QFileInfo::exists(candidate)) return candidate;
+		if (const auto python = ValidatedPython311(candidate); !python.isEmpty()) {
+			return python;
+		}
+	}
+	for (const auto &name : { QStringLiteral("python3.11.exe"),
+			QStringLiteral("python3.11"), QStringLiteral("python.exe") }) {
+		if (const auto candidate = QStandardPaths::findExecutable(name);
+				!candidate.isEmpty()) {
+			if (const auto python = ValidatedPython311(candidate); !python.isEmpty()) {
+				return python;
+			}
+		}
 	}
 #else
 	const auto python = QStandardPaths::findExecutable(QStringLiteral("python3.11"));
-	if (!python.isEmpty()) return python;
+	if (const auto validated = ValidatedPython311(python); !validated.isEmpty()) {
+		return validated;
+	}
 #endif
 	return {};
 }
@@ -668,8 +722,13 @@ bool EnsureStarted(const QString &workingDirectory, bool *started) {
 		const auto python = Python311();
 		const auto script = QCoreApplication::applicationDirPath()
 			+ QStringLiteral("/modules/plugins/compat/worker.py");
-		if (python.isEmpty() || !manager->start(python, script,
-				RegistryPath(workingDirectory))) {
+		if (python.isEmpty()) {
+			qWarning() << "Could not start plugin service: Python 3.11 was not found."
+				" Install Python 3.11 or set AYUGRAM_PYTHON311 to its executable.";
+			return false;
+		}
+		if (!manager->start(python, script, RegistryPath(workingDirectory))) {
+			qWarning() << "Could not start plugin service with Python 3.11 at" << python;
 			return false;
 		}
 		if (started) *started = true;
