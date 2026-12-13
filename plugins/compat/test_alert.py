@@ -25,6 +25,17 @@ class AlertDialogTests(unittest.TestCase):
 			self.assertEqual(image.size, (12, 8))
 			self.assertEqual(image.getpixel((0, 0)), (12, 34, 56, 255))
 
+	def test_image_view_serializes_scale_type_and_porter_duff_filter(self):
+		view = ImageView()
+		view.setScaleType(ImageView.ScaleType.CENTER_CROP)
+		view.setColorFilter(0xFF336699, 14)
+		serialized = view.serialize()
+		self.assertEqual(serialized["scale_type"], ImageView.ScaleType.CENTER_CROP)
+		self.assertEqual(serialized["color_filter"], 0xFF336699)
+		self.assertEqual(serialized["color_filter_mode"], 14)
+		with self.assertRaises(ValueError):
+			view.setColorFilter(0xFFFFFFFF, 18)
+
 	def test_dialog_image_payload_has_an_aggregate_size_limit(self):
 		from ui.alert import _validate_view_image_payload
 		with self.assertRaisesRegex(ValueError, "5 MiB"):

@@ -536,6 +536,7 @@ class ImageView(View):
 		self.image_data = None
 		self.scale_type = self.ScaleType.FIT_CENTER
 		self.color_filter = None
+		self.color_filter_mode = None
 
 	def setImageDrawable(self, drawable):
 		self.drawable = drawable
@@ -555,12 +556,20 @@ class ImageView(View):
 		self._changed(scale_type=self.scale_type)
 
 	def setColorFilter(self, color, mode=None):
-		self.color_filter = (_color(color), mode)
-		self._changed(color_filter=self.color_filter[0])
+		if mode is not None and (isinstance(mode, bool) or not isinstance(mode, int)):
+			raise TypeError("color filter mode must be an Android PorterDuff integer")
+		if mode is not None and not 0 <= mode <= 17:
+			raise ValueError("unsupported Android PorterDuff color filter mode")
+		self.color_filter = _color(color)
+		self.color_filter_mode = mode
+		self._changed(color_filter=self.color_filter,
+			color_filter_mode=self.color_filter_mode)
 
 	def _serialize_fields(self):
 		return {**super()._serialize_fields(), "scale_type": self.scale_type,
 			"image_data": self.image_data,
+			"color_filter": self.color_filter,
+			"color_filter_mode": self.color_filter_mode,
 			"image_drawable": (self.drawable.__class__.__name__
 				if self.drawable is not None and not isinstance(self.drawable, tuple)
 				else self.drawable)}

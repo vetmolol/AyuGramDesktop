@@ -42,6 +42,8 @@
 #include <QtGui/QColor>
 #include <QtGui/QClipboard>
 #include <QtGui/QGuiApplication>
+#include <QtGui/QPainter>
+#include <QtGui/QResizeEvent>
 #include <QtGui/QIntValidator>
 #include <QtGui/QPalette>
 #include <QtWidgets/QMessageBox>
@@ -197,6 +199,137 @@ QPixmap PluginImagePixmap(const QJsonValue &value) {
 	const auto image = reader.read();
 	return image.isNull() ? QPixmap() : QPixmap::fromImage(image);
 }
+
+std::optional<QPainter::CompositionMode> PluginPorterDuffMode(qint64 mode) {
+	switch (mode) {
+	case 0: return QPainter::CompositionMode_Clear;
+	case 1: return QPainter::CompositionMode_Source;
+	case 2: return QPainter::CompositionMode_Destination;
+	case 3: return QPainter::CompositionMode_SourceOver;
+	case 4: return QPainter::CompositionMode_DestinationOver;
+	case 5: return QPainter::CompositionMode_SourceIn;
+	case 6: return QPainter::CompositionMode_DestinationIn;
+	case 7: return QPainter::CompositionMode_SourceOut;
+	case 8: return QPainter::CompositionMode_DestinationOut;
+	case 9: return QPainter::CompositionMode_SourceAtop;
+	case 10: return QPainter::CompositionMode_DestinationAtop;
+	case 11: return QPainter::CompositionMode_Xor;
+	case 12: return QPainter::CompositionMode_Darken;
+	case 13: return QPainter::CompositionMode_Lighten;
+	case 14: return QPainter::CompositionMode_Multiply;
+	case 15: return QPainter::CompositionMode_Screen;
+	case 16: return QPainter::CompositionMode_Plus;
+	case 17: return QPainter::CompositionMode_Overlay;
+	default: return std::nullopt;
+	}
+}
+
+class PluginImageLabel final : public QLabel {
+public:
+	using QLabel::QLabel;
+
+	void setSourcePixmap(QPixmap pixmap) {
+		_source = std::move(pixmap);
+		refresh();
+	}
+
+	void setScaleType(int type) {
+		if (type < 0 || type > 7) return;
+		_scaleType = type;
+		refresh();
+	}
+
+	void setColorFilter(std::optional<QRgb> color, qint64 mode) {
+		_colorFilter = color;
+		_filterMode = PluginPorterDuffMode(mode).value_or(
+			QPainter::CompositionMode_SourceIn);
+		refresh();
+	}
+
+protected:
+	void resizeEvent(QResizeEvent *event) override {
+		QLabel::resizeEvent(event);
+		refresh();
+	}
+
+private:
+	QPixmap filtered() const {
+		if (_source.isNull() || !_colorFilter) return _source;
+		auto image = _source.toImage().convertToFormat(
+			QImage::Format_ARGB32_Premultiplied);
+		auto painter = QPainter(&image);
+		painter.setCompositionMode(_filterMode);
+		painter.fillRect(image.rect(), QColor::fromRgba(*_colorFilter));
+		painter.end();
+		return QPixmap::fromImage(image);
+	}
+
+	void refresh() {
+		const auto pixmap = filtered();
+		if (pixmap.isNull()) {
+			QLabel::setPixmap(QPixmap());
+			return;
+		}
+		const auto target = size().boundedTo(QSize(4096, 4096));
+		if (target.isEmpty()) return;
+		auto displayed = pixmap;
+		switch (_scaleType) {
+		case 1: // FIT_XY
+			displayed = pixmap.scaled(target, Qt::IgnoreAspectRatio,
+				Qt::SmoothTransformation);
+			setAlignment(Qt::AlignCenter);
+			break;
+		case 2: // FIT_START
+			displayed = pixmap.scaled(target, Qt::KeepAspectRatio,
+				Qt::SmoothTransformation);
+			setAlignment(Qt::AlignLeft | Qt::AlignTop);
+			break;
+		case 3: // FIT_CENTER
+			displayed = pixmap.scaled(target, Qt::KeepAspectRatio,
+				Qt::SmoothTransformation);
+			setAlignment(Qt::AlignCenter);
+			break;
+		case 4: // FIT_END
+			displayed = pixmap.scaled(target, Qt::KeepAspectRatio,
+				Qt::SmoothTransformation);
+			setAlignment(Qt::AlignRight | Qt::AlignBottom);
+			break;
+		case 6: // CENTER_CROP
+			displayed = pixmap.scaled(target, Qt::KeepAspectRatioByExpanding,
+				Qt::SmoothTransformation);
+			if (displayed.width() >= target.width()
+				&& displayed.height() >= target.height()) {
+				displayed = displayed.copy(QRect(
+					(displayed.width() - target.width()) / 2,
+					(displayed.height() - target.height()) / 2,
+					target.width(), target.height()));
+			}
+			setAlignment(Qt::AlignCenter);
+			break;
+		case 7: // CENTER_INSIDE
+			if (pixmap.width() > target.width()
+				|| pixmap.height() > target.height()) {
+				displayed = pixmap.scaled(target, Qt::KeepAspectRatio,
+					Qt::SmoothTransformation);
+			}
+			setAlignment(Qt::AlignCenter);
+			break;
+		case 0: // MATRIX
+			setAlignment(Qt::AlignLeft | Qt::AlignTop);
+			break;
+		case 5: // CENTER
+		default:
+			setAlignment(Qt::AlignCenter);
+			break;
+		}
+		QLabel::setPixmap(displayed);
+	}
+
+	QPixmap _source;
+	std::optional<QRgb> _colorFilter;
+	QPainter::CompositionMode _filterMode = QPainter::CompositionMode_SourceIn;
+	int _scaleType = 3;
+};
 
 bool AppendTextEntities(TextWithTags &text, const QJsonArray &entities) {
 	const auto tagFor = [](const QJsonObject &part) {
@@ -506,12 +639,20 @@ QWidget *BuildAlertView(
 		}
 		widget = scroll;
 	} else if (type == QStringLiteral("image_view")) {
-		auto image = new QLabel(QStringLiteral("□"));
+		auto image = new PluginImageLabel();
 		image->setAlignment(Qt::AlignCenter);
 		image->setMinimumSize(48, 48);
-		const auto pixmap = PluginImagePixmap(
-			spec.value(QStringLiteral("image_data")));
-		if (!pixmap.isNull()) image->setPixmap(pixmap);
+		image->setScaleType(spec.value(QStringLiteral("scale_type")).toInt(3));
+		image->setSourcePixmap(PluginImagePixmap(
+			spec.value(QStringLiteral("image_data"))));
+		const auto filter = SafeJsonInteger(
+			spec.value(QStringLiteral("color_filter")));
+		const auto modeValue = SafeJsonInteger(
+			spec.value(QStringLiteral("color_filter_mode")));
+		if (filter && *filter >= 0 && *filter <= 0xFFFFFFFFLL) {
+			image->setColorFilter(static_cast<QRgb>(*filter),
+				modeValue.value_or(5));
+		}
 		const auto radius = spec.value(QStringLiteral("round_radius")).toInt();
 		if (radius > 0) {
 			AppendPluginViewStyle(image,
@@ -1054,16 +1195,33 @@ void UpdateAlertViewEffect(const QJsonObject &effect) {
 		|| effect.contains(QStringLiteral("background_color"))) {
 		ApplyPluginViewStyle(view);
 	}
-	const auto imageData = effect.value(QStringLiteral("image_data"));
-	if (const auto label = qobject_cast<QLabel*>(view.data())) {
-		if (imageData.isNull()) {
-			label->setPixmap(QPixmap());
-			label->setText(QStringLiteral("□"));
-		} else if (imageData.isString()) {
-			const auto pixmap = PluginImagePixmap(imageData);
-			if (!pixmap.isNull()) {
-				label->setText(QString());
-				label->setPixmap(pixmap);
+	if (auto image = dynamic_cast<PluginImageLabel*>(view.data())) {
+		const auto imageData = effect.value(QStringLiteral("image_data"));
+		if (effect.contains(QStringLiteral("image_data"))) {
+			if (imageData.isNull()) {
+				image->setSourcePixmap(QPixmap());
+				image->setText(QStringLiteral("□"));
+			} else if (imageData.isString()) {
+				const auto pixmap = PluginImagePixmap(imageData);
+				if (!pixmap.isNull()) {
+					image->setText(QString());
+					image->setSourcePixmap(pixmap);
+				}
+			}
+		}
+		const auto scaleType = SafeJsonInteger(
+			effect.value(QStringLiteral("scale_type")));
+		if (scaleType) image->setScaleType(int(*scaleType));
+		if (effect.contains(QStringLiteral("color_filter"))) {
+			const auto color = SafeJsonInteger(
+				effect.value(QStringLiteral("color_filter")));
+			const auto mode = SafeJsonInteger(
+				effect.value(QStringLiteral("color_filter_mode")));
+			if (color && *color >= 0 && *color <= 0xFFFFFFFFLL) {
+				image->setColorFilter(static_cast<QRgb>(*color),
+					mode.value_or(5));
+			} else {
+				image->setColorFilter(std::nullopt, 5);
 			}
 		}
 	}
