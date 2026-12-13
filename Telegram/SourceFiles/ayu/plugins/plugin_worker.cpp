@@ -616,6 +616,13 @@ Qt::Alignment PluginGravityAlignment(qint64 gravity) {
 	return result;
 }
 
+void ApplyPluginVisibility(QWidget *widget, qint64 visibility) {
+	auto policy = widget->sizePolicy();
+	policy.setRetainSizeWhenHidden(visibility == 4);
+	widget->setSizePolicy(policy);
+	widget->setVisible(visibility == 0);
+}
+
 QWidget *BuildAlertView(
 		const QJsonObject &spec,
 		qint64 dialogId,
@@ -787,7 +794,7 @@ QWidget *BuildAlertView(
 	const auto enabled = spec.value(QStringLiteral("enabled"));
 	if (enabled.isBool()) widget->setEnabled(enabled.toBool());
 	const auto visibility = spec.value(QStringLiteral("visibility")).toInt(0);
-	widget->setVisible(visibility == 0);
+	ApplyPluginVisibility(widget, visibility);
 	const auto layout = spec.value(QStringLiteral("layout")).toObject();
 	const auto height = layout.value(QStringLiteral("height")).toInt(-2);
 	if (height > 0) widget->setFixedHeight(height);
@@ -1158,7 +1165,7 @@ void UpdateAlertViewEffect(const QJsonObject &effect) {
 	if (enabled.isBool()) view->setEnabled(enabled.toBool());
 	const auto visibility = SafeJsonInteger(
 		effect.value(QStringLiteral("visibility")));
-	if (visibility) view->setVisible(*visibility == 0);
+	if (visibility) ApplyPluginVisibility(view, *visibility);
 	const auto checked = effect.value(QStringLiteral("checked"));
 	if (checked.isBool()) {
 		if (auto checkbox = qobject_cast<QCheckBox*>(view.data())) {
