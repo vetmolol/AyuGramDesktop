@@ -6343,12 +6343,17 @@ def install_modules():
 		Asset, AssetNotFoundException, Assets, AssetsDirNotFoundException)
 	from elyxcore.localization import Strings
 	from elyxcore.settings import SettingsController
+	from elyxcore.utils import LazyDict, gen, gen2, mvel_execute
 	elyxcore.Asset = Asset
 	elyxcore.AssetNotFoundException = AssetNotFoundException
 	elyxcore.Assets = Assets
 	elyxcore.AssetsDirNotFoundException = AssetsDirNotFoundException
 	elyxcore.Strings = Strings
 	elyxcore.SettingsController = SettingsController
+	elyxcore.LazyDict = LazyDict
+	elyxcore.gen = gen
+	elyxcore.gen2 = gen2
+	elyxcore.mvel_execute = mvel_execute
 	return ("org", "org.telegram", "org.telegram.messenger", "org.telegram.tgnet",
 		"org.telegram.ui", "org.telegram.ui.ActionBar", "java", "java.lang",
 		"java.util", "java.io", "java.net",

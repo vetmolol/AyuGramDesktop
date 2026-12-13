@@ -123,6 +123,36 @@ class Probe(BasePlugin):
         finally:
             runtime.close()
 
+    def test_public_elyx_callback_helpers_and_safe_mvel_subset(self):
+        from android_telegram import install_modules
+        install_modules()
+        from elyx import LazyDict, gen, gen2, mvel_execute
+
+        class CallbackInterface:
+            def invoke(self, value):
+                raise NotImplementedError
+
+            def complete(self, value):
+                raise NotImplementedError
+
+        callback_type = gen(CallbackInterface, "invoke", return_value=True)
+        callback = callback_type(lambda value, suffix: value + suffix, "!")
+        self.assertEqual(callback.invoke("elyx"), "elyx!")
+
+        callback_type2 = gen2(CallbackInterface, return_value=True,
+            complete=lambda value, suffix: value + suffix)
+        callback2 = callback_type2("!")
+        self.assertEqual(callback2.complete("done"), "done!")
+
+        values = LazyDict(answer=42)
+        values.extra = "value"
+        self.assertEqual((values.answer, values["extra"]), (42, "value"))
+        self.assertEqual(mvel_execute("count + 2 * 3", {"count": 4}), 10)
+        self.assertTrue(mvel_execute("enabled && count >= 4",
+            {"enabled": True, "count": 4}))
+        with self.assertRaisesRegex(NameError, "Unknown MVEL name"):
+            mvel_execute("__import__('os').system('x')", {})
+
     def test_eaf_archive_is_inspected_loaded_and_unloaded(self):
         self.archive = self.root / "portable.eaf"
         self.write_archive()

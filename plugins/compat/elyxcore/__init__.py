@@ -13,6 +13,7 @@ from elyxcore.assets import (
 )
 from elyxcore.localization import Strings
 from elyxcore.settings import SettingsController
+from elyxcore.utils import LazyDict, gen, gen2, mvel_execute
 
 
 def get_environment():
@@ -27,5 +28,6 @@ def import_module(name, package=None):
 
 __all__ = (
 	"Asset", "AssetNotFoundException", "Assets", "AssetsDirNotFoundException",
-	"SettingsController", "Strings", "get_environment", "import_module",
+	"LazyDict", "SettingsController", "Strings", "gen", "gen2",
+	"get_environment", "import_module", "mvel_execute",
 )

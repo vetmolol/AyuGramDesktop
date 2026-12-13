@@ -144,6 +144,7 @@ add_custom_target(ayu_plugin_runtime ALL
         "${ayu_plugin_worker_dir}/elyxcore/assets.py"
         "${ayu_plugin_worker_dir}/elyxcore/localization.py"
         "${ayu_plugin_worker_dir}/elyxcore/settings.py"
+        "${ayu_plugin_worker_dir}/elyxcore/utils.py"
         "$<TARGET_FILE_DIR:Telegram>/modules/plugins/compat/elyxcore"
     VERBATIM
 )

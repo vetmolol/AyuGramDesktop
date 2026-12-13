@@ -20,11 +20,16 @@ from elyxcore import (
 	AssetsDirNotFoundException,
 	SettingsController,
 	Strings,
+	LazyDict,
+	gen,
+	gen2,
+	mvel_execute,
 )
 
 _PUBLIC = {
 	"Asset", "AssetNotFoundException", "Assets", "AssetsDirNotFoundException",
-	"SettingsController", "Strings", "get_environment", "import_module",
+	"LazyDict", "SettingsController", "Strings", "gen", "gen2",
+	"get_environment", "import_module", "mvel_execute",
 }
 
 
