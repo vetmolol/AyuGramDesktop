@@ -57,6 +57,40 @@ class Probe(BasePlugin):
         self.assertEqual(result.main_file, "src/main.py")
         self.assertFalse(marker.exists())
 
+    def test_elyx_compatibility_inventory_scans_helper_modules_without_execution(self):
+        marker = self.root / "helper_executed"
+        self.write_archive({
+            "src/helper.py": (
+                "import android.app\n"
+                "from hook_utils import get_method\n"
+                "TARGET = 'org.telegram.ui.Cells.ChatMessageCell'\n"
+                "get_method(TARGET, 'buildLayout')\n"
+                f"open({str(marker)!r}, 'w').close()\n"
+            ),
+        })
+
+        inspection = inspect_source(self.archive)
+
+        self.assertIn("android.app", inspection.imports)
+        self.assertTrue(any("android.app" in warning
+            for warning in inspection.compatibility_warnings))
+        self.assertTrue(any("ChatMessageCell" in warning
+            for warning in inspection.compatibility_warnings))
+        self.assertFalse(marker.exists())
+
+    def test_elyx_compatibility_inventory_scans_compiled_helper_modules(self):
+        source = self.root / "compiled_helper.py"
+        bytecode = self.root / "compiled_helper.pyc"
+        source.write_text("import android.app\n", encoding="utf-8")
+        py_compile.compile(str(source), cfile=str(bytecode), doraise=True)
+        self.write_archive({"src/helper.pyc": bytecode.read_bytes()})
+
+        inspection = inspect_source(self.archive)
+
+        self.assertIn("android.app", inspection.imports)
+        self.assertTrue(any("android.app" in warning
+            for warning in inspection.compatibility_warnings))
+
     def test_requirements_string_keeps_pep508_version_ranges(self):
         self.write_archive({
             "metainfo.yaml": json.dumps({
