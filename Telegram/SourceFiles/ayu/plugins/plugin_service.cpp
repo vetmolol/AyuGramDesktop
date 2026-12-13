@@ -1046,6 +1046,22 @@ QString DisplayUserStatus(
 		std::move(changed));
 }
 
+QString DisplayShortNumber(
+		int account,
+		qint64 peerId,
+		qint64 messageId,
+		int number,
+		const QString &formatted,
+		std::function<void()> changed) {
+	return Instance()->displayShortNumber(
+		account,
+		peerId,
+		messageId,
+		number,
+		formatted,
+		std::move(changed));
+}
+
 void DispatchHook(
 		const QString &kind,
 		int account,

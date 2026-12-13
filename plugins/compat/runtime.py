@@ -1412,6 +1412,24 @@ class PluginRuntime:
                     if has_return_value_hook(plugin, _DesktopLocaleController,
                         "formatUserStatus")]
                 return {"status": transformed, "plugins": plugins}
+            if event_name == "number_short":
+                number = payload.get("number")
+                if isinstance(number, bool) or not isinstance(number, int) \
+                        or not -(2 ** 31) <= number < 2 ** 31:
+                    raise TypeError("number_short transform requires a 32-bit integer")
+                from android_telegram import _DesktopLocaleController
+                from xposed import has_string_constant_hook
+                target = find_class("org.telegram.messenger.LocaleController")
+                if target is None:
+                    raise RuntimeError("Desktop short-number hook target is unavailable")
+                with account_scope(account):
+                    result = target.formatShortNumber(number)
+                transformed = result if isinstance(result, str) \
+                    and len(result) <= 256 else str(number)
+                plugins = [plugin.id for plugin, _module_name in self._plugins.values()
+                    if has_string_constant_hook(plugin, _DesktopLocaleController,
+                        "formatShortNumber")]
+                return {"text": transformed, "plugins": plugins}
             raise ValueError(f"Unsupported plugin UI transform: {event_name!r}")
 
         callbacks = {

@@ -26,6 +26,8 @@ void Manager::invalidateHookCache() {
 	_messageViewsPending.clear();
 	_userStatusCache.clear();
 	_userStatusPending.clear();
+	_shortNumberCache.clear();
+	_shortNumberPending.clear();
 	++_hookGeneration;
 }
 
@@ -397,6 +399,62 @@ QString Manager::displayUserStatus(
 		_userStatusPending.remove(key);
 	}
 	return status;
+}
+
+QString Manager::displayShortNumber(
+		int account,
+		qint64 peerId,
+		qint64 messageId,
+		int number,
+		const QString &formatted,
+		std::function<void()> changed) {
+	if (!active() || !mayHaveHook(QStringLiteral("ui_transform"),
+			QStringLiteral("number_short"))) {
+		return formatted;
+	}
+	const auto key = QString::number(account) + QLatin1Char('\n')
+		+ QString::number(peerId) + QLatin1Char('\n')
+		+ QString::number(messageId) + QLatin1Char('\n')
+		+ QString::number(number) + QLatin1Char('\n') + formatted;
+	if (_shortNumberCache.contains(key)) {
+		return _shortNumberCache.value(key);
+	} else if (_shortNumberPending.contains(key)) {
+		return formatted;
+	}
+	const auto generation = _hookGeneration;
+	_shortNumberPending.insert(key, generation);
+	const auto accepted = pluginHook(QStringLiteral("ui_transform"),
+		QStringLiteral("number_short"), account,
+		QJsonObject{
+			{QStringLiteral("peer_id"), double(peerId)},
+			{QStringLiteral("message_id"), double(messageId)},
+			{QStringLiteral("number"), number},
+		}, QJsonValue(),
+		[this, key, formatted, generation, changed = std::move(changed)](
+				QJsonObject response) mutable {
+			if (_shortNumberPending.value(key, -1) == generation) {
+				_shortNumberPending.remove(key);
+			}
+			if (generation != _hookGeneration) {
+				return;
+			}
+			auto result = formatted;
+			if (response.value(QStringLiteral("ok")).toBool()) {
+				const auto value = response.value(QStringLiteral("result"))
+					.toObject().value(QStringLiteral("text"));
+				if (value.isString() && value.toString().size() <= 256) {
+					result = value.toString();
+				}
+			}
+			_shortNumberCache.insert(key, result);
+			if (result != formatted && changed) {
+				changed();
+			}
+	});
+	if (!accepted && _shortNumberPending.value(key, -1) == generation) {
+		_shortNumberPending.remove(key);
+	}
+	return formatted;
 }
 
 bool Manager::appEvent(const QString &event, Callback callback) {

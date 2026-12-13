@@ -68,6 +68,8 @@ int DisplayMessageViews(int account, qint64 peerId, qint64 messageId,
 	int views, std::function<void()> changed);
 QString DisplayUserStatus(int account, qint64 peerId,
 	const QString &status, std::function<void()> changed);
+QString DisplayShortNumber(int account, qint64 peerId, qint64 messageId,
+	int number, const QString &formatted, std::function<void()> changed);
 // Deliver observational update hooks without blocking Telegram's update loop.
 void DispatchHook(const QString &kind, int account, QString eventName,
 	QJsonValue payload);

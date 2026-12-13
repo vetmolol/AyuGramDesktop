@@ -1069,6 +1069,12 @@ def has_return_value_hook(plugin, owner, method_name):
 		for record in target["partial_records"]))
 
 
+def has_string_constant_hook(plugin, owner, method_name):
+	state = _string_targets.get((owner, method_name))
+	return bool(state and any(record.plugin is plugin
+		for record in state["records"]))
+
+
 def hook_return_value(plugin, in_method, callback, occurrence=-1, priority=0):
     if not isinstance(in_method, MethodReference):
         plugin.logger.warning(

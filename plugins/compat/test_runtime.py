@@ -2854,6 +2854,27 @@ class Plugin(BasePlugin):
             3, {"peer_id": 42, "status": "last seen recently"})
         self.assertEqual(result, {"status": "last seen recently", "plugins": []})
 
+    def test_ui_short_number_transform_dispatches_partial_string_hook(self):
+        path = self.plugin("short_number_hook", '''
+from base_plugin import BasePlugin
+from hook_utils import get_method
+from org.telegram.messenger import LocaleController
+class Plugin(BasePlugin):
+    def on_plugin_load(self):
+        self.handle = self.hook_string_constant(
+            get_method(LocaleController, "formatShortNumber", "int", "int[]"),
+            "K", lambda chain: "к")
+''')
+        self.runtime.load(path)
+        result = self.runtime.dispatch_event_hook("ui_transform", "number_short",
+            3, {"number": 12_000})
+        self.assertEqual(result, {"text": "12к", "plugins": ["short_number_hook"]})
+
+    def test_ui_short_number_transform_without_matching_hook_keeps_count(self):
+        result = self.runtime.dispatch_event_hook("ui_transform", "number_short",
+            3, {"number": 12_000})
+        self.assertEqual(result, {"text": "12K", "plugins": []})
+
     def test_registered_update_and_request_hooks_are_dispatched_in_priority_order(self):
         path = self.plugin("event_hooks", '''
 from base_plugin import BasePlugin, HookResult
