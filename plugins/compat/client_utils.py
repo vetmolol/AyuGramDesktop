@@ -10,7 +10,7 @@ from itertools import count
 import math
 import sys
 from base64 import b64decode, b64encode
-from threading import Lock, Timer
+from threading import Lock, Timer, local
 from time import monotonic, time as wall_time
 from types import SimpleNamespace
 
@@ -27,7 +27,7 @@ _account = ContextVar("ayugram_plugin_account", default=None)
 _peer_context = ContextVar("ayugram_plugin_peer_context", default=None)
 _selected_account = None
 _account_contexts = {}
-_queues: dict[str, ThreadPoolExecutor] = {}
+_queues: dict[str, "_DesktopDispatchQueue"] = {}
 _request_ids = count(1)
 _request_lock = Lock()
 _request_callbacks = {}
@@ -124,11 +124,120 @@ def get_account_context(account):
 	return _account_contexts.get(account, {})
 
 
+class _DesktopDispatchQueue:
+	"""Serial queue facade compatible with Telegram's DispatchQueue calls."""
+
+	def __init__(self, queue_name):
+		self._name = queue_name
+		self._executor = ThreadPoolExecutor(
+			max_workers=1, thread_name_prefix="AyuPlugin-" + queue_name)
+		self._lock = Lock()
+		self._pending = {}
+		self._thread_state = local()
+
+	def _run(self, callback, *args, **kwargs):
+		previous = getattr(self._thread_state, "active", False)
+		self._thread_state.active = True
+		try:
+			return callback(*args, **kwargs)
+		finally:
+			self._thread_state.active = previous
+
+	def submit(self, callback, *args, **kwargs):
+		return self._executor.submit(self._run, callback, *args, **kwargs)
+
+	def postRunnable(self, runnable, delay=0):
+		callback = getattr(runnable, "run", None)
+		if not callable(callback):
+			callback = runnable
+		if not callable(callback):
+			raise TypeError("DispatchQueue expects a Runnable or callable")
+		from extera_utils.lifecycle import bind_task
+		callback = bind_task(callback)
+		context = copy_context()
+		future = Future()
+		key = id(runnable)
+		entry = {"runnable": runnable, "future": future, "timer": None}
+		with self._lock:
+			self._pending.setdefault(key, []).append(entry)
+
+		def forget(_done=None):
+			with self._lock:
+				entries = self._pending.get(key, [])
+				if entry in entries:
+					entries.remove(entry)
+				if not entries:
+					self._pending.pop(key, None)
+
+		def enqueue():
+			if not future.set_running_or_notify_cancel():
+				forget()
+				return
+			try:
+				inner = self.submit(context.run, callback)
+			except BaseException as error:
+				future.set_exception(error)
+				forget()
+				return
+
+			def complete(done):
+				try:
+					future.set_result(done.result())
+				except BaseException as error:
+					future.set_exception(error)
+				forget()
+			inner.add_done_callback(complete)
+
+		if isinstance(delay, bool) or not isinstance(delay, (int, float)):
+			forget()
+			raise TypeError("DispatchQueue delay must be milliseconds")
+		if not math.isfinite(delay) or delay < 0:
+			forget()
+			raise ValueError("DispatchQueue delay must be finite and non-negative")
+		if delay:
+			timer = Timer(delay / 1000, enqueue)
+			timer.daemon = True
+			entry["timer"] = timer
+			timer.start()
+		else:
+			enqueue()
+		return future
+
+	def postRunnableDelayed(self, runnable, delay):
+		return self.postRunnable(runnable, delay)
+
+	def cancelRunnable(self, runnable):
+		with self._lock:
+			entries = tuple(self._pending.get(id(runnable), ()))
+		cancelled = False
+		for entry in entries:
+			if entry["runnable"] is not runnable:
+				continue
+			timer = entry["timer"]
+			if timer is not None:
+				timer.cancel()
+			cancelled = entry["future"].cancel() or cancelled
+		return cancelled
+
+	def isDispatchThread(self):
+		return bool(getattr(self._thread_state, "active", False))
+
+	def shutdown(self, wait=False, cancel_futures=True):
+		with self._lock:
+			entries = [entry for group in self._pending.values() for entry in group]
+		for entry in entries:
+			timer = entry["timer"]
+			if timer is not None:
+				timer.cancel()
+			if cancel_futures:
+				entry["future"].cancel()
+		self._executor.shutdown(wait=wait, cancel_futures=cancel_futures)
+
+
 def get_queue_by_name(queue_name):
 	if not isinstance(queue_name, str) or not queue_name:
 		raise ValueError("Queue name must be a non-empty string")
-	return _queues.setdefault(queue_name, ThreadPoolExecutor(
-		max_workers=1, thread_name_prefix="AyuPlugin-" + queue_name))
+	return _queues.setdefault(queue_name, _DesktopDispatchQueue(queue_name))
 
 
 def run_on_queue(fn, queue_name=PLUGINS_QUEUE, delay=0):
