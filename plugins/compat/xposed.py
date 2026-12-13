@@ -680,7 +680,8 @@ def _dispatch_field_access(instance, name, kind, invoke_original):
                 break
             state = None
     if state is None:
-        return invoke_original()
+        return invoke_original() if kind == "read" else invoke_original[0](
+            invoke_original[1])
     records.sort(key=lambda record: (-record.priority, record.handle.token))
     if kind == "read":
         value = invoke_original()
@@ -1041,6 +1042,24 @@ def has_call_site_hook(plugin, caller, caller_name, callee, callee_name):
     return any(record.plugin is plugin
         and record.caller_code is code
         for record in target["call_site_records"])
+
+
+def has_field_read_hook(plugin, caller, caller_name, owner, field_name):
+	"""Return whether a plugin reads this field inside the bridged method."""
+	state = _field_targets.get((owner, field_name))
+	if state is None:
+		return False
+	try:
+		descriptor = inspect.getattr_static(caller, caller_name)
+	except (AttributeError, TypeError):
+		return False
+	function = descriptor.__func__ if isinstance(
+		descriptor, (staticmethod, classmethod)) else descriptor
+	code = getattr(function, "__code__", None)
+	if code is None:
+		return False
+	return any(record.plugin is plugin and record.caller_code is code
+		for record in state["read"])
 
 
 def hook_return_value(plugin, in_method, callback, occurrence=-1, priority=0):

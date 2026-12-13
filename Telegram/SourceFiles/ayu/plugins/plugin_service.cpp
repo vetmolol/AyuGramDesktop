@@ -1020,6 +1020,20 @@ QString DisplayPeerName(
 		std::move(changed));
 }
 
+int DisplayMessageViews(
+		int account,
+		qint64 peerId,
+		qint64 messageId,
+		int views,
+		std::function<void()> changed) {
+	return Instance()->displayMessageViews(
+		account,
+		peerId,
+		messageId,
+		views,
+		std::move(changed));
+}
+
 void DispatchHook(
 		const QString &kind,
 		int account,

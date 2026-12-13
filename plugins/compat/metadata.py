@@ -34,6 +34,8 @@ SUPPORTED_HOOK_TARGETS = {
 }
 SUPPORTED_METHOD_HOOK_TARGETS = {
 	"org.telegram.ui.Cells.DialogCell.buildLayout",
+	"org.telegram.ui.Cells.ChatMessageCell.measureTime",
+	"org.telegram.tgnet.TLRPC.Message.views",
 }
 
 UNSUPPORTED_IMPORTS = {
@@ -141,6 +143,10 @@ def inspect_source(path: Path) -> Inspection:
                     method = _static_string(node.args[1], constants)
                     if method:
                         target += "." + method
+                elif function_name == "get_field" and len(node.args) > 1:
+                    field = _static_string(node.args[1], constants)
+                    if field:
+                        target += "." + field
                 hook_targets.add(target)
         if function_name not in {"find_class", "java_class", "jclass"}:
             continue
@@ -227,6 +233,10 @@ def _scan_python_tree(tree: ast.AST, imports: set[str], references: set[str],
 					method = _static_string(node.args[1], constants)
 					if method:
 						target += "." + method
+				elif function_name == "get_field" and len(node.args) > 1:
+					field = _static_string(node.args[1], constants)
+					if field:
+						target += "." + field
 				hook_targets.add(target)
 		if function_name in {"find_class", "java_class", "jclass"}:
 			value = _static_string(node.args[0], constants)

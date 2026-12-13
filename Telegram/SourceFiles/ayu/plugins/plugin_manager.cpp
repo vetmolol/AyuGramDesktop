@@ -22,6 +22,8 @@ void Manager::invalidateHookCache() {
 	_knownUnobservedEvents.clear();
 	_peerNameCache.clear();
 	_peerNamePending.clear();
+	_messageViewsCache.clear();
+	_messageViewsPending.clear();
 	++_hookGeneration;
 }
 
@@ -285,6 +287,62 @@ QString Manager::displayPeerName(
 		_peerNamePending.remove(key);
 	}
 	return name;
+}
+
+int Manager::displayMessageViews(
+		int account,
+		qint64 peerId,
+		qint64 messageId,
+		int views,
+		std::function<void()> changed) {
+	if (views < 0 || !active()
+		|| !mayHaveHook(QStringLiteral("ui_transform"),
+			QStringLiteral("message_views"))) {
+		return views;
+	}
+	const auto key = QString::number(account) + QLatin1Char('\n')
+		+ QString::number(peerId) + QLatin1Char('\n')
+		+ QString::number(messageId) + QLatin1Char('\n')
+		+ QString::number(views);
+	if (_messageViewsCache.contains(key)) {
+		return _messageViewsCache.value(key);
+	} else if (_messageViewsPending.contains(key)) {
+		return views;
+	}
+	const auto generation = _hookGeneration;
+	_messageViewsPending.insert(key, generation);
+	const auto accepted = pluginHook(QStringLiteral("ui_transform"),
+		QStringLiteral("message_views"), account,
+		QJsonObject{
+			{QStringLiteral("peer_id"), double(peerId)},
+			{QStringLiteral("message_id"), double(messageId)},
+			{QStringLiteral("views"), views},
+		}, QJsonValue(),
+		[this, key, views, generation, changed = std::move(changed)](
+				QJsonObject response) mutable {
+			if (_messageViewsPending.value(key, -1) == generation) {
+				_messageViewsPending.remove(key);
+			}
+			if (generation != _hookGeneration) {
+				return;
+			}
+			auto result = views;
+			if (response.value(QStringLiteral("ok")).toBool()) {
+				const auto value = response.value(QStringLiteral("result"))
+					.toObject().value(QStringLiteral("views"));
+				if (value.isDouble()) {
+					result = value.toInt(views);
+				}
+			}
+			_messageViewsCache.insert(key, result);
+			if (result != views && changed) {
+				changed();
+			}
+	});
+	if (!accepted && _messageViewsPending.value(key, -1) == generation) {
+		_messageViewsPending.remove(key);
+	}
+	return views;
 }
 
 bool Manager::appEvent(const QString &event, Callback callback) {

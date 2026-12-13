@@ -57,6 +57,8 @@ public:
 	bool accountContextChanged(int account, QJsonObject context, Callback callback);
 	QString displayPeerName(int account, qint64 peerId, const QString &name,
 		std::function<void()> changed);
+	int displayMessageViews(int account, qint64 peerId, qint64 messageId,
+		int views, std::function<void()> changed);
 	void stop();
 
 private:
@@ -67,6 +69,8 @@ private:
 	QSet<QString> _knownUnobservedEvents;
 	QHash<QString, QString> _peerNameCache;
 	QHash<QString, int> _peerNamePending;
+	QHash<QString, int> _messageViewsCache;
+	QHash<QString, int> _messageViewsPending;
 	int _hookGeneration = 0;
 	bool _hasIntentHandlers = false;
 };

@@ -3588,6 +3588,22 @@ class _DesktopDialogCell:
 		return UserObject.getUserName(user)
 
 
+class _DesktopTLRPCMessage:
+	"""Small Java-message facade used by partial hooks on message views."""
+	views: int
+
+	def __init__(self, views=0):
+		self.views = int(views)
+
+
+class _DesktopChatMessageCell:
+	"""Bridge the Android time-layout method's read of Message.views."""
+
+	@staticmethod
+	def measureTime(message_object):
+		return message_object.messageOwner.views
+
+
 class _DesktopImageLocation:
 	@staticmethod
 	def getForDocument(document):
@@ -5988,6 +6004,7 @@ def install_modules():
 	ui.ActionBar = actionbar
 	ui.Cells = cells
 	cells.DialogCell = _DesktopDialogCell
+	cells.ChatMessageCell = _DesktopChatMessageCell
 	ui.Components = components
 	components.Premium = premium
 	ui.Gifts = gifts
@@ -6034,6 +6051,7 @@ def install_modules():
 	ui.LaunchActivity = LaunchActivity
 	tgnet.ConnectionsManager = ConnectionsManager
 	tgnet.TLRPC = SimpleNamespace(
+		Message=_DesktopTLRPCMessage,
 		TL_channels_getFullChannel=_GetFullChannel,
 		TL_messages_getFullChat=_GetFullChat,
 		TL_users_getFullUser=_GetFullUser,

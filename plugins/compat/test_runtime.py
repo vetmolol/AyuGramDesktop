@@ -2810,6 +2810,28 @@ class Plugin(BasePlugin):
             3, {"name": "Alice Example", "peer_id": 42})
         self.assertEqual(result, {"name": "Alice Example", "plugins": []})
 
+    def test_ui_message_views_transform_dispatches_partial_field_read_hook(self):
+        path = self.plugin("message_views_hook", '''
+from base_plugin import BasePlugin
+from hook_utils import get_field, get_method
+class Plugin(BasePlugin):
+    def on_plugin_load(self):
+        self.handle = self.hook_field_read(
+            get_method("org.telegram.ui.Cells.ChatMessageCell", "measureTime",
+                "org.telegram.messenger.MessageObject"),
+            get_field("org.telegram.tgnet.TLRPC$Message", "views"),
+            lambda chain: chain.proceed() * 10)
+''')
+        self.runtime.load(path)
+        result = self.runtime.dispatch_event_hook("ui_transform", "message_views",
+            3, {"peer_id": 42, "message_id": 81, "views": 7})
+        self.assertEqual(result, {"views": 70, "plugins": ["message_views_hook"]})
+
+    def test_ui_message_views_transform_without_matching_hook_keeps_count(self):
+        result = self.runtime.dispatch_event_hook("ui_transform", "message_views",
+            3, {"peer_id": 42, "message_id": 81, "views": 7})
+        self.assertEqual(result, {"views": 7, "plugins": []})
+
     def test_registered_update_and_request_hooks_are_dispatched_in_priority_order(self):
         path = self.plugin("event_hooks", '''
 from base_plugin import BasePlugin, HookResult

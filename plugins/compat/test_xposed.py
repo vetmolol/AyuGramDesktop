@@ -63,9 +63,26 @@ class PartialHooksDemo(BasePlugin):
         self.assertEqual(find_class(
             "org.telegram.ui.Cells.DialogCell").buildLayout(user),
             "Alice Example")
-        self.assertIsNone(plugin.handles[1])
+        self.assertIsNotNone(plugin.handles[1])
         self.assertIsNotNone(plugin.handles[2])
         self.assertIsNotNone(plugin.handles[3])
+
+    def test_partial_field_read_hook_bridges_message_views(self):
+        plugin = self._plugin('''
+from base_plugin import BasePlugin
+from hook_utils import get_field, get_method
+class PartialHooksDemo(BasePlugin):
+    def on_plugin_load(self):
+        self.handle = self.hook_field_read(
+            get_method("org.telegram.ui.Cells.ChatMessageCell", "measureTime",
+                "org.telegram.messenger.MessageObject"),
+            get_field("org.telegram.tgnet.TLRPC$Message", "views"),
+            lambda chain: chain.proceed() * 10)
+''')
+        self.assertIsNotNone(plugin.handle)
+        result = self.runtime.dispatch_event_hook("ui_transform", "message_views",
+            1, {"peer_id": 9, "message_id": 42, "views": 13})
+        self.assertEqual(result, {"views": 130, "plugins": ["xposed_test"]})
 
     def test_partial_hooks_demo_supported_locale_hooks_are_callable(self):
         plugin = self._plugin('''

@@ -74,11 +74,9 @@ class MetadataTests(unittest.TestCase):
             warnings = inspect_source(path).compatibility_warnings
             self.assertFalse(any("DialogCell.buildLayout" in warning
                 for warning in warnings))
-            self.assertTrue(any("ChatMessageCell.measureTime" in warning
-                and "Hooks targeting this symbol will not run" in warning
+            self.assertFalse(any("ChatMessageCell.measureTime" in warning
                 for warning in warnings))
-            self.assertTrue(any("TLRPC.Message" in warning
-                and "Hooks targeting this symbol will not run" in warning
+            self.assertFalse(any("TLRPC.Message" in warning
                 for warning in warnings))
             self.assertFalse(any("UserObject" in warning for warning in warnings))
 
