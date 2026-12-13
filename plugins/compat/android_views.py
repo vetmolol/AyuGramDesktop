@@ -577,6 +577,12 @@ class ImageView(View):
 
 class TextView(View):
 	_view_type = "text_view"
+	COMPLEX_UNIT_PX = 0
+	COMPLEX_UNIT_DIP = 1
+	COMPLEX_UNIT_SP = 2
+	COMPLEX_UNIT_PT = 3
+	COMPLEX_UNIT_IN = 4
+	COMPLEX_UNIT_MM = 5
 
 	def __init__(self, context=None):
 		super().__init__(context)
@@ -586,6 +592,7 @@ class TextView(View):
 		self.hint_color = None
 		self.link_text_color = None
 		self.text_size = 14.0
+		self.text_size_unit = self.COMPLEX_UNIT_SP
 		self.gravity = 0
 		self.movement_method = None
 		self.ellipsize = None
@@ -624,11 +631,22 @@ class TextView(View):
 		self._changed(link_text_color=self.link_text_color)
 
 	def setTextSize(self, *args):
-		value = args[-1]
+		if len(args) == 1:
+			unit, value = self.COMPLEX_UNIT_SP, args[0]
+		elif len(args) == 2:
+			unit, value = args
+		else:
+			raise TypeError("setTextSize expects size or unit and size")
+		if isinstance(unit, bool) or not isinstance(unit, int):
+			raise TypeError("text size unit must be an Android TypedValue integer")
+		if unit not in range(6):
+			raise ValueError("unknown Android text size unit")
 		if isinstance(value, bool) or not isinstance(value, (int, float)):
 			raise TypeError("text size must be numeric")
 		self.text_size = float(value)
-		self._changed(text_size=self.text_size)
+		self.text_size_unit = unit
+		self._changed(text_size=self.text_size,
+			text_size_unit=self.text_size_unit)
 
 	def setGravity(self, gravity):
 		self.gravity = int(gravity)
@@ -666,7 +684,8 @@ class TextView(View):
 			"links_enabled": self.movement_method is not None,
 			"line_spacing_extra": self.line_spacing_extra,
 			"line_spacing_multiplier": self.line_spacing_multiplier,
-			"text_size": self.text_size, "gravity": self.gravity,
+			"text_size": self.text_size,
+			"text_size_unit": self.text_size_unit, "gravity": self.gravity,
 			"typeface": self.typeface,
 			"clickable": self.clickable}
 

@@ -36,6 +36,16 @@ class AlertDialogTests(unittest.TestCase):
 		with self.assertRaises(ValueError):
 			view.setColorFilter(0xFFFFFFFF, 18)
 
+	def test_text_view_serializes_android_text_size_units(self):
+		view = TextView()
+		self.assertEqual(view.serialize()["text_size_unit"], TextView.COMPLEX_UNIT_SP)
+		view.setTextSize(TextView.COMPLEX_UNIT_PT, 9.5)
+		serialized = view.serialize()
+		self.assertEqual(serialized["text_size"], 9.5)
+		self.assertEqual(serialized["text_size_unit"], TextView.COMPLEX_UNIT_PT)
+		with self.assertRaises(ValueError):
+			view.setTextSize(6, 12)
+
 	def test_dialog_image_payload_has_an_aggregate_size_limit(self):
 		from ui.alert import _validate_view_image_payload
 		with self.assertRaisesRegex(ValueError, "5 MiB"):

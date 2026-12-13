@@ -616,6 +616,28 @@ Qt::Alignment PluginGravityAlignment(qint64 gravity) {
 	return result;
 }
 
+void ApplyPluginTextSize(QWidget *widget, const QJsonObject &spec) {
+	const auto value = spec.value(QStringLiteral("text_size"));
+	if (!value.isDouble()) return;
+	const auto size = value.toDouble();
+	if (!std::isfinite(size) || size <= 0. || size > 1024.) return;
+	const auto unit = SafeJsonInteger(
+		spec.value(QStringLiteral("text_size_unit"))).value_or(2);
+	if (unit < 0 || unit > 5) return;
+	auto pixels = size;
+	const auto dpi = qMax(1, widget->logicalDpiY());
+	switch (unit) {
+	case 3: pixels = size * dpi / 72.; break;
+	case 4: pixels = size * dpi; break;
+	case 5: pixels = size * dpi / 25.4; break;
+	default: break;
+	}
+	if (!std::isfinite(pixels) || pixels <= 0. || pixels > 4096.) return;
+	auto font = widget->font();
+	font.setPointSizeF(pixels * 72. / dpi);
+	widget->setFont(font);
+}
+
 void ApplyPluginVisibility(QWidget *widget, qint64 visibility) {
 	auto policy = widget->sizePolicy();
 	policy.setRetainSizeWhenHidden(visibility == 4);
@@ -823,12 +845,7 @@ QWidget *BuildAlertView(
 			}
 		}
 	}
-	const auto size = spec.value(QStringLiteral("text_size"));
-	if (size.isDouble() && size.toDouble() > 0) {
-		auto font = widget->font();
-		font.setPointSizeF(size.toDouble());
-		widget->setFont(font);
-	}
+	ApplyPluginTextSize(widget, spec);
 	if (auto label = qobject_cast<QLabel*>(widget)) {
 		const auto multiplier = spec.value(
 			QStringLiteral("line_spacing_multiplier")).toDouble(1.0);
@@ -1189,6 +1206,9 @@ void UpdateAlertViewEffect(const QJsonObject &effect) {
 				edit->setValidator(nullptr);
 			}
 		}
+	}
+	if (effect.contains(QStringLiteral("text_size"))) {
+		ApplyPluginTextSize(view, effect);
 	}
 	const auto padding = effect.value(QStringLiteral("padding")).toArray();
 	if (padding.size() == 4) {
