@@ -70,6 +70,7 @@
 
 #include <climits>
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <optional>
 #include <utility>
@@ -98,9 +99,34 @@ QString PluginDrawableStyle(const QJsonValue &value, int depth = 0) {
 	const auto shape = drawable.value(QStringLiteral("shape")).toInt();
 	if (shape == 3) return {}; // Android ring geometry has no Qt stylesheet equivalent.
 	const auto color = SafeJsonInteger(drawable.value(QStringLiteral("color")));
+	const auto colors = drawable.value(QStringLiteral("colors")).toArray();
 	auto style = QString();
 	if (shape == 2) {
 		style += QStringLiteral("background: transparent;");
+	} else if (colors.size() >= 2 && colors.size() <= 16) {
+		static const auto endpoints = std::array<std::array<double, 4>, 8>{{
+			{{0., 0., 0., 1.}}, {{1., 0., 0., 1.}},
+			{{1., 0., 0., 0.}}, {{1., 1., 0., 0.}},
+			{{0., 1., 0., 0.}}, {{0., 1., 1., 0.}},
+			{{0., 0., 1., 0.}}, {{0., 0., 1., 1.}},
+		}};
+		const auto orientation = SafeJsonInteger(
+			drawable.value(QStringLiteral("orientation"))).value_or(0);
+		if (orientation < 0 || orientation >= qint64(endpoints.size())) return {};
+		const auto &edge = endpoints[std::size_t(orientation)];
+		auto stops = QStringList();
+		for (auto i = 0; i != colors.size(); ++i) {
+			const auto part = SafeJsonInteger(colors.at(i));
+			if (!part || *part < 0 || *part > 0xFFFFFFFFLL) return {};
+			const auto position = double(i) / (colors.size() - 1);
+			stops.push_back(QStringLiteral("stop:%1 %2").arg(position)
+				.arg(QColor::fromRgba(static_cast<QRgb>(*part))
+					.name(QColor::HexArgb)));
+		}
+		style += QStringLiteral(
+			"background: qlineargradient(x1:%1, y1:%2, x2:%3, y2:%4, %5);")
+			.arg(edge[0]).arg(edge[1]).arg(edge[2]).arg(edge[3])
+			.arg(stops.join(QStringLiteral(", ")));
 	} else if (color && *color >= 0 && *color <= 0xFFFFFFFFLL) {
 		style += QStringLiteral("background-color: %1;").arg(
 			QColor::fromRgba(static_cast<QRgb>(*color)).name(QColor::HexArgb));

@@ -146,6 +146,7 @@ class AndroidUtilsTests(unittest.TestCase):
         install_modules()
         from android.view import Gravity
         from android.widget import ImageView, LinearLayout, TextView
+        from android.graphics.drawable import GradientDrawable
         from org.telegram.ui.ActionBar import Theme
         layout = LinearLayout()
         layout.setOrientation(LinearLayout.HORIZONTAL)
@@ -159,12 +160,21 @@ class AndroidUtilsTests(unittest.TestCase):
         label.setSingleLine(True)
         label.setIncludeFontPadding(False)
         layout.addView(label, LinearLayout.LayoutParams())
+        background = GradientDrawable(
+            GradientDrawable.Orientation.TOP_BOTTOM,
+            [-12345273, -13730510])
+        background.setCornerRadius(14)
+        layout.setBackground(background)
         spec = layout.serialize()
         self.assertEqual(spec["gravity"], Gravity.CENTER)
         self.assertEqual(spec["minimum_width"], 48)
         self.assertEqual(spec["children"][0]["layout"]["margins"], [0, 0, 6, 0])
         self.assertTrue(label.serialize()["single_line"])
         self.assertFalse(label.serialize()["include_font_padding"])
+        self.assertEqual(spec["background"]["orientation"],
+            GradientDrawable.Orientation.TOP_BOTTOM)
+        self.assertEqual(spec["background"]["colors"],
+            [0xFF43A047, 0xFF2E7D32])
         drawable = Theme.createSimpleSelectorRoundRectDrawable(
             14, 0xFF112233, 0x22112233)
         self.assertEqual(drawable.corner_radius, 14)

@@ -3539,19 +3539,44 @@ class _AndroidDrawable:
 		OVAL = 1
 		LINE = 2
 		RING = 3
+		Orientation = type("Orientation", (), {
+			"TOP_BOTTOM": 0, "TR_BL": 1, "RIGHT_LEFT": 2,
+			"BR_TL": 3, "BOTTOM_TOP": 4, "BL_TR": 5,
+			"LEFT_RIGHT": 6, "TL_BR": 7})
 
-		def __init__(self):
+		def __init__(self, orientation=None, colors=None):
 			self.shape = self.RECTANGLE
 			self.color = None
+			self.colors = None
+			self.orientation = None
 			self.stroke = None
 			self.corner_radii = None
 			self.corner_radius = 0
+			if orientation is not None or colors is not None:
+				self.setOrientation(orientation)
+				self.setColors(colors)
 
 		def setShape(self, shape):
 			self.shape = int(shape)
 
 		def setColor(self, color):
 			self.color = int(color) & 0xFFFFFFFF
+			self.colors = None
+
+		def setColors(self, colors):
+			if colors is None:
+				self.colors = None
+				return
+			values = tuple(int(color) & 0xFFFFFFFF for color in colors)
+			if len(values) < 2:
+				raise ValueError("a gradient needs at least two colors")
+			self.colors = values
+			self.color = None
+
+		def setOrientation(self, orientation):
+			if orientation not in range(8):
+				raise ValueError("unknown GradientDrawable orientation")
+			self.orientation = int(orientation)
 
 		def setStroke(self, width, color):
 			self.stroke = (int(width), int(color) & 0xFFFFFFFF)

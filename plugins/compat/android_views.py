@@ -203,6 +203,9 @@ class View:
 		self.pressed = pressed
 		self._changed(pressed=pressed)
 
+	def setStateListAnimator(self, animator):
+		self.state_list_animator = animator
+
 	def requestLayout(self):
 		return None
 
@@ -244,7 +247,8 @@ class View:
 		if drawable is None:
 			return None
 		result = {"type": drawable.__class__.__name__}
-		for key in ("shape", "color", "stroke", "corner_radius", "corner_radii"):
+		for key in ("shape", "color", "colors", "orientation", "stroke",
+				"corner_radius", "corner_radii"):
 			value = getattr(drawable, key, None)
 			if value is not None:
 				result[key] = list(value) if isinstance(value, tuple) else value
