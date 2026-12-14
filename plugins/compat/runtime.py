@@ -72,6 +72,18 @@ def _materialize_custom_rows(plugin, rows):
     return rows
 
 
+class _PillViewObserver:
+    """Request a native pill refresh when its Android view tree changes."""
+
+    def _view_changed(self, _view, _values):
+        try:
+            from desktop_effects import emit_effect
+            emit_effect({"type": "pill_stack_changed"})
+        except RuntimeError:
+            # Views may be updated outside a host callback during initialization.
+            pass
+
+
 def _hook_object(value):
     if isinstance(value, dict):
         fields = {}
@@ -1245,7 +1257,7 @@ class PluginRuntime:
                         item["label"] = str(get_text())
                     serialize = getattr(instance[0], "serialize", None)
                     if callable(serialize):
-                        view_spec = serialize()
+                        view_spec = serialize(_PillViewObserver())
                         # Keep a malformed or unusually large plugin view from
                         # overwhelming the line-oriented worker protocol.
                         if len(json.dumps(view_spec, ensure_ascii=False,

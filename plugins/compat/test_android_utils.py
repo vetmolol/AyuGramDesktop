@@ -250,8 +250,10 @@ class AndroidUtilsTests(unittest.TestCase):
                 pill_id, button.view_id, "click")["invoked"])
             self.assertTrue(runtime.invoke_pill_view_action(
                 pill_id, checkbox.view_id, "checked", True)["invoked"])
-            self.assertTrue(runtime.invoke_pill_view_action(
-                pill_id, edit.view_id, "text", "hello")["invoked"])
+            with collect_effects() as effects:
+                self.assertTrue(runtime.invoke_pill_view_action(
+                    pill_id, edit.view_id, "text", "hello")["invoked"])
+            self.assertEqual(effects, [{"type": "pill_stack_changed"}])
             self.assertEqual(edit.getText(), "hello")
             self.assertEqual(invoked[:2], ["view_click", ("checked", True)])
             self.assertEqual(runtime.invoke_pill_view_action(
