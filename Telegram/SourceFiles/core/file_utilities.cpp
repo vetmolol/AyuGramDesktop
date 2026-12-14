@@ -7,6 +7,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "core/file_utilities.h"
 
+#include "ayu/plugins/plugin_service.h"
 #include "base/platform/base_platform_file_utilities.h"
 #include "base/unixtime.h"
 #include "core/application.h"
@@ -177,7 +178,18 @@ void ShowUnsupportedUrl() {
 }
 
 void OpenUrl(const QString &url) {
-	OpenUrlWithOwnAutoLogin(UrlWithoutWebAuthTokens(url));
+	const auto safeUrl = UrlWithoutWebAuthTokens(url);
+	if (Ayu::Plugins::HasIntentHandlers()
+		&& Ayu::Plugins::DispatchIntent(safeUrl, [safeUrl](QJsonObject response) {
+			const auto result = response.value(u"result"_q).toObject();
+			if (!response.value(u"ok"_q).toBool()
+				|| !result.value(u"handled"_q).toBool()) {
+				OpenUrlWithOwnAutoLogin(safeUrl);
+			}
+		})) {
+		return;
+	}
+	OpenUrlWithOwnAutoLogin(safeUrl);
 }
 
 void OpenUrlWithOwnAutoLogin(const QString &url) {
