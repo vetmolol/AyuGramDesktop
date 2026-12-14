@@ -143,6 +143,7 @@ class AndroidUtilsTests(unittest.TestCase):
 
         plugin = SimpleNamespace(id="pill_bridge_test")
         invoked = []
+        from android_views import Button, CheckBox, EditText, LinearLayout
 
         class Label:
             def getText(self):
@@ -150,9 +151,24 @@ class AndroidUtilsTests(unittest.TestCase):
 
         class Creator:
             def create(self, _context, _resources_provider):
-                return SimpleNamespace(label_view=Label(),
-                    onPillClicked=lambda: invoked.append("click"),
-                    onPillLongClicked=lambda: True)
+                root = LinearLayout()
+                root.label_view = Label()
+                button = Button()
+                button.setOnClickListener(OnClickListener(
+                    lambda _view: invoked.append("view_click")))
+                checkbox = CheckBox()
+                class CheckedListener:
+                    def onCheckedChanged(self, _view, value):
+                        invoked.append(("checked", value))
+                checkbox.setOnCheckedChangeListener(CheckedListener())
+                edit = EditText()
+                root.addView(button)
+                root.addView(checkbox)
+                root.addView(edit)
+                root.onPillClicked = lambda: invoked.append("click")
+                root.onPillLongClicked = lambda: True
+                root.test_views = (button, checkbox, edit)
+                return root
 
         runtime = PluginRuntime()
         runtime._plugins[plugin.id] = (plugin, "test_module")
@@ -172,9 +188,24 @@ class AndroidUtilsTests(unittest.TestCase):
             self.assertEqual(result["active"], [pill_id])
             self.assertEqual(result["pills"][0]["label"], "Pill bridge")
             self.assertEqual(result["pills"][0]["plugin_id"], plugin.id)
+            spec = result["pills"][0]["view"]
+            self.assertEqual(spec["type"], "linear_layout")
+            self.assertEqual(len(spec["children"]), 3)
+            cached_root = runtime._pill_instances[pill_id][1][0]
+            button, checkbox, edit = cached_root.test_views
+            self.assertTrue(runtime.invoke_pill_view_action(
+                pill_id, button.view_id, "click")["invoked"])
+            self.assertTrue(runtime.invoke_pill_view_action(
+                pill_id, checkbox.view_id, "checked", True)["invoked"])
+            self.assertTrue(runtime.invoke_pill_view_action(
+                pill_id, edit.view_id, "text", "hello")["invoked"])
+            self.assertEqual(edit.getText(), "hello")
+            self.assertEqual(invoked[:2], ["view_click", ("checked", True)])
+            self.assertEqual(runtime.invoke_pill_view_action(
+                pill_id, 999999, "click"), {"invoked": False})
             self.assertEqual(runtime.invoke_pill(pill_id),
                 {"invoked": True, "handled": True})
-            self.assertEqual(invoked, ["click"])
+            self.assertEqual(invoked, ["view_click", ("checked", True), "click"])
             self.assertEqual(runtime.invoke_pill(pill_id, "long_click"),
                 {"invoked": True, "handled": True})
         finally:

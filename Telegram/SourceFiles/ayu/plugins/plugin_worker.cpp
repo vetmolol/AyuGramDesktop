@@ -546,6 +546,7 @@ QHash<qint64, QPointer<QDialog>> &AlertDialogs() {
 }
 
 using AlertViewMap = QHash<qint64, QPointer<QWidget>>;
+constexpr qint64 kPillViewDialogMarker = 0x7FFE000000000000LL;
 
 QHash<qint64, AlertViewMap> &AlertDialogViews() {
 	static auto views = QHash<qint64, AlertViewMap>();
@@ -584,6 +585,29 @@ void RequestAlertDialogViewAction(
 		qint64 viewId,
 		QJsonValue value = {}) {
 	if (!worker) return;
+	if ((dialogId & 0xFFFF000000000000LL)
+		== kPillViewDialogMarker) {
+		auto request = QJsonObject{
+			{QStringLiteral("op"), QStringLiteral("invoke_pill_view_action")},
+			{QStringLiteral("pill_id"), int(quint32(dialogId))},
+			{QStringLiteral("view_id"), double(viewId)},
+			{QStringLiteral("action"), QStringLiteral("click")},
+		};
+		if (value.isBool()) {
+			request.insert(QStringLiteral("action"), QStringLiteral("checked"));
+			request.insert(QStringLiteral("value"), value);
+		} else if (value.isString()) {
+			request.insert(QStringLiteral("action"), QStringLiteral("text"));
+			request.insert(QStringLiteral("value"), value);
+		}
+		worker->request(std::move(request), [](QJsonObject response) {
+			if (!response.value(QStringLiteral("ok")).toBool()) {
+				qWarning() << "Plugin pill view callback failed:"
+					<< response.value(QStringLiteral("error")).toString();
+			}
+		}, 30000);
+		return;
+	}
 	auto request = QJsonObject{
 		{QStringLiteral("op"), QStringLiteral("alert_dialog_view_action")},
 		{QStringLiteral("dialog_id"), double(dialogId)},
@@ -946,6 +970,21 @@ QWidget *BuildAlertView(
 }
 
 } // namespace
+
+QWidget *BuildPluginPillView(
+		const QJsonObject &spec,
+		Worker *worker,
+		int pillId,
+		QWidget *parent) {
+	auto views = AlertViewMap();
+	auto count = 0;
+	const auto dialogId = kPillViewDialogMarker
+		| qint64(quint32(pillId));
+	auto root = BuildAlertView(spec, dialogId,
+		QPointer<Worker>(worker), views, 0, count);
+	if (root) root->setParent(parent);
+	return root;
+}
 
 void ApplyAlertDialogEffect(Worker *worker, const QJsonObject &effect) {
 	const auto dialogIdValue = SafeJsonInteger(

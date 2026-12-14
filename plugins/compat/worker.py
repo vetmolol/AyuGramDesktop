@@ -74,6 +74,9 @@ def dispatch(runtime, request, registry=None):
     if operation == "invoke_pill":
         return runtime.invoke_pill(request["pill_id"],
             request.get("action", "click"))
+    if operation == "invoke_pill_view_action":
+        return runtime.invoke_pill_view_action(request["pill_id"],
+            request["view_id"], request["action"], request.get("value"))
     if operation == "alert_dialog_action":
         from ui.alert import dispatch_action
         return dispatch_action(request["dialog_id"], request["which"])

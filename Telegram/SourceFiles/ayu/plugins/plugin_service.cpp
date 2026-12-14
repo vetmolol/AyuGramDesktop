@@ -1109,4 +1109,14 @@ bool InvokePill(int pillId, const QString &action,
 		pillId, action, std::move(callback));
 }
 
+QWidget *CreatePillView(
+		const QJsonObject &spec,
+		int pillId,
+		QWidget *parent) {
+	const auto manager = Instance();
+	return manager->active()
+		? manager->buildPillView(spec, pillId, parent)
+		: nullptr;
+}
+
 } // namespace Ayu::Plugins

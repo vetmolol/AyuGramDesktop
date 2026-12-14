@@ -125,6 +125,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include <QtGui/QTextBlock>
 #include <QtWidgets/QScrollBar>
 #include <QtWidgets/QMenu>
+#include <QtWidgets/QFrame>
+#include <QtWidgets/QHBoxLayout>
 #include <QtWidgets/QTextEdit>
 
 #include <cmath>
@@ -328,12 +330,37 @@ public:
 					.top = Color(object.value(QStringLiteral("color_top"))),
 					.bottom = Color(object.value(QStringLiteral("color_bottom"))),
 					.active = object.value(QStringLiteral("active")).toBool(),
+					.view = object.value(QStringLiteral("view")).toObject(),
 				});
 			}
 			if (safe->_pills != next
 				|| safe->_activeIds != result.value(QStringLiteral("active")).toArray()
 				|| safe->_hiddenIds != result.value(QStringLiteral("hidden")).toArray()) {
+				for (const auto &pill : safe->_pills) {
+					if (pill.viewWidget) pill.viewWidget->deleteLater();
+				}
 				safe->_pills = std::move(next);
+				for (auto &pill : safe->_pills) {
+					if (pill.view.isEmpty()) continue;
+					auto frame = new QFrame(safe);
+					frame->setObjectName(QStringLiteral("pluginPillView"));
+					frame->setStyleSheet(QStringLiteral(
+						"QFrame#pluginPillView { border-radius: 15px;"
+						" background: qlineargradient(x1:0, y1:0, x2:0, y2:1,"
+						" stop:0 %1, stop:1 %2); }")
+						.arg(pill.top.name(QColor::HexArgb),
+							pill.bottom.name(QColor::HexArgb)));
+					auto layout = new QHBoxLayout(frame);
+					layout->setContentsMargins(8, 0, 8, 0);
+					layout->setSpacing(0);
+					if (auto view = Ayu::Plugins::CreatePillView(
+							pill.view, pill.id, frame)) {
+						layout->addWidget(view);
+						pill.viewWidget = frame;
+					} else {
+						frame->deleteLater();
+					}
+				}
 				safe->_activeIds = result.value(QStringLiteral("active")).toArray();
 				safe->_hiddenIds = result.value(QStringLiteral("hidden")).toArray();
 				safe->refreshGeometry();
@@ -361,12 +388,14 @@ protected:
 		const auto manage = manageRect();
 		auto left = kHorizontalPadding;
 		for (const auto &pill : _pills) {
-			const auto pillWidth = qBound(kMinWidth,
-				fontMetrics.horizontalAdvance(pill.label) + 28,
-				kMaxWidth);
+			const auto pillWidth = widthFor(pill, fontMetrics);
 			const auto rect = QRect(left, (kHeight - kPillHeight) / 2,
 			pillWidth, kPillHeight);
 			if (rect.right() >= manage.left() - kSpacing) break;
+			if (pill.viewWidget) {
+				left += pillWidth + kSpacing;
+				continue;
+			}
 			const auto path = QPainterPath();
 			path.addRoundedRect(QRectF(rect), kPillHeight / 2., kPillHeight / 2.);
 			const auto gradient = QLinearGradient(rect.topLeft(), rect.bottomLeft());
@@ -421,9 +450,22 @@ private:
 		QString label;
 		QColor top;
 		QColor bottom;
-		bool operator==(const Pill&) const = default;
 		bool active = false;
+		QJsonObject view;
+		QPointer<QWidget> viewWidget;
+		bool operator==(const Pill &other) const {
+			return id == other.id && label == other.label
+				&& top == other.top && bottom == other.bottom
+				&& active == other.active && view == other.view;
+		}
 	};
+
+	int widthFor(const Pill &pill, const QFontMetrics &metrics) const {
+		const auto desired = pill.viewWidget
+			? pill.viewWidget->sizeHint().width() + 16
+			: metrics.horizontalAdvance(pill.label) + 28;
+		return qBound(kMinWidth, desired, kMaxWidth);
+	}
 
 	static QColor Color(const QJsonValue &value) {
 		if (!value.isDouble()) return st::dialogsBg;
@@ -440,8 +482,7 @@ private:
 		const auto metrics = QFontMetrics(font());
 		auto left = kHorizontalPadding;
 		for (auto i = 0; i != _pills.size(); ++i) {
-			const auto width = qBound(kMinWidth,
-				metrics.horizontalAdvance(_pills[i].label) + 28, kMaxWidth);
+			const auto width = widthFor(_pills[i], metrics);
 			const auto rect = QRect(left, (kHeight - kPillHeight) / 2,
 				width, kPillHeight);
 			if (rect.right() >= manageRect().left() - kSpacing) break;
@@ -496,6 +537,16 @@ private:
 			hide();
 		}
 		resizeToWidth(width());
+		const auto metrics = QFontMetrics(font());
+		auto left = kHorizontalPadding;
+		for (auto &pill : _pills) {
+			const auto pillWidth = widthFor(pill, metrics);
+			if (pill.viewWidget) {
+				pill.viewWidget->setGeometry(left,
+					(kHeight - kPillHeight) / 2, pillWidth, kPillHeight);
+			}
+			left += pillWidth + kSpacing;
+		}
 		if (_changed) _changed();
 	}
 

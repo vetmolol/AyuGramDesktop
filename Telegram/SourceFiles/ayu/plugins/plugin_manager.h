@@ -37,6 +37,7 @@ public:
 	bool pillStack(Callback callback);
 	bool setPillLayout(QJsonArray active, QJsonArray hidden, Callback callback);
 	bool invokePill(int pillId, const QString &action, Callback callback);
+	QWidget *buildPillView(const QJsonObject &spec, int pillId, QWidget *parent);
 	bool sendMessage(int account, QJsonObject peerContext,
 		const QString &text, Callback callback);
 	bool prepareMediaPaths(int account, const QStringList &paths,

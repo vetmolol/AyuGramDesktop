@@ -1238,6 +1238,16 @@ class PluginRuntime:
                     get_text = getattr(label_view, "getText", None)
                     if callable(get_text):
                         item["label"] = str(get_text())
+                    serialize = getattr(instance[0], "serialize", None)
+                    if callable(serialize):
+                        view_spec = serialize()
+                        # Keep a malformed or unusually large plugin view from
+                        # overwhelming the line-oriented worker protocol.
+                        if len(json.dumps(view_spec, ensure_ascii=False,
+                                separators=(",", ":")).encode("utf-8")) <= 512 * 1024:
+                            item["view"] = view_spec
+                        else:
+                            item["view_error"] = "Pill view exceeds 512 KiB"
                 except Exception as error:
                     item["error"] = f"{type(error).__name__}: {error}"
             registered.append(item)
@@ -1301,6 +1311,50 @@ class PluginRuntime:
             result = callback()
         return {"invoked": True,
             "handled": bool(result) if action == "long_click" else True}
+
+    def invoke_pill_view_action(self, pill_id, view_id, action, value=None):
+        if (isinstance(pill_id, bool) or not isinstance(pill_id, int)
+                or isinstance(view_id, bool) or not isinstance(view_id, int)):
+            raise TypeError("Pill and view IDs must be integers")
+        if action not in {"click", "checked", "text"}:
+            raise ValueError("Unknown pill view action")
+        from android_telegram import _AndroidContext, _DesktopPillRegistry
+        info = _DesktopPillRegistry._pills.get(pill_id)
+        if info is None or info.plugin_id not in self._plugins:
+            return {"invoked": False}
+        instance = self._pill_instances.get(pill_id)
+        if instance is None or instance[0] != info.plugin_id:
+            instance = (info.plugin_id, self._create_pill_instance(
+                pill_id, info, self._plugins[info.plugin_id][0], _AndroidContext()))
+            self._pill_instances[pill_id] = instance
+        root = instance[1][0]
+        from android_views import CompoundButton, EditText, ViewGroup
+        pending = [root]
+        target = None
+        while pending:
+            view = pending.pop()
+            if getattr(view, "view_id", None) == view_id:
+                target = view
+                break
+            if isinstance(view, ViewGroup):
+                pending.extend(reversed(view.children))
+        if target is None:
+            return {"invoked": False}
+        plugin = self._plugins[info.plugin_id][0]
+        with _plugin_scope(plugin):
+            if action == "checked":
+                if not isinstance(target, CompoundButton) or type(value) is not bool:
+                    raise TypeError("Checked action requires a CompoundButton and boolean")
+                target.setChecked(value)
+                if target.enabled and target.click_listener:
+                    target.click_listener(target)
+            elif action == "text":
+                if not isinstance(target, EditText) or not isinstance(value, str):
+                    raise TypeError("Text action requires an EditText and string")
+                target.setText(value)
+            elif not target.performClick():
+                return {"invoked": False}
+        return {"invoked": True}
 
     def menu_items(self, menu_type=None, context=None):
         if context is None:

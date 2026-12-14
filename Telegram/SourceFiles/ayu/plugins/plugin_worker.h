@@ -12,6 +12,8 @@
 #include <functional>
 #include <map>
 
+class QWidget;
+
 namespace Ayu::Plugins {
 
 // Asynchronous transport; callers decide when plugins are enabled and started.
@@ -41,5 +43,12 @@ private:
 	std::map<int, Callback> _pending;
 	int _nextRequest = 0;
 };
+
+// Reuse the Android-view renderer for plugin-owned pill trees.
+QWidget *BuildPluginPillView(
+	const QJsonObject &spec,
+	Worker *worker,
+	int pillId,
+	QWidget *parent);
 
 } // namespace Ayu::Plugins

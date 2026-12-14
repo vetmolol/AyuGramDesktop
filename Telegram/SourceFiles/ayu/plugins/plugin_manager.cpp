@@ -173,6 +173,13 @@ bool Manager::invokePill(int pillId, const QString &action,
 		{"action", action}}, std::move(callback), 15000);
 }
 
+QWidget *Manager::buildPillView(
+		const QJsonObject &spec,
+		int pillId,
+		QWidget *parent) {
+	return BuildPluginPillView(spec, &_worker, pillId, parent);
+}
+
 bool Manager::sendMessage(int account, QJsonObject peerContext,
 		const QString &text, Callback callback) {
 	return _worker.request({{"op", "send_message"}, {"account", account},
