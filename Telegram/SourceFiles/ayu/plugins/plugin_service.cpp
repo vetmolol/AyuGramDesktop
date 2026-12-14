@@ -1090,4 +1090,23 @@ bool DispatchIntent(
 	return Instance()->dispatchIntent(url, std::move(callback));
 }
 
+bool QueryPillStack(std::function<void(QJsonObject)> callback) {
+	const auto manager = Instance();
+	return manager->active() && manager->pillStack(std::move(callback));
+}
+
+bool SetPillLayout(QJsonArray active, QJsonArray hidden,
+		std::function<void(QJsonObject)> callback) {
+	const auto manager = Instance();
+	return manager->active() && manager->setPillLayout(
+		std::move(active), std::move(hidden), std::move(callback));
+}
+
+bool InvokePill(int pillId, const QString &action,
+		std::function<void(QJsonObject)> callback) {
+	const auto manager = Instance();
+	return manager->active() && manager->invokePill(
+		pillId, action, std::move(callback));
+}
+
 } // namespace Ayu::Plugins

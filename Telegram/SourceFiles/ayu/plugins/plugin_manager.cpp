@@ -156,6 +156,23 @@ bool Manager::invokeCustomSettingViewAction(const QString &id, int rowIndex,
 		}, 5000);
 }
 
+bool Manager::pillStack(Callback callback) {
+	return _worker.request({{"op", "pill_stack"}}, std::move(callback), 15000);
+}
+
+bool Manager::setPillLayout(QJsonArray active, QJsonArray hidden,
+		Callback callback) {
+	return _worker.request({{"op", "set_pill_layout"},
+		{"active", std::move(active)}, {"hidden", std::move(hidden)}},
+		std::move(callback), 15000);
+}
+
+bool Manager::invokePill(int pillId, const QString &action,
+		Callback callback) {
+	return _worker.request({{"op", "invoke_pill"}, {"pill_id", pillId},
+		{"action", action}}, std::move(callback), 15000);
+}
+
 bool Manager::sendMessage(int account, QJsonObject peerContext,
 		const QString &text, Callback callback) {
 	return _worker.request({{"op", "send_message"}, {"account", account},

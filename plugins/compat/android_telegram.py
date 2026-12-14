@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import json
+import tempfile
 import inspect
 import io
 import threading
@@ -4054,18 +4055,83 @@ class _DesktopPillList(list):
 class _DesktopPillStackConfig:
 	activePills = _DesktopPillList()
 	hiddenPills = _DesktopPillList()
+	_state_file = None
+	_state_loaded = False
+	_state_lock = threading.RLock()
+
+	@classmethod
+	def loadPillsLayout(cls, path=None):
+		with cls._state_lock:
+			if path is not None:
+				path = Path(path)
+				if cls._state_file != path:
+					cls._state_loaded = False
+				cls._state_file = path
+			if cls._state_loaded:
+				return
+			cls._state_loaded = True
+			if cls._state_file is None:
+				try:
+					controller = _DesktopPluginsController.getInstance()
+					registry = controller._registry
+					if registry is not None:
+						cls._state_file = Path(registry.path).parent / "pill-stack.json"
+				except Exception:
+					return
+			if cls._state_file is None:
+				return
+			try:
+				data = json.loads(cls._state_file.read_text(encoding="utf-8"))
+				if not isinstance(data, dict) or data.get("version") != 1:
+					return
+				active = data.get("active", [])
+				hidden = data.get("hidden", [])
+				if (not isinstance(active, list) or not isinstance(hidden, list)
+						or len(active) > 256 or len(hidden) > 256
+						or any(isinstance(v, bool) or not isinstance(v, int)
+							for v in active + hidden)):
+					return
+				cls.activePills[:] = active
+				cls.hiddenPills[:] = hidden
+				cls.sanitizePills()
+			except (OSError, ValueError, TypeError):
+				return
 
 	@classmethod
 	def sanitizePills(cls):
 		seen = set()
 		cls.activePills[:] = [value for value in cls.activePills
-			if value not in seen and not seen.add(value)]
+			if isinstance(value, int) and not isinstance(value, bool)
+			and value not in seen and not seen.add(value)]
 		cls.hiddenPills[:] = [value for value in cls.hiddenPills
-			if value not in seen and not seen.add(value)]
+			if isinstance(value, int) and not isinstance(value, bool)
+			and value not in seen and not seen.add(value)]
 
-	@staticmethod
-	def savePillsLayout():
-		return None
+	@classmethod
+	def savePillsLayout(cls):
+		cls.loadPillsLayout()
+		with cls._state_lock:
+			cls.sanitizePills()
+			if cls._state_file is None:
+				return False
+			cls._state_file.parent.mkdir(parents=True, exist_ok=True)
+			data = json.dumps({"version": 1,
+				"active": list(cls.activePills),
+				"hidden": list(cls.hiddenPills)}, separators=(",", ":"))
+			descriptor, temporary = tempfile.mkstemp(
+				prefix=".pill-stack-", suffix=".tmp",
+				dir=cls._state_file.parent)
+			try:
+				with os.fdopen(descriptor, "w", encoding="utf-8",
+						newline="\n") as output:
+					output.write(data + "\n")
+					output.flush()
+					os.fsync(output.fileno())
+				os.replace(temporary, cls._state_file)
+			finally:
+				if os.path.exists(temporary):
+					os.unlink(temporary)
+			return True
 
 	@staticmethod
 	def notifySettingsChanged():
@@ -4085,6 +4151,11 @@ class _DesktopPillRegistry:
 			self.color_top = int(color_top)
 			self.color_bottom = int(color_bottom)
 			self.creator = creator
+			try:
+				from plugin_settings import _plugin
+				self.plugin_id = _plugin().id
+			except RuntimeError:
+				self.plugin_id = None
 
 	_pills = {}
 
@@ -4097,6 +4168,12 @@ class _DesktopPillRegistry:
 	@classmethod
 	def unregister(cls, pill_id):
 		cls._pills.pop(int(pill_id), None)
+
+	@classmethod
+	def unregisterPlugin(cls, plugin_id):
+		for pill_id, pill_info in tuple(cls._pills.items()):
+			if pill_info.plugin_id == plugin_id:
+				cls._pills.pop(pill_id, None)
 
 
 class _DesktopBasePill(ViewGroup):

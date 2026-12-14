@@ -66,6 +66,14 @@ def dispatch(runtime, request, registry=None):
         return runtime.invoke_custom_setting_view_action(request["id"],
             request["row_index"], request.get("view_path", []),
             request["action"], request.get("value"))
+    if operation == "pill_stack":
+        return runtime.pill_stack()
+    if operation == "set_pill_layout":
+        return runtime.set_pill_layout(request.get("active", []),
+            request.get("hidden", []))
+    if operation == "invoke_pill":
+        return runtime.invoke_pill(request["pill_id"],
+            request.get("action", "click"))
     if operation == "alert_dialog_action":
         from ui.alert import dispatch_action
         return dispatch_action(request["dialog_id"], request["which"])
@@ -134,6 +142,10 @@ def main():
         registry.path.parent / "libs" if registry is not None else None)
     from android_telegram import _DesktopPluginsController
     _DesktopPluginsController.getInstance()._registry = registry
+    if registry is not None:
+        from android_telegram import _DesktopPillStackConfig
+        _DesktopPillStackConfig.loadPillsLayout(
+            registry.path.parent / "pill-stack.json")
     output = sys.stdout
     try:
         for line in sys.stdin:
@@ -151,6 +163,7 @@ def main():
                     if registry is not None and request.get("op") in {
                         "send_message", "request_result", "plugin_hook", "invoke_menu_item",
 						"invoke_setting_action", "custom_setting_view_action",
+						"invoke_pill",
 						"app_event", "open_file",
                         "alert_dialog_action", "alert_dialog_closed",
                         "notification_event",

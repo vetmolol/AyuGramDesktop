@@ -34,6 +34,9 @@ public:
 	bool invokeCustomSettingViewAction(const QString &id, int rowIndex,
 		QList<int> viewPath, const QString &action, QJsonValue value,
 		Callback callback);
+	bool pillStack(Callback callback);
+	bool setPillLayout(QJsonArray active, QJsonArray hidden, Callback callback);
+	bool invokePill(int pillId, const QString &action, Callback callback);
 	bool sendMessage(int account, QJsonObject peerContext,
 		const QString &text, Callback callback);
 	bool prepareMediaPaths(int account, const QStringList &paths,

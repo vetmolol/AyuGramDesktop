@@ -84,6 +84,7 @@ class FakeRow;
 class Key;
 struct ChosenRow;
 class InnerWidget;
+class PluginPillsBar;
 struct SearchRequestType;
 enum class SearchRequestDelay : uchar;
 class Suggestions;
@@ -361,6 +362,7 @@ private:
 	object_ptr<Ui::FadeWrapScaled<Ui::IconButton>> _addStory;
 
 	std::unique_ptr<Ui::MoreChatsBar> _moreChatsBar;
+	std::unique_ptr<PluginPillsBar> _pluginPillsBar;
 
 	std::unique_ptr<Ui::PlainShadow> _forumTopShadow;
 	std::unique_ptr<Ui::GroupCallBar> _forumGroupCallBar;

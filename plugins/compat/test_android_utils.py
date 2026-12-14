@@ -107,6 +107,84 @@ class AndroidUtilsTests(unittest.TestCase):
         self.assertEqual(plugin.values, {})
         self.assertIsNone(controller.loadPluginSettings("missing_plugin"))
 
+    def test_pill_stack_layout_persists_active_order_and_hidden_ids(self):
+        from android_telegram import _DesktopPillStackConfig
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "pill-stack.json"
+            old_file = _DesktopPillStackConfig._state_file
+            old_loaded = _DesktopPillStackConfig._state_loaded
+            old_active = list(_DesktopPillStackConfig.activePills)
+            old_hidden = list(_DesktopPillStackConfig.hiddenPills)
+            try:
+                _DesktopPillStackConfig._state_file = path
+                _DesktopPillStackConfig._state_loaded = True
+                _DesktopPillStackConfig.activePills[:] = [12, 34]
+                _DesktopPillStackConfig.hiddenPills[:] = [56]
+                self.assertTrue(_DesktopPillStackConfig.savePillsLayout())
+                _DesktopPillStackConfig.activePills.clear()
+                _DesktopPillStackConfig.hiddenPills.clear()
+                _DesktopPillStackConfig._state_loaded = False
+                _DesktopPillStackConfig.loadPillsLayout(path)
+                self.assertEqual(list(_DesktopPillStackConfig.activePills), [12, 34])
+                self.assertEqual(list(_DesktopPillStackConfig.hiddenPills), [56])
+                self.assertFalse(list(path.parent.glob(".pill-stack-*.tmp")))
+            finally:
+                _DesktopPillStackConfig.activePills[:] = old_active
+                _DesktopPillStackConfig.hiddenPills[:] = old_hidden
+                _DesktopPillStackConfig._state_file = old_file
+                _DesktopPillStackConfig._state_loaded = old_loaded
+
+    def test_pill_stack_lists_active_pills_and_dispatches_click(self):
+        from types import SimpleNamespace
+        from android_telegram import _DesktopPillRegistry, _DesktopPillStackConfig
+        from extera_utils import lifecycle
+        from plugin_settings import bind_plugin
+        from runtime import PluginRuntime
+
+        plugin = SimpleNamespace(id="pill_bridge_test")
+        invoked = []
+
+        class Label:
+            def getText(self):
+                return "Pill bridge"
+
+        class Creator:
+            def create(self, _context, _resources_provider):
+                return SimpleNamespace(label_view=Label(),
+                    onPillClicked=lambda: invoked.append("click"),
+                    onPillLongClicked=lambda: True)
+
+        runtime = PluginRuntime()
+        runtime._plugins[plugin.id] = (plugin, "test_module")
+        pill_id = 17001
+        config = _DesktopPillStackConfig
+        old_active = list(config.activePills)
+        old_hidden = list(config.hiddenPills)
+        try:
+            lifecycle.begin(plugin.id, plugin)
+            with bind_plugin(plugin):
+                info = _DesktopPillRegistry.PillInfo(
+                    pill_id, "fallback", 7, 0xFF123456, 0xFF654321, Creator())
+                _DesktopPillRegistry.register(info)
+            config.activePills[:] = [pill_id]
+            config.hiddenPills[:] = []
+            result = runtime.pill_stack()
+            self.assertEqual(result["active"], [pill_id])
+            self.assertEqual(result["pills"][0]["label"], "Pill bridge")
+            self.assertEqual(result["pills"][0]["plugin_id"], plugin.id)
+            self.assertEqual(runtime.invoke_pill(pill_id),
+                {"invoked": True, "handled": True})
+            self.assertEqual(invoked, ["click"])
+            self.assertEqual(runtime.invoke_pill(pill_id, "long_click"),
+                {"invoked": True, "handled": True})
+        finally:
+            _DesktopPillRegistry.unregisterPlugin(plugin.id)
+            runtime._plugins.clear()
+            runtime.close()
+            lifecycle.stop(plugin.id)
+            config.activePills[:] = old_active
+            config.hiddenPills[:] = old_hidden
+
     def test_plugin_settings_can_recover_scope_in_worker_thread(self):
         from threading import Thread
         from types import SimpleNamespace

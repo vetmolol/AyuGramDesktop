@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QtCore/QString>
+#include <QtCore/QJsonArray>
 #include <QtCore/QJsonObject>
 
 #include <functional>
@@ -75,5 +76,15 @@ void DispatchHook(const QString &kind, int account, QString eventName,
 	QJsonValue payload);
 [[nodiscard]] bool HasIntentHandlers();
 bool DispatchIntent(const QString &url, std::function<void(QJsonObject)> callback);
+bool QueryPillStack(std::function<void(QJsonObject)> callback);
+bool SetPillLayout(QJsonArray active, QJsonArray hidden,
+	std::function<void(QJsonObject)> callback);
+bool InvokePill(int pillId, const QString &action,
+	std::function<void(QJsonObject)> callback);
+bool QueryPillStack(std::function<void(QJsonObject)> callback);
+bool SetPillLayout(QJsonArray active, QJsonArray hidden,
+	std::function<void(QJsonObject)> callback);
+bool InvokePill(int pillId, const QString &action,
+	std::function<void(QJsonObject)> callback);
 
 } // namespace Ayu::Plugins

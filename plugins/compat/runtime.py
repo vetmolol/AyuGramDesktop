@@ -607,6 +607,7 @@ class PluginRuntime:
         self._extracts = {}
         self._plugin_packages = {}
         self._plugin_local_modules = {}
+        self._pill_instances = {}
         self._dependency_dir = Path(dependency_dir) if dependency_dir is not None else None
         from android_telegram import install_modules
         self._android_telegram_modules = install_modules()
@@ -785,6 +786,15 @@ class PluginRuntime:
         plugin, module_name = self._plugins.pop(plugin_id)
         from android_telegram import _DesktopPluginsController
         _DesktopPluginsController.getInstance().plugins.pop(plugin_id, None)
+        from android_telegram import _DesktopPillRegistry
+        _DesktopPillRegistry.unregisterPlugin(plugin_id)
+        for pill_id, entry in tuple(self._pill_instances.items()):
+            if entry[0] == plugin_id:
+                peer = entry[1][1]
+                release = getattr(peer, "jrelease", None)
+                if callable(release):
+                    release()
+                self._pill_instances.pop(pill_id, None)
         from client_utils import cancel_plugin_requests
         cancel_plugin_requests(plugin)
         from ui.alert import remove_plugin_dialogs
@@ -1180,6 +1190,117 @@ class PluginRuntime:
                 view.setText(value)
                 invoked = True
         return {"invoked": invoked}
+
+    def pill_stack(self):
+        from android_telegram import (
+            _AndroidContext,
+            _DesktopPillRegistry,
+            _DesktopPillStackConfig,
+        )
+        _DesktopPillStackConfig.loadPillsLayout()
+        active = list(_DesktopPillStackConfig.activePills)
+        hidden = list(_DesktopPillStackConfig.hiddenPills)
+        active_ids = set(active)
+        for pill_id, entry in tuple(self._pill_instances.items()):
+            if pill_id not in active_ids:
+                peer = entry[1][1]
+                release = getattr(peer, "jrelease", None)
+                if callable(release):
+                    release()
+                self._pill_instances.pop(pill_id, None)
+        registered = []
+        for pill_id, info in tuple(_DesktopPillRegistry._pills.items()):
+            plugin_entry = self._plugins.get(info.plugin_id)
+            if plugin_entry is None:
+                continue
+            item = {
+                "id": pill_id,
+                "plugin_id": info.plugin_id,
+                "label": info.label,
+                "icon_res": info.icon_res,
+                "color_top": info.color_top,
+                "color_bottom": info.color_bottom,
+                "active": pill_id in active,
+                "hidden": pill_id in hidden,
+            }
+            if item["active"]:
+                try:
+                    cached = self._pill_instances.get(pill_id)
+                    if cached is not None and cached[0] == info.plugin_id:
+                        instance = cached[1]
+                    else:
+                        instance = self._create_pill_instance(
+                            pill_id, info, plugin_entry[0], _AndroidContext())
+                        self._pill_instances[pill_id] = (
+                            info.plugin_id, instance)
+                    peer = instance[1]
+                    label_view = getattr(peer, "label_view", None)
+                    get_text = getattr(label_view, "getText", None)
+                    if callable(get_text):
+                        item["label"] = str(get_text())
+                except Exception as error:
+                    item["error"] = f"{type(error).__name__}: {error}"
+            registered.append(item)
+        registered.sort(key=lambda item: (
+            0 if item["id"] in active else 1,
+            active.index(item["id"]) if item["id"] in active else item["id"]))
+        return {"pills": registered, "active": active, "hidden": hidden}
+
+    @staticmethod
+    def _create_pill_instance(pill_id, info, plugin, context):
+        if not callable(getattr(info.creator, "create", None)):
+            raise TypeError("Pill creator must provide create(context, resources_provider)")
+        with _plugin_scope(plugin):
+            view = info.creator.create(context, None)
+            from extera_utils.classes import get_peer
+            peer = get_peer(view) or view
+            update = getattr(peer, "onUpdateData", None)
+            if callable(update):
+                update(False)
+        return view, peer
+
+    def set_pill_layout(self, active, hidden):
+        if (not isinstance(active, list) or not isinstance(hidden, list)
+                or len(active) > 256 or len(hidden) > 256):
+            raise ValueError("Pill layout must contain short active and hidden lists")
+        values = active + hidden
+        if any(isinstance(value, bool) or not isinstance(value, int)
+                or not -2147483648 <= value <= 2147483647 for value in values):
+            raise TypeError("Pill IDs must be signed 32-bit integers")
+        if len(set(values)) != len(values):
+            raise ValueError("A pill cannot appear more than once in the layout")
+        from android_telegram import _DesktopPillStackConfig
+        _DesktopPillStackConfig.loadPillsLayout()
+        _DesktopPillStackConfig.activePills[:] = active
+        _DesktopPillStackConfig.hiddenPills[:] = hidden
+        _DesktopPillStackConfig.sanitizePills()
+        _DesktopPillStackConfig.savePillsLayout()
+        return self.pill_stack()
+
+    def invoke_pill(self, pill_id, action="click"):
+        if isinstance(pill_id, bool) or not isinstance(pill_id, int):
+            raise TypeError("Pill ID must be an integer")
+        if action not in {"click", "long_click"}:
+            raise ValueError("Pill action must be click or long_click")
+        from android_telegram import _AndroidContext, _DesktopPillRegistry
+        info = _DesktopPillRegistry._pills.get(pill_id)
+        if info is None or info.plugin_id not in self._plugins:
+            return {"invoked": False}
+        instance = self._pill_instances.get(pill_id)
+        if instance is None or instance[0] != info.plugin_id:
+            instance = (info.plugin_id, self._create_pill_instance(
+                pill_id, info, self._plugins[info.plugin_id][0], _AndroidContext()))
+            self._pill_instances[pill_id] = instance
+        plugin = self._plugins[info.plugin_id][0]
+        peer = instance[1][1]
+        method = "onPillClicked" if action == "click" else "onPillLongClicked"
+        callback = getattr(peer, method, None)
+        if not callable(callback):
+            return {"invoked": False}
+        with _plugin_scope(plugin):
+            result = callback()
+        return {"invoked": True,
+            "handled": bool(result) if action == "long_click" else True}
 
     def menu_items(self, menu_type=None, context=None):
         if context is None:

@@ -10,6 +10,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "api/api_authorizations.h"
 #include "api/api_chat_filters.h"
 #include "apiwrap.h"
+#include "ayu/plugins/plugin_service.h"
 #include "base/qt/qt_key_modifiers.h"
 #include "base/call_delayed.h"
 #include "base/options.h"
@@ -110,9 +111,23 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "styles/style_window.h"
 
 #include <QtCore/QMimeData>
+#include <QtCore/QDebug>
+#include <QtCore/QJsonArray>
+#include <QtCore/QPointer>
+#include <QtCore/QVector>
+#include <QtGui/QColor>
+#include <QtGui/QFontMetrics>
+#include <QtGui/QLinearGradient>
+#include <QtGui/QMouseEvent>
+#include <QtGui/QPainter>
+#include <QtGui/QPaintEvent>
+#include <QtGui/QPainterPath>
 #include <QtGui/QTextBlock>
 #include <QtWidgets/QScrollBar>
+#include <QtWidgets/QMenu>
 #include <QtWidgets/QTextEdit>
+
+#include <cmath>
 
 // AyuGram includes
 #include "ayu/ayu_settings.h"
@@ -279,6 +294,223 @@ QImage CommunityAddChatNarrowButton::prepareRippleMask() const {
 }
 
 } // namespace
+
+class PluginPillsBar final : public Ui::RpWidget {
+public:
+	PluginPillsBar(QWidget *parent, Fn<void()> changed)
+	: Ui::RpWidget(parent)
+	, _changed(std::move(changed)) {
+		setCursor(style::cur_pointer);
+		hide();
+	}
+
+	void refresh() {
+		if (_requestPending || !Ayu::Plugins::HooksActive()) return;
+		_requestPending = true;
+		const auto safe = QPointer<PluginPillsBar>(this);
+		if (!Ayu::Plugins::QueryPillStack([safe](QJsonObject response) {
+			if (!safe) return;
+			safe->_requestPending = false;
+			if (!response.value(QStringLiteral("ok")).toBool()) return;
+			const auto result = response.value(QStringLiteral("result")).toObject();
+			const auto pills = result.value(QStringLiteral("pills")).toArray();
+			auto next = QVector<Pill>();
+			for (const auto &value : pills) {
+				if (!value.isObject()) continue;
+				const auto object = value.toObject();
+				const auto id = object.value(QStringLiteral("id")).toInt(-1);
+				auto label = object.value(QStringLiteral("label")).toString().trimmed();
+				if (id < 0 || label.isEmpty()) continue;
+				if (label.size() > 96) label = label.left(95) + QChar(0x2026);
+				next.push_back(Pill{
+					.id = id,
+					.label = label,
+					.top = Color(object.value(QStringLiteral("color_top"))),
+					.bottom = Color(object.value(QStringLiteral("color_bottom"))),
+					.active = object.value(QStringLiteral("active")).toBool(),
+				});
+			}
+			if (safe->_pills != next
+				|| safe->_activeIds != result.value(QStringLiteral("active")).toArray()
+				|| safe->_hiddenIds != result.value(QStringLiteral("hidden")).toArray()) {
+				safe->_pills = std::move(next);
+				safe->_activeIds = result.value(QStringLiteral("active")).toArray();
+				safe->_hiddenIds = result.value(QStringLiteral("hidden")).toArray();
+				safe->refreshGeometry();
+				safe->update();
+			}
+		})) {
+			_requestPending = false;
+		}
+	}
+
+	void resizeToWidth(int width) {
+		resize(width, _activeIds.isEmpty() && _pills.isEmpty() ? 0 : kHeight);
+	}
+
+	int barHeight() const {
+		return _activeIds.isEmpty() && _pills.isEmpty() ? 0 : kHeight;
+	}
+
+protected:
+	void paintEvent(QPaintEvent *event) override {
+		auto p = QPainter(this);
+		p.setRenderHint(QPainter::Antialiasing);
+		p.fillRect(event->rect(), st::dialogsBg);
+		const auto fontMetrics = QFontMetrics(font());
+		const auto manage = manageRect();
+		auto left = kHorizontalPadding;
+		for (const auto &pill : _pills) {
+			const auto pillWidth = qBound(kMinWidth,
+				fontMetrics.horizontalAdvance(pill.label) + 28,
+				kMaxWidth);
+			const auto rect = QRect(left, (kHeight - kPillHeight) / 2,
+			pillWidth, kPillHeight);
+			if (rect.right() >= manage.left() - kSpacing) break;
+			const auto path = QPainterPath();
+			path.addRoundedRect(QRectF(rect), kPillHeight / 2., kPillHeight / 2.);
+			const auto gradient = QLinearGradient(rect.topLeft(), rect.bottomLeft());
+			gradient.setColorAt(0., pill.top);
+			gradient.setColorAt(1., pill.bottom);
+			p.fillPath(path, gradient);
+			p.setPen(pill.top.lightness() + pill.bottom.lightness() < 256
+				? QColor(Qt::white)
+				: QColor(Qt::black));
+			p.drawText(rect.adjusted(12, 0, -12, 0),
+				Qt::AlignVCenter | Qt::AlignLeft, fontMetrics.elidedText(
+				pill.label, Qt::ElideRight, pillWidth - 24));
+			left += pillWidth + kSpacing;
+		}
+		p.setPen(Qt::NoPen);
+		p.setBrush(st::dialogsBg);
+		p.drawRoundedRect(manage, kPillHeight / 2., kPillHeight / 2.);
+		p.setPen(st::windowFg);
+		p.drawText(manage, Qt::AlignCenter, QStringLiteral("+"));
+	}
+
+	void mouseReleaseEvent(QMouseEvent *event) override {
+		if (event->button() != Qt::LeftButton
+			&& event->button() != Qt::RightButton) {
+			return Ui::RpWidget::mouseReleaseEvent(event);
+		}
+		if (manageRect().contains(event->position().toPoint())) {
+			showManageMenu();
+			return;
+		}
+		const auto index = pillAt(event->position().toPoint());
+		if (index < 0) return;
+		const auto pillId = _pills[index].id;
+		const auto action = (event->button() == Qt::RightButton)
+			? QStringLiteral("long_click")
+			: QStringLiteral("click");
+		const auto safe = QPointer<PluginPillsBar>(this);
+		Ayu::Plugins::InvokePill(pillId, action,
+			[safe](QJsonObject response) {
+			if (!safe) return;
+			if (!response.value(QStringLiteral("ok")).toBool()) {
+				qWarning() << "Plugin pill action failed:"
+					<< response.value(QStringLiteral("error")).toString();
+			}
+			safe->refresh();
+		});
+	}
+
+private:
+	struct Pill {
+		int id = 0;
+		QString label;
+		QColor top;
+		QColor bottom;
+		bool operator==(const Pill&) const = default;
+		bool active = false;
+	};
+
+	static QColor Color(const QJsonValue &value) {
+		if (!value.isDouble()) return st::dialogsBg;
+		const auto raw = value.toDouble();
+		if (!std::isfinite(raw) || std::floor(raw) != raw
+			|| raw < -2147483648. || raw > 4294967295.) {
+			return st::dialogsBg;
+		}
+		return QColor::fromRgba(static_cast<QRgb>(
+			static_cast<quint32>(static_cast<qint64>(raw))));
+	}
+
+	int pillAt(QPoint position) const {
+		const auto metrics = QFontMetrics(font());
+		auto left = kHorizontalPadding;
+		for (auto i = 0; i != _pills.size(); ++i) {
+			const auto width = qBound(kMinWidth,
+				metrics.horizontalAdvance(_pills[i].label) + 28, kMaxWidth);
+			const auto rect = QRect(left, (kHeight - kPillHeight) / 2,
+				width, kPillHeight);
+			if (rect.right() >= manageRect().left() - kSpacing) break;
+			if (rect.contains(position)) return i;
+			left += width + kSpacing;
+		}
+		return -1;
+	}
+
+	QRect manageRect() const {
+		return QRect(width() - kHorizontalPadding - kPillHeight,
+			(kHeight - kPillHeight) / 2, kPillHeight, kPillHeight);
+	}
+
+	void showManageMenu() {
+		if (_pills.isEmpty()) return;
+		auto menu = new QMenu(this);
+		for (const auto &pill : _pills) {
+			auto action = menu->addAction(pill.label);
+			action->setCheckable(true);
+			action->setChecked(pill.active);
+			connect(action, &QAction::toggled, menu,
+				[this, pillId = pill.id](bool enabled) {
+				auto active = _activeIds;
+				auto hidden = _hiddenIds;
+				const auto remove = [pillId](QJsonArray &values) {
+					for (auto i = values.size() - 1; i >= 0; --i) {
+						if (values.at(i).toInt(-1) == pillId) values.removeAt(i);
+					}
+				};
+				remove(active);
+				remove(hidden);
+				(enabled ? active : hidden).push_back(pillId);
+				const auto safe = QPointer<PluginPillsBar>(this);
+				Ayu::Plugins::SetPillLayout(std::move(active), std::move(hidden),
+					[safe](QJsonObject response) {
+					if (safe && response.value(QStringLiteral("ok")).toBool()) {
+						safe->refresh();
+					}
+				});
+			});
+		}
+		connect(menu, &QMenu::aboutToHide, menu, &QObject::deleteLater);
+		menu->popup(mapToGlobal(manageRect().bottomLeft()));
+	}
+
+	void refreshGeometry() {
+		const auto shown = !_pills.isEmpty();
+		if (shown) {
+			show();
+		} else {
+			hide();
+		}
+		resizeToWidth(width());
+		if (_changed) _changed();
+	}
+
+	static constexpr auto kHeight = 48;
+	static constexpr auto kPillHeight = 30;
+	static constexpr auto kHorizontalPadding = 12;
+	static constexpr auto kSpacing = 8;
+	static constexpr auto kMinWidth = 64;
+	static constexpr auto kMaxWidth = 220;
+	QVector<Pill> _pills;
+	QJsonArray _activeIds;
+	QJsonArray _hiddenIds;
+	Fn<void()> _changed;
+	bool _requestPending = false;
+};
 
 const char kOptionForumHideChatsList[] = "forum-hide-chats-list";
 
@@ -728,6 +960,10 @@ Widget::Widget(
 		}, lifetime());
 
 		setupMoreChatsBar();
+		_pluginPillsBar = std::make_unique<PluginPillsBar>(this, [=] {
+			updateControlsGeometry();
+		});
+		_pluginPillsBar->refresh();
 		setupDownloadBar();
 	}
 	setupSwipeBack();
@@ -2751,6 +2987,9 @@ Data::Forum *Widget::openedForum() const {
 
 void Widget::checkActivation() {
 	_inner->checkActivation();
+	if (_pluginPillsBar) {
+		_pluginPillsBar->refresh();
+	}
 }
 
 void Widget::jumpToTop(bool belowPinned) {
@@ -4934,6 +5173,9 @@ void Widget::updateControlsGeometry() {
 	if (_moreChatsBar) {
 		_moreChatsBar->resizeToWidth(barw);
 	}
+	if (_pluginPillsBar) {
+		_pluginPillsBar->resizeToWidth(barw);
+	}
 	if (_forumGroupCallBar) {
 		_forumGroupCallBar->resizeToWidth(barw);
 	}
@@ -4957,8 +5199,13 @@ void Widget::updateControlsGeometry() {
 		if (_moreChatsBar) {
 			_moreChatsBar->move(0, moreChatsBarTop);
 		}
-		const auto forumGroupCallTop = moreChatsBarTop
+		const auto pluginPillsTop = moreChatsBarTop
 			+ (_moreChatsBar ? _moreChatsBar->height() : 0);
+		if (_pluginPillsBar) {
+			_pluginPillsBar->move(0, pluginPillsTop);
+		}
+		const auto forumGroupCallTop = pluginPillsTop
+			+ (_pluginPillsBar ? _pluginPillsBar->barHeight() : 0);
 		if (_forumGroupCallBar) {
 			_forumGroupCallBar->move(0, forumGroupCallTop);
 		}
