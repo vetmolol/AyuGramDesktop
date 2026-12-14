@@ -409,6 +409,38 @@ class Action(BasePlugin):
             self.assertEqual(responses[2]["result"],
                 {"invoked": True, "handled": True})
 
+    def test_settings_sub_fragment_round_trips_through_worker_protocol(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "settings_page.plugin"
+            path.write_text('''
+from base_plugin import BasePlugin
+from ui.settings import Header, Switch, Text
+__id__ = "settings_page"
+__name__ = "Settings Page"
+class SettingsPage(BasePlugin):
+    def create_settings(self):
+        return [Text(text="More", create_sub_fragment=self.child)]
+    def child(self):
+        return [Header(text="Nested"),
+            Switch(key="active", text="Active", default=True)]
+''', encoding="utf-8")
+            requests = [
+                {"request_id": 1, "op": "load", "path": str(path)},
+                {"request_id": 2, "op": "settings_sub_fragment",
+                    "id": "settings_page", "path": [0]},
+                {"request_id": 3, "op": "shutdown"},
+            ]
+            worker = Path(__file__).with_name("worker.py")
+            result = subprocess.run([sys.executable, str(worker)],
+                input="".join(json.dumps(item) + "\n" for item in requests),
+                text=True, capture_output=True, timeout=10, check=True)
+            responses = [json.loads(line) for line in result.stdout.splitlines()]
+            self.assertTrue(responses[0]["ok"])
+            self.assertTrue(responses[1]["ok"], responses[1])
+            self.assertEqual([row["type"] for row in responses[1]["result"]],
+                ["header", "switch"])
+            self.assertTrue(responses[1]["result"][1]["value"])
+
     def test_plugin_lifecycle_settings_and_hook_over_json(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "hello.plugin"

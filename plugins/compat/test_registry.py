@@ -14,12 +14,13 @@ class RegistryTests(unittest.TestCase):
         self.path = self.root / "hello.plugin"
         self.path.write_text('''
 from base_plugin import BasePlugin, HookResult, HookStrategy
-from ui.settings import Input
+from ui.settings import Input, Text
 __id__ = "hello"
 __name__ = "Hello"
 class Hello(BasePlugin):
     def on_plugin_load(self): self.add_on_send_message_hook()
-    def create_settings(self): return [Input(key="prefix", text="Prefix", default="a")]
+    def create_settings(self): return [Input(key="prefix", text="Prefix", default="a"), Text(text="More", create_sub_fragment=self.create_more)]
+    def create_more(self): return [Input(key="nested", text="Nested", default="n")]
     def on_send_message_hook(self, account, params):
         params.message = self.get_setting("prefix", "a") + params.message
         return HookResult(strategy=HookStrategy.MODIFY, params=params)
@@ -115,6 +116,21 @@ __name__ = "Existing"
         self.assertFalse(self.runtime.is_loaded("hello"))
         self.assertFalse(PluginRegistry(self.state).entries["hello"]["enabled"])
         self.assertEqual(PluginRegistry(self.state).entries["hello"]["settings"]["prefix"], "z")
+
+    def test_disabled_plugin_nested_settings_are_editable_without_enabling(self):
+        self.registry.register(self.path)
+        rows = dispatch(self.runtime, {
+            "op": "settings_sub_fragment", "id": "hello", "path": [1],
+        }, self.registry)
+        self.assertEqual(rows[0]["key"], "nested")
+        result = dispatch(self.runtime, {
+            "op": "save_setting", "id": "hello", "key": "nested",
+            "value": "changed", "settings_path": [1],
+        }, self.registry)
+        self.assertEqual(result["nested"], "changed")
+        self.assertFalse(self.runtime.is_loaded("hello"))
+        self.assertFalse(self.registry.entries["hello"]["enabled"])
+        self.assertEqual(PluginRegistry(self.state).entries["hello"]["settings"]["nested"], "changed")
 
 
 if __name__ == "__main__":

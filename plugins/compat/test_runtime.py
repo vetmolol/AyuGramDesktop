@@ -2775,6 +2775,44 @@ class Plugin(BasePlugin):
         with self.assertRaises(ValueError):
             self.runtime.invoke_setting_action("text_action", True)
 
+    def test_plugin_settings_sub_fragment_paths(self):
+        path = self.plugin("settings_pages", '''
+from base_plugin import BasePlugin
+from ui.settings import Header, Switch, Text
+__id__ = "settings_pages"
+__name__ = "Settings Pages"
+class Plugin(BasePlugin):
+    def create_settings(self):
+        return [Text(text="More", create_sub_fragment=self.create_child)]
+    def create_child(self):
+        return [Header(text="Nested"),
+            Text(text="Deep", create_sub_fragment=self.create_deep),
+            Text(text="Run", on_click=self.child_clicked)]
+    def create_deep(self):
+        return [Switch(key="active", text="Active", default=True)]
+    def child_clicked(self, view):
+        self.set_setting("clicked", view is None)
+''')
+        self.runtime.load(path)
+        self.assertTrue(self.runtime.settings("settings_pages")[0][
+            "has_create_sub_fragment"])
+        child = self.runtime.settings_sub_fragment("settings_pages", [0])
+        self.assertEqual([row["type"] for row in child], ["header", "text", "text"])
+        self.assertTrue(child[1]["has_create_sub_fragment"])
+        deep = self.runtime.settings_sub_fragment("settings_pages", [0, 1])
+        self.assertEqual(deep[0]["value"], True)
+        self.runtime.set_setting("settings_pages", "active", False, [0, 1])
+        self.assertFalse(self.runtime.settings_sub_fragment(
+            "settings_pages", [0, 1])[0]["value"])
+        self.assertEqual(self.runtime.invoke_setting_action(
+            "settings_pages", 2, settings_path=[0]), {"invoked": True})
+        self.assertTrue(self.runtime._plugins["settings_pages"][0].get_setting(
+            "clicked"))
+        with self.assertRaisesRegex(ValueError, "does not create"):
+            self.runtime.settings_sub_fragment("settings_pages", [0, 0])
+        with self.assertRaisesRegex(IndexError, "out of range"):
+            self.runtime.settings_sub_fragment("settings_pages", [0, 9])
+
     def test_edit_text_multiline_setting_and_max_length(self):
         path = self.plugin("multiline", '''
 from base_plugin import BasePlugin

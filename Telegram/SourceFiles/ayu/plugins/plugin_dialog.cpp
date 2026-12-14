@@ -1336,11 +1336,15 @@ private:
 		})) showError(QStringLiteral("Процесс плагинов не запущен."));
 	}
 
-	void showSettingsForId(const QString &id) {
+	void showSettingsForId(const QString &id,
+			QList<int> subFragmentPath = {}, QWidget *parent = nullptr) {
 		auto guard = QPointer<Dialog>(this);
-		if (!_manager->settings(id, [guard, id](QJsonObject response) {
+		auto parentGuard = QPointer<QWidget>(parent);
+		const auto renderSettings = [guard, id, subFragmentPath, parentGuard](QJsonObject response) {
 			if (!guard || !guard->check(response)) return;
-			auto window = new QDialog(guard);
+			auto window = new QDialog(parentGuard
+				? parentGuard.data()
+				: static_cast<QWidget*>(guard.data()));
 			window->setAttribute(Qt::WA_DeleteOnClose);
 			window->setWindowTitle(QStringLiteral("Настройки плагина"));
 			window->resize(480, 520);
@@ -1350,26 +1354,26 @@ private:
 			auto content = new QWidget(scroll);
 			auto layout = new QVBoxLayout(content);
 			const auto rows = response.value(QStringLiteral("result")).toArray();
-			auto invokeCustomView = [guard, id](int rowIndex,
+			auto invokeCustomView = [guard, id, subFragmentPath](int rowIndex,
 				QList<int> path, const QString &action, QJsonValue value = {}) {
 				if (!guard) return;
 				Instance()->invokeCustomSettingViewAction(id, rowIndex,
 					std::move(path), action, std::move(value),
 					[guard](QJsonObject result) {
 						if (guard) guard->check(result);
-					});
+					}, subFragmentPath);
 			};
-			auto installSettingLongClick = [guard, id](QWidget *widget,
+			auto installSettingLongClick = [guard, id, subFragmentPath](QWidget *widget,
 					int rowIndex) {
 				if (!widget) return;
 				widget->setContextMenuPolicy(Qt::CustomContextMenu);
 				QObject::connect(widget, &QWidget::customContextMenuRequested,
-					widget, [guard, id, rowIndex](const QPoint&) {
+					widget, [guard, id, rowIndex, subFragmentPath](const QPoint&) {
 						if (!guard) return;
 						Instance()->invokeSettingAction(id, rowIndex, true,
 							[guard](QJsonObject result) {
 								if (guard) guard->check(result);
-							});
+							}, subFragmentPath);
 					});
 			};
 			std::function<QWidget*(const QJsonObject&, QList<int>, int&, int, int)> buildCustomView;
@@ -1581,12 +1585,12 @@ private:
 						row.value(QStringLiteral("default")).toBool()));
 					layout->addWidget(control);
 					const auto key = row.value(QStringLiteral("key")).toString();
-					connect(control, &QCheckBox::toggled, window, [guard, id, key](bool enabled) {
+					connect(control, &QCheckBox::toggled, window, [guard, id, key, subFragmentPath](bool enabled) {
 						if (!guard) return;
 						auto *manager = Instance();
 						manager->setSetting(id, key, enabled, [guard](QJsonObject result) {
 							if (guard) guard->check(result);
-						});
+						}, subFragmentPath);
 					});
 					if (row.value(QStringLiteral("has_on_long_click")).toBool()) {
 						installSettingLongClick(control, int(i));
@@ -1652,11 +1656,11 @@ private:
 						layout->addWidget(control);
 						auto save = new QPushButton(QStringLiteral("Сохранить"), content);
 						layout->addWidget(save);
-						connect(save, &QPushButton::clicked, window, [guard, id, key, control] {
+						connect(save, &QPushButton::clicked, window, [guard, id, key, control, subFragmentPath] {
 							if (!guard) return;
 							Instance()->setSetting(id, key, control->toPlainText(), [guard](QJsonObject result) {
 								if (guard) guard->check(result);
-							});
+							}, subFragmentPath);
 						});
 					} else {
 						auto control = new QLineEdit(content);
@@ -1667,11 +1671,11 @@ private:
 						}
 						control->setText(initial);
 						layout->addWidget(control);
-						connect(control, &QLineEdit::editingFinished, window, [guard, id, key, control] {
+						connect(control, &QLineEdit::editingFinished, window, [guard, id, key, control, subFragmentPath] {
 							if (!guard) return;
 							Instance()->setSetting(id, key, control->text(), [guard](QJsonObject result) {
 								if (guard) guard->check(result);
-							});
+							}, subFragmentPath);
 						});
 					}
 				} else if (type == QStringLiteral("selector")) {
@@ -1684,28 +1688,40 @@ private:
 						row.value(QStringLiteral("default")).toInt()));
 					layout->addWidget(control);
 					const auto key = row.value(QStringLiteral("key")).toString();
-					connect(control, qOverload<int>(&QComboBox::currentIndexChanged), window, [guard, id, key](int index) {
+					connect(control, qOverload<int>(&QComboBox::currentIndexChanged), window, [guard, id, key, subFragmentPath](int index) {
 						if (!guard || index < 0) return;
 						Instance()->setSetting(id, key, index, [guard](QJsonObject result) {
 							if (guard) guard->check(result);
-						});
+						}, subFragmentPath);
 					});
 					if (row.value(QStringLiteral("has_on_long_click")).toBool()) {
 						installSettingLongClick(control, int(i));
 					}
 				} else if (type == QStringLiteral("text")) {
 					const auto hasClick = row.value(QStringLiteral("has_on_click")).toBool();
+					const auto hasSubFragment = row.value(
+						QStringLiteral("has_create_sub_fragment")).toBool();
 					const auto hasLongClick = row.value(
 						QStringLiteral("has_on_long_click")).toBool();
-					if (hasClick) {
-						auto button = new QPushButton(title, content);
+					if (hasClick || hasSubFragment) {
+						auto button = new QPushButton(title
+							+ (hasSubFragment ? QStringLiteral("  ›") : QString()), content);
 						layout->addWidget(button);
 						if (!subtext.isEmpty()) layout->addWidget(new QLabel(subtext, content));
-						connect(button, &QPushButton::clicked, window, [guard, id, i] {
+						auto pageGuard = QPointer<QDialog>(window);
+						connect(button, &QPushButton::clicked, window,
+							[guard, id, i, hasSubFragment, subFragmentPath, pageGuard] {
 							if (!guard) return;
+							if (hasSubFragment) {
+								auto path = subFragmentPath;
+								path.push_back(int(i));
+								guard->showSettingsForId(id, std::move(path),
+									pageGuard.data());
+								return;
+							}
 							Instance()->invokeSettingAction(id, int(i), false, [guard](QJsonObject result) {
 								if (guard) guard->check(result);
-							});
+							}, subFragmentPath);
 						});
 						if (hasLongClick) installSettingLongClick(button, int(i));
 					} else if (hasLongClick) {
@@ -1771,6 +1787,20 @@ private:
 							QStringLiteral("Этот тип Custom setting пока не поддерживается."),
 							content));
 					}
+					if (row.value(QStringLiteral("has_create_sub_fragment")).toBool()) {
+						auto button = new QPushButton(
+							QStringLiteral("Открыть настройки…"), content);
+						layout->addWidget(button);
+						auto pageGuard = QPointer<QDialog>(window);
+						connect(button, &QPushButton::clicked, window,
+							[guard, id, i, subFragmentPath, pageGuard] {
+								if (!guard) return;
+								auto path = subFragmentPath;
+								path.push_back(int(i));
+								guard->showSettingsForId(id, std::move(path),
+									pageGuard.data());
+							});
+					}
 				} else {
 					layout->addWidget(new QLabel(QStringLiteral("Неподдерживаемый тип настройки: ") + type, content));
 				}
@@ -1779,7 +1809,11 @@ private:
 			scroll->setWidget(content);
 			outer->addWidget(scroll);
 			window->show();
-		})) {
+		};
+		const auto started = subFragmentPath.isEmpty()
+			? _manager->settings(id, renderSettings)
+			: _manager->settingsSubFragment(id, subFragmentPath, renderSettings);
+		if (!started) {
 			showError(QStringLiteral("Процесс плагинов не запущен."));
 		}
 	}

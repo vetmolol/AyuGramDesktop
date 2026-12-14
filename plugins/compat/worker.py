@@ -46,9 +46,13 @@ def dispatch(runtime, request, registry=None):
             return registry.entries
         if operation == "restore":
             return registry.restore(runtime)
-        return registry.set_setting(request["id"], request["key"], request["value"], runtime)
+        return registry.set_setting(request["id"], request["key"],
+            request["value"], runtime, request.get("settings_path"))
     if operation == "settings" and registry is not None:
         return registry.settings(request["id"], runtime)
+    if operation == "settings_sub_fragment" and registry is not None:
+        return registry.settings_sub_fragment(request["id"],
+            request["path"], runtime)
     if operation == "inspect":
         return inspect_source(Path(request["path"])).as_dict()
     if operation == "load":
@@ -58,15 +62,29 @@ def dispatch(runtime, request, registry=None):
         return None
     if operation == "settings":
         return runtime.settings(request["id"])
+    if operation == "settings_sub_fragment":
+        return runtime.settings_sub_fragment(request["id"], request["path"])
     if operation == "set_setting":
-        return runtime.set_setting(request["id"], request["key"], request["value"])
+        return runtime.set_setting(request["id"], request["key"],
+            request["value"], request.get("settings_path"))
     if operation == "invoke_setting_action":
-        return runtime.invoke_setting_action(request["id"], request["row_index"],
-            request.get("long_press", False))
+        args = (request["id"], request["row_index"])
+        settings_path = request.get("settings_path")
+        if registry is not None:
+            return registry.invoke_setting_action(*args, runtime,
+                request.get("long_press", False), settings_path)
+        return runtime.invoke_setting_action(*args,
+            request.get("long_press", False), settings_path)
     if operation == "custom_setting_view_action":
-        return runtime.invoke_custom_setting_view_action(request["id"],
-            request["row_index"], request.get("view_path", []),
-            request["action"], request.get("value"))
+        args = (request["id"], request["row_index"],
+            request.get("view_path", []), request["action"],
+            request.get("value"))
+        settings_path = request.get("settings_path")
+        if registry is not None:
+            return registry.invoke_custom_setting_view_action(*args,
+                runtime, settings_path)
+        return runtime.invoke_custom_setting_view_action(*args,
+            settings_path)
     if operation == "pill_stack":
         return runtime.pill_stack()
     if operation == "set_pill_layout":
@@ -166,9 +184,8 @@ def main():
                     result = dispatch(runtime, request, registry)
                     if registry is not None and request.get("op") in {
                         "send_message", "request_result", "plugin_hook", "invoke_menu_item",
-						"invoke_setting_action", "custom_setting_view_action",
-						"invoke_pill",
-						"app_event", "open_file",
+                        "invoke_setting_action", "custom_setting_view_action",
+                        "invoke_pill", "app_event", "open_file",
                         "alert_dialog_action", "alert_dialog_closed",
                         "notification_event",
                         "connection_state_changed",

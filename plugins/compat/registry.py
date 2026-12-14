@@ -98,13 +98,13 @@ class PluginRegistry:
         if runtime.is_loaded(plugin_id):
             runtime.unload(plugin_id)
 
-    def set_setting(self, plugin_id, key, value, runtime):
+    def set_setting(self, plugin_id, key, value, runtime, settings_path=None):
         entry = self.entries[plugin_id]
         temporary = not runtime.is_loaded(plugin_id)
         if temporary:
             self._load_entry(plugin_id, entry, runtime, notify_start=False)
         try:
-            settings = runtime.set_setting(plugin_id, key, value)
+            settings = runtime.set_setting(plugin_id, key, value, settings_path)
             entry["settings"] = settings
             self.sync_runtime_settings(runtime)
             self.save()
@@ -120,6 +120,43 @@ class PluginRegistry:
             self._load_entry(plugin_id, entry, runtime, notify_start=False)
         try:
             return runtime.settings(plugin_id)
+        finally:
+            if temporary and runtime.is_loaded(plugin_id):
+                runtime.unload(plugin_id)
+
+    def settings_sub_fragment(self, plugin_id, path, runtime):
+        temporary = not runtime.is_loaded(plugin_id)
+        if temporary:
+            self._load_entry(plugin_id, self.entries[plugin_id], runtime,
+                notify_start=False)
+        try:
+            return runtime.settings_sub_fragment(plugin_id, path)
+        finally:
+            if temporary and runtime.is_loaded(plugin_id):
+                runtime.unload(plugin_id)
+
+    def invoke_setting_action(self, plugin_id, row_index, runtime,
+            long_press=False, settings_path=None):
+        temporary = not runtime.is_loaded(plugin_id)
+        if temporary:
+            self._load_entry(plugin_id, self.entries[plugin_id], runtime,
+                notify_start=False)
+        try:
+            return runtime.invoke_setting_action(plugin_id, row_index,
+                long_press, settings_path)
+        finally:
+            if temporary and runtime.is_loaded(plugin_id):
+                runtime.unload(plugin_id)
+
+    def invoke_custom_setting_view_action(self, plugin_id, row_index,
+            view_path, action, value, runtime, settings_path=None):
+        temporary = not runtime.is_loaded(plugin_id)
+        if temporary:
+            self._load_entry(plugin_id, self.entries[plugin_id], runtime,
+                notify_start=False)
+        try:
+            return runtime.invoke_custom_setting_view_action(plugin_id,
+                row_index, view_path, action, value, settings_path)
         finally:
             if temporary and runtime.is_loaded(plugin_id):
                 runtime.unload(plugin_id)

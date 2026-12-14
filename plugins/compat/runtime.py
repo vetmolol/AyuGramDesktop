@@ -1091,23 +1091,62 @@ class PluginRuntime:
             plugin.on_app_event(event)
 
     def settings(self, plugin_id):
-        from ui.settings import describe
         plugin = self._plugins[plugin_id][0]
         with _plugin_scope(plugin):
-            result = []
-            rows = _materialize_custom_rows(plugin, plugin.create_settings())
-            for row in rows:
-                item = describe(row)
-                key = getattr(row, "key", None)
-                if key is not None:
-                    item["value"] = plugin.get_setting(key, getattr(row, "default", None))
-                result.append(item)
-            return result
+            rows = self._settings_rows_for_path(plugin, [])
+            return self._describe_settings(plugin, rows)
 
-    def set_setting(self, plugin_id, key, value):
+    def settings_sub_fragment(self, plugin_id, path):
+        path = self._validate_settings_path(path, allow_empty=False)
         plugin = self._plugins[plugin_id][0]
         with _plugin_scope(plugin):
-            rows = plugin.create_settings()
+            rows = self._settings_rows_for_path(plugin, path)
+            return self._describe_settings(plugin, rows)
+
+    @staticmethod
+    def _validate_settings_path(path, allow_empty=True):
+        if (not isinstance(path, list) or len(path) > 32
+                or (not allow_empty and not path)):
+            raise ValueError("Plugin settings path must contain 1–32 rows"
+                if not allow_empty else "Plugin settings path must be a list of at most 32 rows")
+        if any(isinstance(index, bool) or not isinstance(index, int) or index < 0
+                for index in path):
+            raise ValueError("Plugin settings path must contain non-negative integers")
+        return path
+
+    @staticmethod
+    def _settings_rows_for_path(plugin, path):
+        rows = plugin.create_settings()
+        for row_index in path:
+            rows = _materialize_custom_rows(plugin, rows)
+            if row_index >= len(rows):
+                raise IndexError("Plugin settings sub-fragment row index is out of range")
+            callback = getattr(rows[row_index], "create_sub_fragment", None)
+            if not callable(callback):
+                raise ValueError("Plugin settings row does not create a sub-fragment")
+            rows = callback()
+            if not isinstance(rows, (list, tuple)):
+                raise TypeError("Plugin settings sub-fragment must return a list of rows")
+        return _materialize_custom_rows(plugin, rows)
+
+    @staticmethod
+    def _describe_settings(plugin, rows):
+        from ui.settings import describe
+        result = []
+        for row in rows:
+            item = describe(row)
+            key = getattr(row, "key", None)
+            if key is not None:
+                item["value"] = plugin.get_setting(key, getattr(row, "default", None))
+            result.append(item)
+        return result
+
+    def set_setting(self, plugin_id, key, value, settings_path=None):
+        settings_path = self._validate_settings_path(
+            [] if settings_path is None else settings_path)
+        plugin = self._plugins[plugin_id][0]
+        with _plugin_scope(plugin):
+            rows = self._settings_rows_for_path(plugin, settings_path)
         row = next((row for row in rows if getattr(row, "key", None) == key), None)
         if row is None:
             raise KeyError(f"Unknown plugin setting: {key}")
@@ -1125,14 +1164,17 @@ class PluginRuntime:
                 callback(value)
         return plugin.export_settings()
 
-    def invoke_setting_action(self, plugin_id, row_index, long_press=False):
+    def invoke_setting_action(self, plugin_id, row_index, long_press=False,
+            settings_path=None):
         if isinstance(row_index, bool) or not isinstance(row_index, int) or row_index < 0:
             raise ValueError("Plugin settings row index must be a non-negative integer")
         if type(long_press) is not bool:
             raise TypeError("Plugin settings long_press must be a boolean")
+        settings_path = self._validate_settings_path(
+            [] if settings_path is None else settings_path)
         plugin = self._plugins[plugin_id][0]
         with _plugin_scope(plugin):
-            rows = plugin.create_settings()
+            rows = self._settings_rows_for_path(plugin, settings_path)
         if row_index >= len(rows):
             raise IndexError("Plugin settings row index is out of range")
         row = rows[row_index]
@@ -1149,7 +1191,7 @@ class PluginRuntime:
             **({"handled": bool(result)} if long_press else {})}
 
     def invoke_custom_setting_view_action(self, plugin_id, row_index,
-            view_path, action, value=None):
+            view_path, action, value=None, settings_path=None):
         if isinstance(row_index, bool) or not isinstance(row_index, int) or row_index < 0:
             raise ValueError("Plugin settings row index must be a non-negative integer")
         if not isinstance(view_path, list) or len(view_path) > 32:
@@ -1160,9 +1202,11 @@ class PluginRuntime:
         if action not in {"click", "text", "checked", "scroll", "layout",
                 "factory_click", "factory_long_click"}:
             raise ValueError(f"Unknown custom setting view action: {action}")
+        settings_path = self._validate_settings_path(
+            [] if settings_path is None else settings_path)
         plugin = self._plugins[plugin_id][0]
         with _plugin_scope(plugin):
-            rows = _materialize_custom_rows(plugin, plugin.create_settings())
+            rows = self._settings_rows_for_path(plugin, settings_path)
         if row_index >= len(rows) or not isinstance(rows[row_index], Custom):
             raise IndexError("Plugin settings row is not a custom row")
         view = rows[row_index].view

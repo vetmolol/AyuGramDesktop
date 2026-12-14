@@ -29,12 +29,15 @@ public:
 	bool list(Callback callback);
 	bool restore(Callback callback);
 	bool settings(const QString &id, Callback callback);
-	bool setSetting(const QString &id, const QString &key, QJsonValue value, Callback callback);
-	bool invokeSettingAction(const QString &id, int rowIndex, bool longPress,
+	bool settingsSubFragment(const QString &id, QList<int> path,
 		Callback callback);
+	bool setSetting(const QString &id, const QString &key, QJsonValue value,
+		Callback callback, QList<int> settingsPath = {});
+	bool invokeSettingAction(const QString &id, int rowIndex, bool longPress,
+		Callback callback, QList<int> settingsPath = {});
 	bool invokeCustomSettingViewAction(const QString &id, int rowIndex,
 		QList<int> viewPath, const QString &action, QJsonValue value,
-		Callback callback);
+		Callback callback, QList<int> settingsPath = {});
 	bool pillStack(Callback callback);
 	bool setPillLayout(QJsonArray active, QJsonArray hidden, Callback callback);
 	bool invokePill(int pillId, const QString &action, Callback callback);

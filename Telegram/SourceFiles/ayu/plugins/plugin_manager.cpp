@@ -97,9 +97,20 @@ bool Manager::settings(const QString &id, Callback callback) {
 	return _worker.request({{"op", "settings"}, {"id", id}}, std::move(callback));
 }
 
-bool Manager::setSetting(const QString &id, const QString &key, QJsonValue value, Callback callback) {
-	return _worker.request({{"op", "save_setting"}, {"id", id}, {"key", key},
-		{"value", std::move(value)}},
+bool Manager::setSetting(const QString &id, const QString &key, QJsonValue value,
+		Callback callback, QList<int> settingsPath) {
+	if (settingsPath.size() > 32) return false;
+	auto request = QJsonObject{{"op", "save_setting"}, {"id", id},
+		{"key", key}, {"value", std::move(value)}};
+	if (!settingsPath.isEmpty()) {
+		auto path = QJsonArray();
+		for (const auto index : settingsPath) {
+			if (index < 0) return false;
+			path.push_back(index);
+		}
+		request.insert(QStringLiteral("settings_path"), path);
+	}
+	return _worker.request(request,
 		[this, callback = std::move(callback)](QJsonObject response) mutable {
 			invalidateHookCache();
 			refreshIntentHandlerState();
@@ -129,28 +140,58 @@ void Manager::refreshIntentHandlerState() {
 }
 
 bool Manager::invokeSettingAction(const QString &id, int rowIndex, bool longPress,
-		Callback callback) {
-	if (rowIndex < 0) return false;
-	return _worker.request({{"op", "invoke_setting_action"}, {"id", id},
-		{"row_index", rowIndex}, {"long_press", longPress}},
+		Callback callback, QList<int> settingsPath) {
+	if (rowIndex < 0 || settingsPath.size() > 32) return false;
+	auto request = QJsonObject{{"op", "invoke_setting_action"}, {"id", id},
+		{"row_index", rowIndex}, {"long_press", longPress}};
+	if (!settingsPath.isEmpty()) {
+		auto path = QJsonArray();
+		for (const auto index : settingsPath) {
+			if (index < 0) return false;
+			path.push_back(index);
+		}
+		request.insert(QStringLiteral("settings_path"), path);
+	}
+	return _worker.request(request,
 		[this, callback = std::move(callback)](QJsonObject response) mutable {
 			invalidateHookCache();
 			callback(std::move(response));
 		}, 5000);
 }
 
+bool Manager::settingsSubFragment(const QString &id, QList<int> path,
+		Callback callback) {
+	if (path.isEmpty() || path.size() > 32) return false;
+	auto jsonPath = QJsonArray();
+	for (const auto index : path) {
+		if (index < 0) return false;
+		jsonPath.push_back(index);
+	}
+	return _worker.request({{"op", "settings_sub_fragment"}, {"id", id},
+		{"path", jsonPath}}, std::move(callback), 15000);
+}
+
 bool Manager::invokeCustomSettingViewAction(const QString &id, int rowIndex,
 		QList<int> viewPath, const QString &action, QJsonValue value,
-		Callback callback) {
-	if (rowIndex < 0 || viewPath.size() > 32) return false;
+		Callback callback, QList<int> settingsPath) {
+	if (rowIndex < 0 || viewPath.size() > 32 || settingsPath.size() > 32) return false;
 	auto path = QJsonArray();
 	for (const auto index : viewPath) {
 		if (index < 0) return false;
 		path.push_back(index);
 	}
-	return _worker.request({{"op", "custom_setting_view_action"},
+	auto request = QJsonObject{{"op", "custom_setting_view_action"},
 		{"id", id}, {"row_index", rowIndex}, {"view_path", path},
-		{"action", action}, {"value", std::move(value)}},
+		{"action", action}, {"value", std::move(value)}};
+	if (!settingsPath.isEmpty()) {
+		auto settingsJsonPath = QJsonArray();
+		for (const auto index : settingsPath) {
+			if (index < 0) return false;
+			settingsJsonPath.push_back(index);
+		}
+		request.insert(QStringLiteral("settings_path"), settingsJsonPath);
+	}
+	return _worker.request(request,
 		[this, callback = std::move(callback)](QJsonObject response) mutable {
 			invalidateHookCache();
 			callback(std::move(response));
