@@ -71,6 +71,72 @@ class AndroidUtilsTests(unittest.TestCase):
         ValueAnimator.ofInt(0, 4).addUpdateListener(Update()).addListener(End()).start()
         self.assertEqual(seen, [4, "end"])
 
+    def test_packit_button_with_counter_view_subset(self):
+        from android_telegram import install_modules
+        install_modules()
+        from org.telegram.ui.Stories.recorder import ButtonWithCounterView
+        from android.widget import Button
+        view = ButtonWithCounterView(None, True, None)
+        view.setRound()
+        view.setNeutral()
+        view.setText("Close", False)
+        self.assertIsInstance(view, Button)
+        self.assertEqual(view.getText(), "Close")
+        self.assertTrue(view.rounded)
+        self.assertTrue(view.neutral)
+
+    def test_exteragram_plugins_controller_settings_api(self):
+        from types import SimpleNamespace
+        from android_telegram import _DesktopPluginsController
+        plugin = SimpleNamespace(id="settings_api_plugin", values={"enabled": True})
+        plugin.export_settings = lambda: dict(plugin.values)
+        plugin.set_setting = lambda key, value: plugin.values.__setitem__(key, value)
+        plugin.import_settings = lambda values: setattr(plugin, "values", dict(values))
+        runtime = SimpleNamespace(
+            _plugins={plugin.id: (plugin, None, None)},
+            settings=lambda plugin_id: [{"id": plugin_id}])
+        controller = _DesktopPluginsController()
+        controller._runtime = runtime
+        self.assertEqual(controller.loadPluginSettings(plugin.id),
+            [{"id": plugin.id}])
+        self.assertEqual(controller.getAllPluginSettings(plugin.id),
+            {"enabled": True})
+        controller.setPluginSetting(plugin.id, "enabled", False)
+        self.assertFalse(plugin.values["enabled"])
+        controller.clearPluginSettings(plugin.id)
+        self.assertEqual(plugin.values, {})
+        self.assertIsNone(controller.loadPluginSettings("missing_plugin"))
+
+    def test_plugin_settings_can_recover_scope_in_worker_thread(self):
+        from threading import Thread
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        from extera_utils import lifecycle
+        from plugin_settings import get_setting
+        plugin = SimpleNamespace(id="background_settings_plugin")
+        plugin.get_setting = lambda key, default=None: {"token": "kept"}.get(key, default)
+        lifecycle.begin(plugin.id, plugin)
+        seen = []
+        try:
+            with patch("elyx.get_environment", return_value={"_plugin_id": plugin.id}):
+                worker = Thread(target=lambda: seen.append(
+                    get_setting(plugin.id, "token")))
+                worker.start()
+                worker.join()
+            self.assertEqual(seen, ["kept"])
+        finally:
+            lifecycle.stop(plugin.id)
+        with patch("elyx.get_environment", return_value={"_plugin_id": plugin.id}):
+            with self.assertRaisesRegex(RuntimeError, "only available"):
+                get_setting(plugin.id, "token")
+
+    def test_exteragram_locale_utils_plain_text_bridge(self):
+        from android_telegram import install_modules
+        install_modules()
+        from com.exteragram.messenger.utils.text import LocaleUtils
+        self.assertEqual(LocaleUtils.fullyFormatText("PackIt • v1.0"),
+            "PackIt • v1.0")
+
     def test_android_process_identity_is_safe_and_termination_is_explicitly_unsupported(self):
         from android_telegram import install_modules
         install_modules()

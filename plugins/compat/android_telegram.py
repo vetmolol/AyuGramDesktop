@@ -4001,6 +4001,123 @@ class _DesktopLayoutHelper:
 		return params
 
 
+class _DesktopButtonWithCounterView(Button):
+	"""ButtonWithCounterView subset used by PackIt's mismatch sheet."""
+	def __init__(self, context=None, _with_counter=False, _resources=None):
+		super().__init__(context)
+		self.rounded = False
+		self.neutral = False
+
+	def setRound(self):
+		self.rounded = True
+
+	def setNeutral(self):
+		self.neutral = True
+
+	def setText(self, text, _animated=False):
+		super().setText(text)
+
+
+class _DesktopLocaleUtils:
+	"""Text conversion surface for Telegram TextView consumers."""
+	@staticmethod
+	def fullyFormatText(text):
+		return str(text)
+
+
+class _DesktopPillList(list):
+	def size(self):
+		return len(self)
+
+	def get(self, index):
+		return self[int(index)]
+
+	def indexOf(self, value):
+		try:
+			return self.index(value)
+		except ValueError:
+			return -1
+
+	def contains(self, value):
+		return value in self
+
+	def add(self, *args):
+		if len(args) == 1:
+			self.append(args[0])
+		elif len(args) == 2:
+			self.insert(int(args[0]), args[1])
+		else:
+			raise TypeError("add expects a value or index and value")
+		return True
+
+
+class _DesktopPillStackConfig:
+	activePills = _DesktopPillList()
+	hiddenPills = _DesktopPillList()
+
+	@classmethod
+	def sanitizePills(cls):
+		seen = set()
+		cls.activePills[:] = [value for value in cls.activePills
+			if value not in seen and not seen.add(value)]
+		cls.hiddenPills[:] = [value for value in cls.hiddenPills
+			if value not in seen and not seen.add(value)]
+
+	@staticmethod
+	def savePillsLayout():
+		return None
+
+	@staticmethod
+	def notifySettingsChanged():
+		return None
+
+
+class _DesktopPillRegistry:
+	class PillCreator:
+		def create(self, context, resources_provider):
+			raise NotImplementedError
+
+	class PillInfo:
+		def __init__(self, pill_id, label, icon_res, color_top, color_bottom, creator):
+			self.id = int(pill_id)
+			self.label = str(label)
+			self.icon_res = int(icon_res)
+			self.color_top = int(color_top)
+			self.color_bottom = int(color_bottom)
+			self.creator = creator
+
+	_pills = {}
+
+	@classmethod
+	def register(cls, pill_info):
+		if not isinstance(pill_info, cls.PillInfo):
+			raise TypeError("pill registry requires PillInfo")
+		cls._pills[pill_info.id] = pill_info
+
+	@classmethod
+	def unregister(cls, pill_id):
+		cls._pills.pop(int(pill_id), None)
+
+
+class _DesktopBasePill(ViewGroup):
+	def __init__(self, context=None, resources_provider=None):
+		super().__init__(context)
+		self.resources_provider = resources_provider
+		self.loading_target = None
+
+	def setLoadingTargetView(self, view):
+		self.loading_target = view
+
+	def getThemedColor(self, key, alpha=1.0):
+		from android_telegram import _DesktopTheme
+		color = _DesktopTheme.getColor(key)
+		alpha = max(0.0, min(1.0, float(alpha)))
+		return (color & 0x00FFFFFF) | (int(((color >> 24) & 0xFF) * alpha) << 24)
+
+	def updateLoadingColors(self):
+		return None
+
+
 class _ActionBarPopupWindowLayout(LinearLayout):
 	"""Popup content container; actual popup is presented as a Qt dialog."""
 	def setFitItems(self, _fit):
@@ -4538,6 +4655,53 @@ class _DesktopPluginsController:
 	@classmethod
 	def runOnPluginsQueue(cls, runnable):
 		return cls.pluginsQueue.postRunnable(runnable)
+
+	def _runtime_plugin(self, plugin_id):
+		if not isinstance(plugin_id, str) or not plugin_id:
+			raise TypeError("plugin id must be a non-empty string")
+		runtime = self._runtime
+		entry = getattr(runtime, "_plugins", {}).get(plugin_id) if runtime else None
+		return entry[0] if entry else None
+
+	def loadPluginSettings(self, plugin_id):
+		"""Build the current portable settings rows for a loaded plugin."""
+		plugin = self._runtime_plugin(plugin_id)
+		if plugin is None:
+			return None
+		try:
+			return self._runtime.settings(plugin_id)
+		except (KeyError, RuntimeError):
+			return None
+
+	def getAllPluginSettings(self, plugin_id, to_java_map=True):
+		plugin = self._runtime_plugin(plugin_id)
+		if plugin is None:
+			return None
+		from copy import deepcopy
+		from runtime import _plugin_scope
+		with _plugin_scope(plugin):
+			settings = deepcopy(plugin.export_settings())
+		if not settings:
+			return None if to_java_map else {}
+		return settings
+
+	def setPluginSetting(self, plugin_id, key, value):
+		plugin = self._runtime_plugin(plugin_id)
+		if plugin is None:
+			return None
+		from runtime import _plugin_scope
+		with _plugin_scope(plugin):
+			plugin.set_setting(key, value)
+		return None
+
+	def clearPluginSettings(self, plugin_id):
+		plugin = self._runtime_plugin(plugin_id)
+		if plugin is None:
+			return None
+		from runtime import _plugin_scope
+		with _plugin_scope(plugin):
+			plugin.import_settings({})
+		return None
 
 	def showInstallDialog(self, _fragment, file_path, _from_plugin=False):
 		engine = self.getPluginEngine(file_path)
@@ -6373,6 +6537,8 @@ def install_modules():
 	browser = package("org.telegram.messenger.browser")
 	tgnet = package("org.telegram.tgnet")
 	ui = package("org.telegram.ui")
+	stories = package("org.telegram.ui.Stories")
+	stories_recorder = package("org.telegram.ui.Stories.recorder")
 	actionbar = package("org.telegram.ui.ActionBar")
 	cells = package("org.telegram.ui.Cells")
 	components = package("org.telegram.ui.Components")
@@ -6384,6 +6550,9 @@ def install_modules():
 	browser.Browser = _Browser
 	telegram.tgnet = tgnet
 	telegram.ui = ui
+	ui.Stories = stories
+	stories.recorder = stories_recorder
+	stories_recorder.ButtonWithCounterView = _DesktopButtonWithCounterView
 	ui.ActionBar = actionbar
 	ui.Cells = cells
 	cells.DialogCell = _DesktopDialogCell
@@ -6756,6 +6925,12 @@ def install_modules():
 	exteragram = package("com.exteragram")
 	exteragram_messenger = package("com.exteragram.messenger")
 	exteragram_plugins = package("com.exteragram.messenger.plugins")
+	exteragram_utils = package("com.exteragram.messenger.utils")
+	exteragram_utils_text = package("com.exteragram.messenger.utils.text")
+	exteragram_pillstack = package("com.exteragram.messenger.pillstack")
+	exteragram_pillstack_core = package("com.exteragram.messenger.pillstack.core")
+	exteragram_pillstack_ui = package("com.exteragram.messenger.pillstack.ui")
+	exteragram_pillstack_ui_pills = package("com.exteragram.messenger.pillstack.ui.pills")
 	exteragram_plugins_ui = package("com.exteragram.messenger.plugins.ui")
 	exteragram_plugins_ui_components = package(
 		"com.exteragram.messenger.plugins.ui.components")
@@ -6769,6 +6944,16 @@ def install_modules():
 	com.exteragram = exteragram
 	exteragram.messenger = exteragram_messenger
 	exteragram_messenger.plugins = exteragram_plugins
+	exteragram_messenger.utils = exteragram_utils
+	exteragram_utils.text = exteragram_utils_text
+	exteragram_utils_text.LocaleUtils = _DesktopLocaleUtils
+	exteragram_messenger.pillstack = exteragram_pillstack
+	exteragram_pillstack.core = exteragram_pillstack_core
+	exteragram_pillstack.ui = exteragram_pillstack_ui
+	exteragram_pillstack_ui.pills = exteragram_pillstack_ui_pills
+	exteragram_pillstack_core.PillStackConfig = _DesktopPillStackConfig
+	exteragram_pillstack_core.PillRegistry = _DesktopPillRegistry
+	exteragram_pillstack_ui_pills.BasePill = _DesktopBasePill
 	exteragram_plugins.ui = exteragram_plugins_ui
 	exteragram_plugins_ui.components = exteragram_plugins_ui_components
 	exteragram_plugins_ui_components.templates = exteragram_plugins_ui_templates
@@ -6810,7 +6995,8 @@ def install_modules():
 	elyxcore.gen2 = gen2
 	elyxcore.mvel_execute = mvel_execute
 	return ("org", "org.telegram", "org.telegram.messenger", "org.telegram.tgnet",
-		"org.telegram.ui", "org.telegram.ui.ActionBar", "java", "java.lang",
+		"org.telegram.ui", "org.telegram.ui.Stories",
+		"org.telegram.ui.Stories.recorder", "org.telegram.ui.ActionBar", "java", "java.lang",
 		"java.util", "java.io", "java.net",
 		"java.chaquopy", "java.chaquopy.dynamic_proxy",
 		"android", "android.graphics", "android.graphics.drawable",
@@ -6826,6 +7012,10 @@ def install_modules():
 		"com.exteragram.messenger.plugins.ui.components",
 		"com.exteragram.messenger.plugins.ui.components.templates",
 		"com.exteragram.messenger.plugins.models", "org.telegram.ui.Gifts",
+		"com.exteragram.messenger.pillstack",
+		"com.exteragram.messenger.pillstack.core",
+		"com.exteragram.messenger.pillstack.ui",
+		"com.exteragram.messenger.pillstack.ui.pills",
 		"org.telegram.ui.Components", "org.telegram.messenger.browser",
 		"org.telegram.ui.Components.Premium",
 		"elyxcore", "elyxcore._plugin", "elyxcore._plugin_engine")

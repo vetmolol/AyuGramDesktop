@@ -23,8 +23,30 @@ def bind_plugin(plugin):
 def _plugin(plugin_id=None):
 	plugin = _current_plugin.get()
 	if plugin is None or (plugin_id is not None and plugin.id != plugin_id):
-		raise RuntimeError("Plugin settings are only available inside that plugin's callback")
-	return plugin
+		plugin = None
+	if plugin is not None:
+		return plugin
+
+	# Native exteraGram's plugin settings controller is process-wide. Some real
+	# plugins call it from their own worker threads, which do not inherit
+	# ContextVars. Recover only the matching, still-live plugin scope from the
+	# Elyx refmap; this keeps settings isolated by plugin ID and honors unload.
+	try:
+		from elyx import get_environment
+		resolved_id = get_environment().get("_plugin_id")
+		if plugin_id is not None and resolved_id != plugin_id:
+			resolved_id = None
+		if resolved_id:
+			from extera_utils.lifecycle import _lock, _scopes
+			with _lock:
+				scope = _scopes.get(resolved_id)
+			plugin = scope.plugin if scope is not None else None
+			if (plugin is not None and plugin.id == resolved_id
+					and not scope.stop_event.is_set()):
+				return plugin
+	except Exception:
+		pass
+	raise RuntimeError("Plugin settings are only available inside that plugin's callback")
 
 
 def init(*args, **kwargs):
