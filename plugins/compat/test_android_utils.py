@@ -16,6 +16,26 @@ from extera_utils import lifecycle
 
 
 class AndroidUtilsTests(unittest.TestCase):
+    def test_packit_drawable_fallback_context_chain(self):
+        from android_telegram import (
+            _DesktopActivityContext, ApplicationLoader, install_modules,
+        )
+        install_modules()
+        from org.telegram.messenger import R as TelegramR
+        from android.graphics import PorterDuff
+
+        context = _DesktopActivityContext.instance()
+        resource_id = TelegramR.drawable.msg_plugins
+        drawable = context.getResources().getDrawable(
+            resource_id, context.getTheme())
+        drawable.mutate().setColorFilter(0xFF123456, PorterDuff.Mode.SRC_IN)
+
+        self.assertIs(context.getApplicationContext(),
+            ApplicationLoader.applicationContext)
+        self.assertEqual(drawable.resource_name, "msg_plugins")
+        self.assertEqual(drawable.color_filter, 0xFF123456)
+        self.assertEqual(drawable.color_filter_mode, PorterDuff.Mode.SRC_IN)
+
     def test_packit_text_watcher_and_horizontal_scroller(self):
         from android_telegram import install_modules
         install_modules()

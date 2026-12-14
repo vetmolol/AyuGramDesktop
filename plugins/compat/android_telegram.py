@@ -3232,6 +3232,15 @@ class _AndroidContext:
 	MODE_WORLD_WRITEABLE = 2
 	MODE_MULTI_PROCESS = 4
 
+	def getApplicationContext(self):
+		return ApplicationLoader.applicationContext
+
+	def getResources(self):
+		return _DesktopResources()
+
+	def getTheme(self):
+		return _DesktopTheme()
+
 	def getSystemService(self, name):
 		if name == self.CLIPBOARD_SERVICE:
 			return _DesktopClipboard.Manager()
