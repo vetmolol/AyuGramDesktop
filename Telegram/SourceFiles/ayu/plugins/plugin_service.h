@@ -7,6 +7,7 @@
 #include <functional>
 
 class PeerData;
+class QObject;
 class QWidget;
 namespace Main {
 class Session;
@@ -83,6 +84,8 @@ bool SetPillLayout(QJsonArray active, QJsonArray hidden,
 bool InvokePill(int pillId, const QString &action,
 	std::function<void(QJsonObject)> callback);
 QWidget *CreatePillView(const QJsonObject &spec, int pillId, QWidget *parent);
+void ObservePillStackUpdates(QObject *lifetime, std::function<void()> callback);
+void NotifyPillStackUpdated();
 bool QueryPillStack(std::function<void(QJsonObject)> callback);
 bool SetPillLayout(QJsonArray active, QJsonArray hidden,
 	std::function<void(QJsonObject)> callback);

@@ -44,6 +44,7 @@
 #include <QtCore/QProcess>
 #include <QtCore/QSettings>
 #include <QtCore/QSet>
+#include <QtCore/QTimer>
 #include <QtCore/QStandardPaths>
 #include <QtCore/QTemporaryFile>
 #include <QtGui/QGuiApplication>
@@ -84,6 +85,16 @@ int &SelectedAccount() {
 int &LastNotifiedAccount() {
 	static auto account = -1;
 	return account;
+}
+
+struct PillStackObserver {
+	QPointer<QObject> lifetime;
+	std::function<void()> callback;
+};
+
+std::vector<PillStackObserver> &PillStackObservers() {
+	static auto observers = std::vector<PillStackObserver>();
+	return observers;
 }
 
 QMap<int, int> &ConnectionStates() {
@@ -1117,6 +1128,26 @@ QWidget *CreatePillView(
 	return manager->active()
 		? manager->buildPillView(spec, pillId, parent)
 		: nullptr;
+}
+
+void ObservePillStackUpdates(
+		QObject *lifetime,
+		std::function<void()> callback) {
+	if (lifetime && callback) {
+		PillStackObservers().push_back({lifetime, std::move(callback)});
+	}
+}
+
+void NotifyPillStackUpdated() {
+	auto &observers = PillStackObservers();
+	for (auto i = observers.begin(); i != observers.end();) {
+		if (!i->lifetime) {
+			i = observers.erase(i);
+		} else {
+			QTimer::singleShot(0, i->lifetime, i->callback);
+			++i;
+		}
+	}
 }
 
 } // namespace Ayu::Plugins

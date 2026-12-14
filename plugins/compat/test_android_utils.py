@@ -134,6 +134,42 @@ class AndroidUtilsTests(unittest.TestCase):
                 _DesktopPillStackConfig._state_file = old_file
                 _DesktopPillStackConfig._state_loaded = old_loaded
 
+    def test_pill_stack_notifies_desktop_after_config_changes(self):
+        from android_telegram import _DesktopPillStackConfig
+        from desktop_effects import collect_effects
+        with collect_effects() as effects:
+            _DesktopPillStackConfig.notifySettingsChanged()
+        self.assertEqual(effects, [{"type": "pill_stack_changed"}])
+
+    def test_pill_android_linear_layout_geometry_and_theme_shims(self):
+        from android_telegram import install_modules
+        install_modules()
+        from android.view import Gravity
+        from android.widget import ImageView, LinearLayout, TextView
+        from org.telegram.ui.ActionBar import Theme
+        layout = LinearLayout()
+        layout.setOrientation(LinearLayout.HORIZONTAL)
+        layout.setGravity(Gravity.CENTER)
+        layout.setMinimumWidth(48)
+        icon = ImageView()
+        params = LinearLayout.LayoutParams(16, 16)
+        params.rightMargin = 6
+        layout.addView(icon, params)
+        label = TextView()
+        label.setSingleLine(True)
+        label.setIncludeFontPadding(False)
+        layout.addView(label, LinearLayout.LayoutParams())
+        spec = layout.serialize()
+        self.assertEqual(spec["gravity"], Gravity.CENTER)
+        self.assertEqual(spec["minimum_width"], 48)
+        self.assertEqual(spec["children"][0]["layout"]["margins"], [0, 0, 6, 0])
+        self.assertTrue(label.serialize()["single_line"])
+        self.assertFalse(label.serialize()["include_font_padding"])
+        drawable = Theme.createSimpleSelectorRoundRectDrawable(
+            14, 0xFF112233, 0x22112233)
+        self.assertEqual(drawable.corner_radius, 14)
+        self.assertEqual(Theme.multAlpha(0xFF112233, 0.5), 0x7F112233)
+
     def test_pill_stack_lists_active_pills_and_dispatches_click(self):
         from types import SimpleNamespace
         from android_telegram import _DesktopPillRegistry, _DesktopPillStackConfig
@@ -153,6 +189,8 @@ class AndroidUtilsTests(unittest.TestCase):
             def create(self, _context, _resources_provider):
                 root = LinearLayout()
                 root.label_view = Label()
+                root.update_calls = []
+                root.onUpdateData = lambda force: root.update_calls.append(force)
                 button = Button()
                 button.setOnClickListener(OnClickListener(
                     lambda _view: invoked.append("view_click")))
@@ -188,6 +226,11 @@ class AndroidUtilsTests(unittest.TestCase):
             self.assertEqual(result["active"], [pill_id])
             self.assertEqual(result["pills"][0]["label"], "Pill bridge")
             self.assertEqual(result["pills"][0]["plugin_id"], plugin.id)
+            cached_update_calls = runtime._pill_instances[
+                pill_id][1][1].update_calls
+            self.assertEqual(cached_update_calls, [False])
+            runtime.pill_stack()
+            self.assertEqual(cached_update_calls, [False, False])
             spec = result["pills"][0]["view"]
             self.assertEqual(spec["type"], "linear_layout")
             self.assertEqual(len(spec["children"]), 3)

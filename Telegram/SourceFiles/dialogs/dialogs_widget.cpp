@@ -304,6 +304,10 @@ public:
 	, _changed(std::move(changed)) {
 		setCursor(style::cur_pointer);
 		hide();
+		const auto safe = QPointer<PluginPillsBar>(this);
+		Ayu::Plugins::ObservePillStackUpdates(this, [safe] {
+			if (safe) safe->refresh();
+		});
 	}
 
 	void refresh() {
@@ -341,7 +345,7 @@ public:
 				}
 				safe->_pills = std::move(next);
 				for (auto &pill : safe->_pills) {
-					if (pill.view.isEmpty()) continue;
+					if (!pill.active || pill.view.isEmpty()) continue;
 					auto frame = new QFrame(safe);
 					frame->setObjectName(QStringLiteral("pluginPillView"));
 					frame->setStyleSheet(QStringLiteral(
@@ -388,6 +392,7 @@ protected:
 		const auto manage = manageRect();
 		auto left = kHorizontalPadding;
 		for (const auto &pill : _pills) {
+			if (!pill.active) continue;
 			const auto pillWidth = widthFor(pill, fontMetrics);
 			const auto rect = QRect(left, (kHeight - kPillHeight) / 2,
 			pillWidth, kPillHeight);
@@ -417,11 +422,62 @@ protected:
 		p.drawText(manage, Qt::AlignCenter, QStringLiteral("+"));
 	}
 
+	void mousePressEvent(QMouseEvent *event) override {
+		if (event->button() == Qt::LeftButton
+			&& !manageRect().contains(event->position().toPoint())) {
+			_dragIndex = pillAt(event->position().toPoint());
+			_dragStart = event->position().toPoint();
+			_dragging = false;
+		}
+		Ui::RpWidget::mousePressEvent(event);
+	}
+
+	void mouseMoveEvent(QMouseEvent *event) override {
+		if (_dragIndex < 0 || !(event->buttons() & Qt::LeftButton)) {
+			return Ui::RpWidget::mouseMoveEvent(event);
+		}
+		const auto position = event->position().toPoint();
+		if (!_dragging && (position - _dragStart).manhattanLength()
+			>= QGuiApplication::styleHints()->startDragDistance()) {
+			_dragging = true;
+		}
+		if (_dragging) {
+			const auto target = pillAt(position);
+			if (target >= 0 && target != _dragIndex) {
+				_pills.move(_dragIndex, target);
+				_dragIndex = target;
+				refreshGeometry();
+				update();
+			}
+			event->accept();
+			return;
+		}
+		Ui::RpWidget::mouseMoveEvent(event);
+	}
+
 	void mouseReleaseEvent(QMouseEvent *event) override {
 		if (event->button() != Qt::LeftButton
 			&& event->button() != Qt::RightButton) {
 			return Ui::RpWidget::mouseReleaseEvent(event);
 		}
+		if (event->button() == Qt::LeftButton && _dragging) {
+			_dragging = false;
+			_dragIndex = -1;
+			auto active = QJsonArray();
+			for (const auto &pill : _pills) {
+				if (pill.active) active.push_back(pill.id);
+			}
+			const auto safe = QPointer<PluginPillsBar>(this);
+			Ayu::Plugins::SetPillLayout(std::move(active), _hiddenIds,
+				[safe](QJsonObject response) {
+				if (safe && response.value(QStringLiteral("ok")).toBool()) {
+					safe->refresh();
+				}
+			});
+			event->accept();
+			return;
+		}
+		_dragIndex = -1;
 		if (manageRect().contains(event->position().toPoint())) {
 			showManageMenu();
 			return;
@@ -482,6 +538,7 @@ private:
 		const auto metrics = QFontMetrics(font());
 		auto left = kHorizontalPadding;
 		for (auto i = 0; i != _pills.size(); ++i) {
+			if (!_pills[i].active) continue;
 			const auto width = widthFor(_pills[i], metrics);
 			const auto rect = QRect(left, (kHeight - kPillHeight) / 2,
 				width, kPillHeight);
@@ -540,6 +597,7 @@ private:
 		const auto metrics = QFontMetrics(font());
 		auto left = kHorizontalPadding;
 		for (auto &pill : _pills) {
+			if (!pill.active) continue;
 			const auto pillWidth = widthFor(pill, metrics);
 			if (pill.viewWidget) {
 				pill.viewWidget->setGeometry(left,
@@ -561,6 +619,9 @@ private:
 	QJsonArray _hiddenIds;
 	Fn<void()> _changed;
 	bool _requestPending = false;
+	QPoint _dragStart;
+	int _dragIndex = -1;
+	bool _dragging = false;
 };
 
 const char kOptionForumHideChatsList[] = "forum-hide-chats-list";

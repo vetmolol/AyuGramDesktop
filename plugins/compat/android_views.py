@@ -71,6 +71,21 @@ class _LayoutParams:
 	def setMargins(self, left, top, right, bottom):
 		self.margins = [_dimension(value) for value in (left, top, right, bottom)]
 
+	def _get_margin(self, index):
+		return self.margins[index]
+
+	def _set_margin(self, index, value):
+		self.margins[index] = _dimension(value)
+
+	leftMargin = property(lambda self: self._get_margin(0),
+		lambda self, value: self._set_margin(0, value))
+	topMargin = property(lambda self: self._get_margin(1),
+		lambda self, value: self._set_margin(1, value))
+	rightMargin = property(lambda self: self._get_margin(2),
+		lambda self, value: self._set_margin(2, value))
+	bottomMargin = property(lambda self: self._get_margin(3),
+		lambda self, value: self._set_margin(3, value))
+
 
 def _dimension(value):
 	if isinstance(value, bool) or not isinstance(value, int):
@@ -152,6 +167,9 @@ class View:
 		self.background_color = None
 		self.background_set = False
 		self.background_drawable = None
+		self.minimum_width = 0
+		self.minimum_height = 0
+		self.pressed = False
 		self.alpha = 1.0
 		self.scale_x = 1.0
 		self.scale_y = 1.0
@@ -170,6 +188,20 @@ class View:
 
 	def getContext(self):
 		return self.context
+
+	def setMinimumWidth(self, width):
+		self.minimum_width = _dimension(width)
+		self._changed(minimum_width=self.minimum_width)
+
+	def setMinimumHeight(self, height):
+		self.minimum_height = _dimension(height)
+		self._changed(minimum_height=self.minimum_height)
+
+	def setPressed(self, pressed):
+		if type(pressed) is not bool:
+			raise TypeError("pressed must be a boolean")
+		self.pressed = pressed
+		self._changed(pressed=pressed)
 
 	def requestLayout(self):
 		return None
@@ -332,6 +364,9 @@ class View:
 			"background_color": self.background_color,
 			"background_set": self.background_set}
 		result.update(self._serialize_fields())
+		result["minimum_width"] = self.minimum_width
+		result["minimum_height"] = self.minimum_height
+		result["pressed"] = self.pressed
 		return result
 
 	def _changed(self, **values):
@@ -485,6 +520,16 @@ class LinearLayout(ViewGroup):
 	def __init__(self, context=None):
 		super().__init__(context)
 		self.orientation = self.VERTICAL
+		self.gravity = Gravity.TOP | Gravity.START
+
+	def setGravity(self, gravity):
+		if isinstance(gravity, bool) or not isinstance(gravity, int):
+			raise TypeError("gravity must be an Android gravity integer")
+		self.gravity = gravity
+		self._changed(gravity=gravity)
+
+	def getGravity(self):
+		return self.gravity
 
 	def setOrientation(self, orientation):
 		if orientation not in (self.HORIZONTAL, self.VERTICAL):
@@ -496,7 +541,8 @@ class LinearLayout(ViewGroup):
 		return self.orientation
 
 	def _serialize_fields(self):
-		return {**super()._serialize_fields(), "orientation": self.orientation}
+		return {**super()._serialize_fields(), "orientation": self.orientation,
+			"gravity": self.gravity}
 
 
 class FrameLayout(ViewGroup):
@@ -735,6 +781,8 @@ class TextView(View):
 		self.line_spacing_extra = 0.0
 		self.line_spacing_multiplier = 1.0
 		self.clickable = False
+		self.single_line = False
+		self.include_font_padding = True
 		self.typeface = None
 		self._text_watchers = []
 
@@ -814,6 +862,18 @@ class TextView(View):
 		self.gravity = int(gravity)
 		self._changed(gravity=self.gravity)
 
+	def setSingleLine(self, single_line=True):
+		if type(single_line) is not bool:
+			raise TypeError("singleLine must be a boolean")
+		self.single_line = single_line
+		self._changed(single_line=single_line)
+
+	def setIncludeFontPadding(self, include):
+		if type(include) is not bool:
+			raise TypeError("includeFontPadding must be a boolean")
+		self.include_font_padding = include
+		self._changed(include_font_padding=include)
+
 	def setTypeface(self, typeface, style=None):
 		self.typeface = (typeface, style) if style is not None else typeface
 		self._changed(typeface=self.typeface)
@@ -849,7 +909,8 @@ class TextView(View):
 			"text_size": self.text_size,
 			"text_size_unit": self.text_size_unit, "gravity": self.gravity,
 			"typeface": self.typeface,
-			"clickable": self.clickable}
+			"clickable": self.clickable, "single_line": self.single_line,
+			"include_font_padding": self.include_font_padding}
 
 
 class EditText(TextView):

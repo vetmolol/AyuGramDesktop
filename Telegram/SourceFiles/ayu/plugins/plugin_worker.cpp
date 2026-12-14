@@ -75,6 +75,7 @@
 #include <utility>
 
 namespace Ayu::Plugins {
+void NotifyPillStackUpdated();
 namespace {
 
 constexpr auto kMaxResponseBytes = 8 * 1024 * 1024;
@@ -492,6 +493,8 @@ void ApplyEffects(Worker *worker, const QJsonObject &response) {
 			ApplyProfileBadgeRemoveEffect(effect);
 		} else if (type == QStringLiteral("profile_badge_clear_plugin")) {
 			ApplyProfileBadgeClearPluginEffect(effect);
+		} else if (type == QStringLiteral("pill_stack_changed")) {
+			NotifyPillStackUpdated();
 		}
 	}
 }
@@ -700,6 +703,11 @@ QWidget *BuildAlertView(
 				padding.at(3).toInt());
 		}
 		childLayout->setSpacing(0);
+		const auto gravity = SafeJsonInteger(
+			spec.value(QStringLiteral("gravity")));
+		if (gravity) {
+			childLayout->setAlignment(PluginGravityAlignment(*gravity));
+		}
 		const auto children = spec.value(QStringLiteral("children")).toArray();
 		for (const auto &value : children) {
 			const auto childSpec = value.toObject();
@@ -892,6 +900,10 @@ QWidget *BuildAlertView(
 	if (height > 0) widget->setFixedHeight(height);
 	const auto width = layout.value(QStringLiteral("width")).toInt(-2);
 	if (width > 0) widget->setFixedWidth(width);
+	const auto minimumWidth = spec.value(QStringLiteral("minimum_width")).toInt();
+	const auto minimumHeight = spec.value(QStringLiteral("minimum_height")).toInt();
+	if (minimumWidth > 0) widget->setMinimumWidth(minimumWidth);
+	if (minimumHeight > 0) widget->setMinimumHeight(minimumHeight);
 	auto sizePolicy = widget->sizePolicy();
 	if (width == -1) sizePolicy.setHorizontalPolicy(QSizePolicy::Expanding);
 	if (height == -1) sizePolicy.setVerticalPolicy(QSizePolicy::Expanding);
@@ -917,6 +929,7 @@ QWidget *BuildAlertView(
 	}
 	ApplyPluginTextSize(widget, spec);
 	if (auto label = qobject_cast<QLabel*>(widget)) {
+		label->setWordWrap(!spec.value(QStringLiteral("single_line")).toBool());
 		const auto multiplier = spec.value(
 			QStringLiteral("line_spacing_multiplier")).toDouble(1.0);
 		const auto extra = spec.value(

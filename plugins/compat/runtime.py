@@ -1228,6 +1228,11 @@ class PluginRuntime:
                     cached = self._pill_instances.get(pill_id)
                     if cached is not None and cached[0] == info.plugin_id:
                         instance = cached[1]
+                        peer = instance[1]
+                        update = getattr(peer, "onUpdateData", None)
+                        if callable(update):
+                            with _plugin_scope(plugin_entry[0]):
+                                update(False)
                     else:
                         instance = self._create_pill_instance(
                             pill_id, info, plugin_entry[0], _AndroidContext())

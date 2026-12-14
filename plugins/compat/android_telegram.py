@@ -1830,6 +1830,8 @@ class LaunchActivity:
 
 class _DesktopTheme:
 	_colors = {
+		"key_windowBackgroundWhite": 0xFFFFFFFF,
+		"key_windowBackgroundWhiteBlackText": 0xFF202124,
 		"key_dialogBackground": 0xFFFFFFFF,
 		"key_dialogTextBlack": 0xFF202124,
 		"key_dialogTextHint": 0xFF777777,
@@ -1850,6 +1852,28 @@ class _DesktopTheme:
 	@staticmethod
 	def getColor(key):
 		return _DesktopTheme._colors.get(key, 0xFF202124)
+
+	@staticmethod
+	def multAlpha(color, alpha):
+		if isinstance(alpha, bool) or not isinstance(alpha, (int, float)):
+			raise TypeError("alpha must be numeric")
+		alpha = max(0.0, min(1.0, float(alpha)))
+		color = int(color) & 0xFFFFFFFF
+		return ((int(((color >> 24) & 0xFF) * alpha) << 24)
+			| (color & 0x00FFFFFF))
+
+	@staticmethod
+	def isCurrentThemeDark():
+		return False
+
+	@staticmethod
+	def createSimpleSelectorRoundRectDrawable(radius, color, pressed_color):
+		drawable = _AndroidDrawable.GradientDrawable()
+		drawable.setCornerRadius(radius)
+		drawable.setColor(color)
+		drawable.setStroke(1, pressed_color)
+		drawable.pressed_color = int(pressed_color) & 0xFFFFFFFF
+		return drawable
 
 	def __getattr__(self, name):
 		if name.startswith("key_"):
@@ -3649,6 +3673,8 @@ class _DesktopContextCompat:
 
 
 class _DesktopLocaleController:
+	isRTL = False
+
 	@staticmethod
 	def formatShortNumber(number, _rounded=None):
 		"""Format Telegram-style compact counts for Python plugin shims."""
@@ -4131,11 +4157,22 @@ class _DesktopPillStackConfig:
 			finally:
 				if os.path.exists(temporary):
 					os.unlink(temporary)
+			cls._notify_desktop()
 			return True
 
 	@staticmethod
-	def notifySettingsChanged():
-		return None
+	def _notify_desktop():
+		try:
+			from desktop_effects import emit_effect
+			emit_effect({"type": "pill_stack_changed"})
+		except RuntimeError:
+			# Unit probes and pre-host initialization can save the local profile
+			# without an active worker request collecting UI effects.
+			pass
+
+	@classmethod
+	def notifySettingsChanged(cls):
+		cls._notify_desktop()
 
 
 class _DesktopPillRegistry:
