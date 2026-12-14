@@ -11,6 +11,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "api/api_feed_events.h"
 #include "api/api_read_metrics.h"
 #include "apiwrap.h"
+#include "ayu/plugins/plugin_service.h"
+#include "ayu/ui/context_menu/context_menu.h"
 #include "base/platform/base_platform_info.h"
 #include "base/qt/qt_common_adapters.h"
 #include "base/call_delayed.h"
@@ -4523,6 +4525,12 @@ void InnerWidget::contextMenuEvent(QContextMenuEvent *e) {
 				.filterId = _filterId,
 			},
 			addAction);
+		if (const auto peer = row.key.peer()) {
+			AyuUi::AddPluginPeerActions(
+				_menu,
+				QStringLiteral("chat_action_menu"),
+				Ayu::Plugins::BuildPeerContext(session(), peer));
+		}
 	}
 	QObject::connect(_menu.get(), &QObject::destroyed, [=] {
 		if (_menuRow.key) {

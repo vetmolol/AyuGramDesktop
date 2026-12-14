@@ -13,6 +13,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "api/api_statistics.h"
 #include "api/api_user_privacy.h"
 #include "apiwrap.h"
+#include "ayu/plugins/plugin_service.h"
+#include "ayu/ui/context_menu/context_menu.h"
 #include "base/call_delayed.h"
 #include "base/event_filter.h"
 #include "base/timer.h"
@@ -3381,6 +3383,14 @@ void TopBar::showTopBarMenu(
 		fillTopBarMenu(
 			controller,
 			Ui::Menu::CreateAddActionCallback(_peerMenu));
+		if (!check) {
+			AyuUi::AddPluginPeerActions(
+				_peerMenu,
+				QStringLiteral("profile_action_menu"),
+				Ayu::Plugins::BuildPeerContext(
+					controller->session(),
+					_peer));
+		}
 	}
 	if (_peerMenu->empty()) {
 		_peerMenu = nullptr;

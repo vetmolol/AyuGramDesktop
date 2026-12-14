@@ -13,6 +13,8 @@
 
 #include "ayu/ayu_settings.h"
 
+#include <QtCore/QJsonObject>
+
 namespace HistoryView {
 enum class Context : char;
 }
@@ -52,5 +54,8 @@ void AddCreateFilterAction(not_null<Ui::PopupMenu*> menu,
 						   not_null<Window::SessionController*> controller,
 						   HistoryItem *item,
 						   const QString &selectedText);
+void AddPluginPeerActions(not_null<Ui::PopupMenu*> menu,
+						  const QString &menuType,
+						  QJsonObject context = {});
 
 }

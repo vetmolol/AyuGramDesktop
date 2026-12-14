@@ -364,6 +364,72 @@ bool needToShowItem(ContextMenuVisibility state) {
 		|| (state == ContextMenuVisibility::VisibleWithModifier && base::IsExtendedContextMenuModifierPressed());
 }
 
+void AddPluginPeerActions(
+		not_null<Ui::PopupMenu*> menu,
+		const QString &menuType,
+		QJsonObject context) {
+	const auto manager = Ayu::Plugins::Instance();
+	if (!manager->active()) {
+		return;
+	}
+	const auto activeContext = Ayu::Plugins::BuildActivePeerContext();
+	if (context.isEmpty()) {
+		context = activeContext;
+	}
+	if (context.isEmpty() || !activeContext.contains(QStringLiteral("account"))) {
+		return;
+	}
+	context.insert(QStringLiteral("account"),
+		activeContext.value(QStringLiteral("account")));
+	context.insert(QStringLiteral("menu_type"), menuType);
+	const auto guard = QPointer<Ui::PopupMenu>(menu);
+	manager->menuItems(menuType, [guard, manager, context, menuType](QJsonObject response) {
+		if (!guard || !response.value(QStringLiteral("ok")).toBool()) {
+			return;
+		}
+		const auto values = response.value(QStringLiteral("result")).toArray();
+		auto items = QVector<QJsonObject>();
+		for (const auto &value : values) {
+			const auto data = value.toObject();
+			if (data.value(QStringLiteral("menu_type")).toString() != menuType
+				|| data.value(QStringLiteral("text")).toString().isEmpty()
+				|| data.value(QStringLiteral("plugin_id")).toString().isEmpty()
+				|| data.value(QStringLiteral("item_id")).toString().isEmpty()) {
+				continue;
+			}
+			items.push_back(data);
+		}
+		if (items.isEmpty()) {
+			return;
+		}
+		guard->addSeparator();
+		for (const auto &data : items) {
+			const auto pluginId = data.value(QStringLiteral("plugin_id")).toString();
+			const auto itemId = data.value(QStringLiteral("item_id")).toString();
+			const auto title = data.value(QStringLiteral("text")).toString();
+			const auto subtext = data.value(QStringLiteral("subtext")).toString();
+			const auto callback = [manager, pluginId, itemId, context] {
+				if (!manager->active()) {
+					return;
+				}
+				manager->invokeMenuItem(pluginId, itemId, context, false,
+					[pluginId](QJsonObject result) {
+						if (!result.value(QStringLiteral("ok")).toBool()) {
+							qWarning() << "Plugin peer action failed:" << pluginId
+								<< result.value(QStringLiteral("error")).toString();
+						}
+					});
+			};
+			if (subtext.isEmpty()) {
+				guard->addAction(title, callback);
+			} else {
+				guard->addAction(Ui::ContextActionWithSubText(
+					guard->menu(), style::icon(), title, subtext, callback));
+			}
+		}
+	}, context);
+}
+
 void AddAyuGramActions(PeerData *peerData,
 							   Data::Thread *thread,
 							   not_null<Window::SessionController*> sessionController,
