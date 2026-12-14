@@ -1,7 +1,7 @@
 import unittest
 from concurrent.futures import CancelledError
 
-from client_utils import RequestCallback, account_scope, edit_message, get_account_instance, get_client, get_hook_account, get_send_messages_helper, run_on_queue, send_audio, send_document, send_message, send_photo, send_text, send_video
+from client_utils import RequestCallback, account_scope, edit_message, get_account_instance, get_client, get_hook_account, get_queue_by_name, get_send_messages_helper, run_on_queue, send_audio, send_document, send_message, send_photo, send_text, send_video
 from desktop_effects import collect_effects
 from text_formatting import parse_text
 
@@ -391,6 +391,30 @@ class Plugin(BasePlugin):
             run_on_queue(lambda: None, delay=True)
         with self.assertRaises(ValueError):
             run_on_queue(lambda: None, delay=float("inf"))
+
+    def test_dispatch_queue_posts_runnables_serially_with_account_context(self):
+        queue = get_queue_by_name("dispatchQueueTest")
+        observed = []
+
+        class Runnable:
+            def run(self):
+                observed.append((get_hook_account(), queue.isDispatchThread()))
+
+        runnable = Runnable()
+        with account_scope(31):
+            future = queue.postRunnable(runnable)
+        future.result(timeout=2)
+        self.assertEqual(observed, [(31, True)])
+        self.assertFalse(queue.isDispatchThread())
+
+    def test_dispatch_queue_delayed_post_can_be_cancelled(self):
+        queue = get_queue_by_name("dispatchQueueCancelTest")
+        called = []
+        runnable = lambda: called.append(True)
+        future = queue.postRunnableDelayed(runnable, 100)
+        self.assertTrue(queue.cancelRunnable(runnable))
+        self.assertTrue(future.cancelled())
+        self.assertEqual(called, [])
 
     def test_contacts_controller_reports_membership_and_loading_state(self):
         from unittest.mock import patch

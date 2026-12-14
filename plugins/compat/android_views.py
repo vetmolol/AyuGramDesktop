@@ -2,10 +2,36 @@
 
 from __future__ import annotations
 
+import base64
+from io import BytesIO
 from itertools import count
 
 
 _ids = count(1)
+_MAX_VIEW_IMAGE_EDGE = 4096
+_MAX_VIEW_IMAGE_PIXELS = 16_777_216
+_MAX_VIEW_IMAGE_BYTES = 4 * 1024 * 1024
+
+
+def _bitmap_png_data(drawable):
+	get_bitmap = getattr(drawable, "getBitmap", None)
+	if not callable(get_bitmap):
+		return None
+	bitmap = get_bitmap()
+	image = getattr(bitmap, "_image", None)
+	if image is None:
+		return None
+	width, height = getattr(image, "size", (0, 0))
+	if (not 1 <= width <= _MAX_VIEW_IMAGE_EDGE
+			or not 1 <= height <= _MAX_VIEW_IMAGE_EDGE
+			or width * height > _MAX_VIEW_IMAGE_PIXELS):
+		raise ValueError("Android image drawable exceeds the Desktop pixel limit")
+	output = BytesIO()
+	image.save(output, format="PNG", optimize=False)
+	data = output.getvalue()
+	if len(data) > _MAX_VIEW_IMAGE_BYTES:
+		raise ValueError("Android image drawable exceeds the 4 MiB dialog limit")
+	return base64.b64encode(data).decode("ascii")
 
 
 class JavaText(str):
@@ -149,9 +175,10 @@ class View:
 
 	def setBackground(self, drawable):
 		self.background_drawable = drawable
+		self.background_color = None
 		self.background_set = drawable is not None
 		self._changed(background=self._drawable_descriptor(drawable),
-			background_set=self.background_set)
+			background_color=None, background_set=self.background_set)
 
 	def animate(self):
 		return _ViewPropertyAnimator(self)
@@ -168,6 +195,14 @@ class View:
 			value = getattr(drawable, key, None)
 			if value is not None:
 				result[key] = list(value) if isinstance(value, tuple) else value
+		if drawable.__class__.__name__ == "RippleDrawable":
+			color = drawable.color
+			colors = getattr(color, "colors", None)
+			if colors:
+				color = colors[-1]
+			result["color"] = _color(color)
+			result["content"] = View._drawable_descriptor(drawable.content)
+			result["mask"] = View._drawable_descriptor(drawable.mask)
 		return result
 
 	def onMeasure(self, width_measure_spec, height_measure_spec):
@@ -200,8 +235,10 @@ class View:
 
 	def setBackgroundColor(self, color):
 		self.background_color = _color(color)
+		self.background_drawable = None
 		self.background_set = True
-		self._changed(background_color=self.background_color)
+		self._changed(background=None, background_color=self.background_color,
+			background_set=True)
 
 	def setLayoutParams(self, params):
 		if not isinstance(params, _LayoutParams):
@@ -496,16 +533,21 @@ class ImageView(View):
 	def __init__(self, context=None):
 		super().__init__(context)
 		self.drawable = None
+		self.image_data = None
 		self.scale_type = self.ScaleType.FIT_CENTER
 		self.color_filter = None
+		self.color_filter_mode = None
 
 	def setImageDrawable(self, drawable):
 		self.drawable = drawable
-		self._changed(image_drawable=drawable.__class__.__name__ if drawable else None)
+		self.image_data = _bitmap_png_data(drawable) if drawable else None
+		self._changed(image_drawable=drawable.__class__.__name__ if drawable else None,
+			image_data=self.image_data)
 
 	def setImageResource(self, resource):
 		self.drawable = ("resource", int(resource))
-		self._changed(image_drawable={"resource": int(resource)})
+		self.image_data = None
+		self._changed(image_drawable={"resource": int(resource)}, image_data=None)
 
 	def setScaleType(self, scale_type):
 		if scale_type not in vars(self.ScaleType).values():
@@ -514,11 +556,20 @@ class ImageView(View):
 		self._changed(scale_type=self.scale_type)
 
 	def setColorFilter(self, color, mode=None):
-		self.color_filter = (_color(color), mode)
-		self._changed(color_filter=self.color_filter[0])
+		if mode is not None and (isinstance(mode, bool) or not isinstance(mode, int)):
+			raise TypeError("color filter mode must be an Android PorterDuff integer")
+		if mode is not None and not 0 <= mode <= 17:
+			raise ValueError("unsupported Android PorterDuff color filter mode")
+		self.color_filter = _color(color)
+		self.color_filter_mode = mode
+		self._changed(color_filter=self.color_filter,
+			color_filter_mode=self.color_filter_mode)
 
 	def _serialize_fields(self):
 		return {**super()._serialize_fields(), "scale_type": self.scale_type,
+			"image_data": self.image_data,
+			"color_filter": self.color_filter,
+			"color_filter_mode": self.color_filter_mode,
 			"image_drawable": (self.drawable.__class__.__name__
 				if self.drawable is not None and not isinstance(self.drawable, tuple)
 				else self.drawable)}
@@ -526,6 +577,12 @@ class ImageView(View):
 
 class TextView(View):
 	_view_type = "text_view"
+	COMPLEX_UNIT_PX = 0
+	COMPLEX_UNIT_DIP = 1
+	COMPLEX_UNIT_SP = 2
+	COMPLEX_UNIT_PT = 3
+	COMPLEX_UNIT_IN = 4
+	COMPLEX_UNIT_MM = 5
 
 	def __init__(self, context=None):
 		super().__init__(context)
@@ -535,6 +592,7 @@ class TextView(View):
 		self.hint_color = None
 		self.link_text_color = None
 		self.text_size = 14.0
+		self.text_size_unit = self.COMPLEX_UNIT_SP
 		self.gravity = 0
 		self.movement_method = None
 		self.ellipsize = None
@@ -573,11 +631,22 @@ class TextView(View):
 		self._changed(link_text_color=self.link_text_color)
 
 	def setTextSize(self, *args):
-		value = args[-1]
+		if len(args) == 1:
+			unit, value = self.COMPLEX_UNIT_SP, args[0]
+		elif len(args) == 2:
+			unit, value = args
+		else:
+			raise TypeError("setTextSize expects size or unit and size")
+		if isinstance(unit, bool) or not isinstance(unit, int):
+			raise TypeError("text size unit must be an Android TypedValue integer")
+		if unit not in range(6):
+			raise ValueError("unknown Android text size unit")
 		if isinstance(value, bool) or not isinstance(value, (int, float)):
 			raise TypeError("text size must be numeric")
 		self.text_size = float(value)
-		self._changed(text_size=self.text_size)
+		self.text_size_unit = unit
+		self._changed(text_size=self.text_size,
+			text_size_unit=self.text_size_unit)
 
 	def setGravity(self, gravity):
 		self.gravity = int(gravity)
@@ -615,7 +684,8 @@ class TextView(View):
 			"links_enabled": self.movement_method is not None,
 			"line_spacing_extra": self.line_spacing_extra,
 			"line_spacing_multiplier": self.line_spacing_multiplier,
-			"text_size": self.text_size, "gravity": self.gravity,
+			"text_size": self.text_size,
+			"text_size_unit": self.text_size_unit, "gravity": self.gravity,
 			"typeface": self.typeface,
 			"clickable": self.clickable}
 

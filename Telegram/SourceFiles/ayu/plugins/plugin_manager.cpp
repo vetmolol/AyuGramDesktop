@@ -20,6 +20,15 @@ bool Manager::mayHaveHook(const QString &kind, const QString &eventName) const {
 
 void Manager::invalidateHookCache() {
 	_knownUnobservedEvents.clear();
+	_peerNameCache.clear();
+	_peerNamePending.clear();
+	_messageViewsCache.clear();
+	_messageViewsPending.clear();
+	_userStatusCache.clear();
+	_userStatusPending.clear();
+	_shortNumberCache.clear();
+	_shortNumberPending.clear();
+	++_hookGeneration;
 }
 
 bool Manager::start(const QString &python, const QString &workerScript, const QString &registryPath) {
@@ -204,20 +213,23 @@ bool Manager::pluginHook(const QString &kind, const QString &eventName, int acco
 	if (kind != QStringLiteral("pre_request")
 		&& kind != QStringLiteral("post_request")
 		&& kind != QStringLiteral("update")
-		&& kind != QStringLiteral("updates")) {
+		&& kind != QStringLiteral("updates")
+		&& kind != QStringLiteral("ui_transform")) {
 		return false;
 	}
 	const auto cacheKey = kind + QLatin1Char('\n') + eventName;
 	return _worker.request({{"op", "plugin_hook"}, {"kind", kind},
 		{"event_name", eventName}, {"account", account},
 		{"payload", std::move(payload)}, {"error", std::move(error)}},
-		[this, cacheKey, callback = std::move(callback)](
+		[this, cacheKey, kind, callback = std::move(callback)](
 				QJsonObject response) mutable {
 		if (response.value(QStringLiteral("ok")).toBool()) {
 			const auto plugins = response.value(QStringLiteral("result"))
 				.toObject().value(QStringLiteral("plugins")).toArray();
 			if (plugins.isEmpty()) {
 				_knownUnobservedEvents.insert(cacheKey);
+			} else if (kind == QStringLiteral("ui_transform")) {
+				_knownUnobservedEvents.remove(cacheKey);
 			} else {
 				invalidateHookCache();
 				_knownUnobservedEvents.remove(cacheKey);
@@ -227,6 +239,222 @@ bool Manager::pluginHook(const QString &kind, const QString &eventName, int acco
 		}
 		callback(std::move(response));
 	}, 5000);
+}
+
+QString Manager::displayPeerName(
+		int account,
+		qint64 peerId,
+		const QString &name,
+		std::function<void()> changed) {
+	if (name.isEmpty() || !active()
+		|| !mayHaveHook(QStringLiteral("ui_transform"),
+			QStringLiteral("peer_name"))) {
+		return name;
+	}
+	const auto key = QString::number(account) + QLatin1Char('\n')
+		+ QString::number(peerId) + QLatin1Char('\n') + name;
+	if (_peerNameCache.contains(key)) {
+		return _peerNameCache.value(key);
+	} else if (_peerNamePending.contains(key)) {
+		return name;
+	}
+	const auto generation = _hookGeneration;
+	_peerNamePending.insert(key, generation);
+	const auto accepted = pluginHook(QStringLiteral("ui_transform"),
+		QStringLiteral("peer_name"), account,
+		QJsonObject{
+			{QStringLiteral("peer_id"), double(peerId)},
+			{QStringLiteral("name"), name},
+		}, QJsonValue(),
+		[this, key, name, generation, changed = std::move(changed)](
+				QJsonObject response) mutable {
+			if (_peerNamePending.value(key, -1) == generation) {
+				_peerNamePending.remove(key);
+			}
+			if (generation != _hookGeneration) {
+				return;
+			}
+			auto result = name;
+			if (response.value(QStringLiteral("ok")).toBool()) {
+				const auto value = response.value(QStringLiteral("result"))
+					.toObject().value(QStringLiteral("name"));
+				if (value.isString()) {
+					result = value.toString();
+				}
+			}
+			_peerNameCache.insert(key, result);
+			if (result != name && changed) {
+				changed();
+			}
+	});
+	if (!accepted && _peerNamePending.value(key, -1) == generation) {
+		_peerNamePending.remove(key);
+	}
+	return name;
+}
+
+int Manager::displayMessageViews(
+		int account,
+		qint64 peerId,
+		qint64 messageId,
+		int views,
+		std::function<void()> changed) {
+	if (views < 0 || !active()
+		|| !mayHaveHook(QStringLiteral("ui_transform"),
+			QStringLiteral("message_views"))) {
+		return views;
+	}
+	const auto key = QString::number(account) + QLatin1Char('\n')
+		+ QString::number(peerId) + QLatin1Char('\n')
+		+ QString::number(messageId) + QLatin1Char('\n')
+		+ QString::number(views);
+	if (_messageViewsCache.contains(key)) {
+		return _messageViewsCache.value(key);
+	} else if (_messageViewsPending.contains(key)) {
+		return views;
+	}
+	const auto generation = _hookGeneration;
+	_messageViewsPending.insert(key, generation);
+	const auto accepted = pluginHook(QStringLiteral("ui_transform"),
+		QStringLiteral("message_views"), account,
+		QJsonObject{
+			{QStringLiteral("peer_id"), double(peerId)},
+			{QStringLiteral("message_id"), double(messageId)},
+			{QStringLiteral("views"), views},
+		}, QJsonValue(),
+		[this, key, views, generation, changed = std::move(changed)](
+				QJsonObject response) mutable {
+			if (_messageViewsPending.value(key, -1) == generation) {
+				_messageViewsPending.remove(key);
+			}
+			if (generation != _hookGeneration) {
+				return;
+			}
+			auto result = views;
+			if (response.value(QStringLiteral("ok")).toBool()) {
+				const auto value = response.value(QStringLiteral("result"))
+					.toObject().value(QStringLiteral("views"));
+				if (value.isDouble()) {
+					result = value.toInt(views);
+				}
+			}
+			_messageViewsCache.insert(key, result);
+			if (result != views && changed) {
+				changed();
+			}
+	});
+	if (!accepted && _messageViewsPending.value(key, -1) == generation) {
+		_messageViewsPending.remove(key);
+	}
+	return views;
+}
+
+QString Manager::displayUserStatus(
+		int account,
+		qint64 peerId,
+		const QString &status,
+		std::function<void()> changed) {
+	if (status.isEmpty() || !active()
+		|| !mayHaveHook(QStringLiteral("ui_transform"),
+			QStringLiteral("user_status"))) {
+		return status;
+	}
+	const auto key = QString::number(account) + QLatin1Char('\n')
+		+ QString::number(peerId) + QLatin1Char('\n') + status;
+	if (_userStatusCache.contains(key)) {
+		return _userStatusCache.value(key);
+	} else if (_userStatusPending.contains(key)) {
+		return status;
+	}
+	const auto generation = _hookGeneration;
+	_userStatusPending.insert(key, generation);
+	const auto accepted = pluginHook(QStringLiteral("ui_transform"),
+		QStringLiteral("user_status"), account,
+		QJsonObject{
+			{QStringLiteral("peer_id"), double(peerId)},
+			{QStringLiteral("status"), status},
+		}, QJsonValue(),
+		[this, key, status, generation, changed = std::move(changed)](
+				QJsonObject response) mutable {
+			if (_userStatusPending.value(key, -1) == generation) {
+				_userStatusPending.remove(key);
+			}
+			if (generation != _hookGeneration) {
+				return;
+			}
+			auto result = status;
+			if (response.value(QStringLiteral("ok")).toBool()) {
+				const auto value = response.value(QStringLiteral("result"))
+					.toObject().value(QStringLiteral("status"));
+				if (value.isString()) {
+					result = value.toString();
+				}
+			}
+			_userStatusCache.insert(key, result);
+			if (result != status && changed) {
+				changed();
+			}
+	});
+	if (!accepted && _userStatusPending.value(key, -1) == generation) {
+		_userStatusPending.remove(key);
+	}
+	return status;
+}
+
+QString Manager::displayShortNumber(
+		int account,
+		qint64 peerId,
+		qint64 messageId,
+		int number,
+		const QString &formatted,
+		std::function<void()> changed) {
+	if (!active() || !mayHaveHook(QStringLiteral("ui_transform"),
+			QStringLiteral("number_short"))) {
+		return formatted;
+	}
+	const auto key = QString::number(account) + QLatin1Char('\n')
+		+ QString::number(peerId) + QLatin1Char('\n')
+		+ QString::number(messageId) + QLatin1Char('\n')
+		+ QString::number(number) + QLatin1Char('\n') + formatted;
+	if (_shortNumberCache.contains(key)) {
+		return _shortNumberCache.value(key);
+	} else if (_shortNumberPending.contains(key)) {
+		return formatted;
+	}
+	const auto generation = _hookGeneration;
+	_shortNumberPending.insert(key, generation);
+	const auto accepted = pluginHook(QStringLiteral("ui_transform"),
+		QStringLiteral("number_short"), account,
+		QJsonObject{
+			{QStringLiteral("peer_id"), double(peerId)},
+			{QStringLiteral("message_id"), double(messageId)},
+			{QStringLiteral("number"), number},
+		}, QJsonValue(),
+		[this, key, formatted, generation, changed = std::move(changed)](
+				QJsonObject response) mutable {
+			if (_shortNumberPending.value(key, -1) == generation) {
+				_shortNumberPending.remove(key);
+			}
+			if (generation != _hookGeneration) {
+				return;
+			}
+			auto result = formatted;
+			if (response.value(QStringLiteral("ok")).toBool()) {
+				const auto value = response.value(QStringLiteral("result"))
+					.toObject().value(QStringLiteral("text"));
+				if (value.isString() && value.toString().size() <= 256) {
+					result = value.toString();
+				}
+			}
+			_shortNumberCache.insert(key, result);
+			if (result != formatted && changed) {
+				changed();
+			}
+	});
+	if (!accepted && _shortNumberPending.value(key, -1) == generation) {
+		_shortNumberPending.remove(key);
+	}
+	return formatted;
 }
 
 bool Manager::appEvent(const QString &event, Callback callback) {

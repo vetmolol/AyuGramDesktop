@@ -9,6 +9,69 @@ from pathlib import Path
 
 
 class WorkerTests(unittest.TestCase):
+    def test_request_result_keeps_worker_and_rpc_ids_separate(self):
+        from unittest.mock import patch
+        from worker import dispatch
+
+        with patch("client_utils.dispatch_request_result",
+                return_value={"delivered": True}) as deliver:
+            result = dispatch(None, {
+                "op": "request_result",
+                "request_id": 27,
+                "rpc_request_id": 4,
+                "response": {"ok": True},
+            })
+
+        self.assertEqual(result, {"delivered": True})
+        deliver.assert_called_once_with(4, {"ok": True}, None)
+
+    def test_rpc_callback_round_trips_through_worker_protocol(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "rpc_callback.plugin"
+            path.write_text('''
+from base_plugin import BasePlugin, HookResult, HookStrategy
+from client_utils import RequestCallback, send_request
+from org.telegram.tgnet import TLRPC
+from ui.bulletin import BulletinHelper
+__id__ = "rpc_callback"
+__name__ = "RPC Callback"
+class RpcCallback(BasePlugin):
+    def on_plugin_load(self): self.add_on_send_message_hook()
+    def on_send_message_hook(self, account, params):
+        if params.message != ".rpc": return HookResult()
+        request = TLRPC.TL_messages_getFullChat()
+        request.chat_id = 42
+        send_request(request, RequestCallback(self.on_result))
+        return HookResult(strategy=HookStrategy.CANCEL)
+    def on_result(self, response, error):
+        BulletinHelper.show_info(str(response.full_chat.participants_count))
+''', encoding="utf-8")
+            requests = [
+                {"request_id": 1, "op": "load", "path": str(path)},
+                {"request_id": 2, "op": "send_message", "account": 0,
+                 "message": ".rpc"},
+                {"request_id": 3, "op": "request_result",
+                 "rpc_request_id": 1,
+                 "response": {"full_chat": {"participants_count": 17}}},
+                {"request_id": 4, "op": "shutdown"},
+            ]
+            worker = Path(__file__).with_name("worker.py")
+            result = subprocess.run([sys.executable, str(worker)],
+                input="".join(json.dumps(item) + "\n" for item in requests),
+                text=True, capture_output=True, timeout=10, check=True)
+            responses = [json.loads(line) for line in result.stdout.splitlines()]
+            self.assertTrue(responses[0]["ok"], responses[0])
+            self.assertEqual(responses[1]["result"], {
+                "cancelled": True, "message": ".rpc"})
+            rpc = next(effect for effect in responses[1]["effects"]
+                if effect["type"] == "rpc_request")
+            self.assertEqual(rpc["request_id"], 1)
+            self.assertEqual(rpc["method"], "messages.getFullChat")
+            self.assertEqual(responses[2]["result"], {"delivered": True})
+            self.assertEqual(responses[2]["effects"], [{
+                "type": "bulletin", "text": "17", "kind": "info",
+                "duration": 2500}])
+
     def test_build_bundles_android_view_runtime_dependency(self):
         root = Path(__file__).resolve().parents[2]
         cmake = (root / "Telegram" / "CMakeLists.txt").read_text(

@@ -8,7 +8,12 @@
 
 #include "ayu/data/entities.h"
 
+#include "rpl/event_stream.h"
+
+#include <QtCore/QHash>
 #include <QtNetwork/QNetworkReply>
+
+#include <cstdint>
 
 extern std::unordered_set<ID> default_developers;
 extern std::unordered_set<ID> default_channels;
@@ -17,6 +22,13 @@ struct CustomBadge
 {
 	EmojiStatusId emojiStatusId;
 	QString text;
+};
+
+struct PluginBadgeEntry
+{
+	CustomBadge badge;
+	QString status;
+	uint64_t generation = 0;
 };
 
 class RCManager final : public QObject
@@ -61,6 +73,22 @@ public:
 		return _customBadges;
 	}
 
+	void setPluginBadge(
+		const QString &pluginId,
+		ID peerId,
+		int64 emojiStatusId,
+		const QString &text,
+		const QString &status);
+	void clearPluginBadge(const QString &pluginId, ID peerId);
+	void clearPluginBadges(const QString &pluginId);
+	[[nodiscard]] CustomBadge customBadge(ID peerId) const;
+	[[nodiscard]] bool hasCustomBadge(ID peerId) const;
+	[[nodiscard]] bool pluginDeveloper(ID peerId) const;
+	[[nodiscard]] bool pluginSupporter(ID peerId) const;
+	[[nodiscard]] rpl::producer<ID> pluginBadgeUpdates() const {
+		return _pluginBadgeChanges.events();
+	}
+
 	[[nodiscard]] QString donateUsername() const {
 		return _donateUsername;
 	}
@@ -98,6 +126,9 @@ private:
 	std::unordered_set<ID> _supporters = {};
 	std::unordered_set<ID> _supporterChannels = {};
 	std::unordered_map<ID, CustomBadge> _customBadges = {};
+	std::unordered_map<ID, QHash<QString, PluginBadgeEntry>> _pluginBadges = {};
+	uint64_t _pluginBadgeGeneration = 0;
+	rpl::event_stream<ID> _pluginBadgeChanges;
 
 	QString _donateUsername = QString("@ayugramOwner");
 	QString _donateAmountUsd = QString("5.00");

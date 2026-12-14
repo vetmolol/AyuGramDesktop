@@ -2605,6 +2605,11 @@ class Plugin(BasePlugin):
         request.reply_to = TLRPC.TL_inputReplyToMessage()
         request.reply_to.reply_to_msg_id = 40
         request.reply_to.top_msg_id = 30
+        request.reply_markup = TLRPC.TL_replyInlineMarkup()
+        row = TLRPC.TL_keyboardInlineButtonRow()
+        row.buttons.add(TLRPC.TL_keyboardInlineButton(
+            "Open", TLRPC.TL_inlineButtonTypeUrl("https://example.test")))
+        request.reply_markup.rows.add(row)
         send_request(request, self.on_result)
         return HookResult()
     def on_result(self, response, error):
@@ -2619,6 +2624,9 @@ class Plugin(BasePlugin):
             "peer": {"kind": "channel", "id": 77, "access_hash": "123456"},
             "message": "sent by raw TL", "random_id": "123456789",
             "entities": [{"type": "bold", "offset": 0, "length": 4}],
+            "reply_markup": {"kind": "inline", "rows": [[{
+                "text": "Open", "kind": "url",
+                "url": "https://example.test"}]]},
             "reply_to_msg_id": 40, "top_msg_id": 30})
         dump = '''{ updates
   updates: [ vector<0x00000000> (1)
@@ -2640,6 +2648,30 @@ class Plugin(BasePlugin):
                 "response": {"__tl_dump__": dump}})
         self.assertEqual(self.runtime._plugins["raw_send_message"][0]
             .get_setting("result"), ("updates", "updateNewMessage", None))
+
+    def test_raw_join_channel_request_supports_packit_constructor(self):
+        from desktop_effects import collect_effects
+        path = self.plugin("raw_join_channel", '''
+from base_plugin import BasePlugin, HookResult
+from client_utils import send_request
+from org.telegram.tgnet import TLRPC
+class Plugin(BasePlugin):
+    def on_plugin_load(self): self.add_on_send_message_hook()
+    def on_send_message_hook(self, account, params):
+        request = TLRPC.TL_channels_joinChannel()
+        channel = TLRPC.TL_inputChannel()
+        channel.channel_id = 123456
+        channel.access_hash = 987654321
+        request.channel = channel
+        send_request(request, lambda response, error: None)
+        return HookResult()
+''')
+        self.runtime.load(path)
+        with collect_effects() as effects:
+            self.runtime.send_message(5, "check", {})
+        self.assertEqual(effects[0]["method"], "channels.joinChannel")
+        self.assertEqual(effects[0]["params"], {
+            "channel_id": 123456, "access_hash": "987654321"})
 
     def test_forward_messages_request_and_callback(self):
         from desktop_effects import collect_effects
@@ -2786,6 +2818,94 @@ class Plugin(BasePlugin):
         self.assertTrue(plugin.latch_released)
         self.assertEqual(plugin.semaphore_permits, 1)
         self.assertEqual(plugin.cached_value, "SDK")
+
+    def test_ui_peer_name_transform_dispatches_exteragram_call_site_hook(self):
+        path = self.plugin("peer_name_hook", '''
+from base_plugin import BasePlugin
+from hook_utils import get_method
+class Plugin(BasePlugin):
+    def on_plugin_load(self):
+        self.handle = self.hook_call_site(
+            get_method("org.telegram.ui.Cells.DialogCell", "buildLayout"),
+            get_method("org.telegram.messenger.UserObject", "getUserName",
+                "org.telegram.tgnet.TLRPC$User"),
+            lambda chain: "✦ " + chain.proceed())
+''')
+        self.runtime.load(path)
+        result = self.runtime.dispatch_event_hook("ui_transform", "peer_name",
+            3, {"name": "Alice Example", "peer_id": 42})
+        self.assertEqual(result, {
+            "name": "✦ Alice Example", "plugins": ["peer_name_hook"]})
+
+    def test_ui_peer_name_transform_without_matching_hook_keeps_name(self):
+        result = self.runtime.dispatch_event_hook("ui_transform", "peer_name",
+            3, {"name": "Alice Example", "peer_id": 42})
+        self.assertEqual(result, {"name": "Alice Example", "plugins": []})
+
+    def test_ui_message_views_transform_dispatches_partial_field_read_hook(self):
+        path = self.plugin("message_views_hook", '''
+from base_plugin import BasePlugin
+from hook_utils import get_field, get_method
+class Plugin(BasePlugin):
+    def on_plugin_load(self):
+        self.handle = self.hook_field_read(
+            get_method("org.telegram.ui.Cells.ChatMessageCell", "measureTime",
+                "org.telegram.messenger.MessageObject"),
+            get_field("org.telegram.tgnet.TLRPC$Message", "views"),
+            lambda chain: chain.proceed() * 10)
+''')
+        self.runtime.load(path)
+        result = self.runtime.dispatch_event_hook("ui_transform", "message_views",
+            3, {"peer_id": 42, "message_id": 81, "views": 7})
+        self.assertEqual(result, {"views": 70, "plugins": ["message_views_hook"]})
+
+    def test_ui_message_views_transform_without_matching_hook_keeps_count(self):
+        result = self.runtime.dispatch_event_hook("ui_transform", "message_views",
+            3, {"peer_id": 42, "message_id": 81, "views": 7})
+        self.assertEqual(result, {"views": 7, "plugins": []})
+
+    def test_ui_user_status_transform_dispatches_partial_return_hook(self):
+        path = self.plugin("user_status_hook", '''
+from base_plugin import BasePlugin
+from hook_utils import get_method
+class Plugin(BasePlugin):
+    def on_plugin_load(self):
+        self.handle = self.hook_return_value(
+            get_method("org.telegram.messenger.LocaleController",
+                "formatUserStatus", "int", "user", "boolean", "boolean",
+                "boolean"), lambda chain: "◷ " + chain.proceed())
+''')
+        self.runtime.load(path)
+        result = self.runtime.dispatch_event_hook("ui_transform", "user_status",
+            3, {"peer_id": 42, "status": "last seen recently"})
+        self.assertEqual(result, {"status": "◷ last seen recently",
+            "plugins": ["user_status_hook"]})
+
+    def test_ui_user_status_transform_without_matching_hook_keeps_status(self):
+        result = self.runtime.dispatch_event_hook("ui_transform", "user_status",
+            3, {"peer_id": 42, "status": "last seen recently"})
+        self.assertEqual(result, {"status": "last seen recently", "plugins": []})
+
+    def test_ui_short_number_transform_dispatches_partial_string_hook(self):
+        path = self.plugin("short_number_hook", '''
+from base_plugin import BasePlugin
+from hook_utils import get_method
+from org.telegram.messenger import LocaleController
+class Plugin(BasePlugin):
+    def on_plugin_load(self):
+        self.handle = self.hook_string_constant(
+            get_method(LocaleController, "formatShortNumber", "int", "int[]"),
+            "K", lambda chain: "к")
+''')
+        self.runtime.load(path)
+        result = self.runtime.dispatch_event_hook("ui_transform", "number_short",
+            3, {"number": 12_000})
+        self.assertEqual(result, {"text": "12к", "plugins": ["short_number_hook"]})
+
+    def test_ui_short_number_transform_without_matching_hook_keeps_count(self):
+        result = self.runtime.dispatch_event_hook("ui_transform", "number_short",
+            3, {"number": 12_000})
+        self.assertEqual(result, {"text": "12K", "plugins": []})
 
     def test_registered_update_and_request_hooks_are_dispatched_in_priority_order(self):
         path = self.plugin("event_hooks", '''

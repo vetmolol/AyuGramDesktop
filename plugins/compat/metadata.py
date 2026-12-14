@@ -17,6 +17,7 @@ from typing import Any
 from zipfile import BadZipFile, ZipFile
 
 MAX_SOURCE_BYTES = 64 * 1024 * 1024
+MAX_STATIC_SCAN_BYTES = 16 * 1024 * 1024
 MAX_ARCHIVE_ENTRIES = 10000
 MAX_ARCHIVE_BYTES = 512 * 1024 * 1024
 FIELDS = frozenset({
@@ -27,6 +28,15 @@ FIELDS = frozenset({
 # early desktop plugins that used undelimited names.
 ALIASES = {f"__{name}__": name for name in FIELDS}
 SUPPORTED_IMPORTS = ("com.exteragram.messenger.plugins",)
+SUPPORTED_HOOK_TARGETS = {
+	"org.telegram.messenger.LocaleController",
+	"org.telegram.messenger.UserObject",
+}
+SUPPORTED_METHOD_HOOK_TARGETS = {
+	"org.telegram.ui.Cells.DialogCell.buildLayout",
+	"org.telegram.ui.Cells.ChatMessageCell.measureTime",
+	"org.telegram.tgnet.TLRPC.Message.views",
+}
 
 UNSUPPORTED_IMPORTS = {
 	"android.app": "Android Activity and Fragment APIs have no Desktop host.",
@@ -72,6 +82,7 @@ def inspect_source(path: Path) -> Inspection:
     tree = ast.parse(raw.decode(encoding), filename=str(path))
     metadata: dict[str, Any] = {}
     imports: set[str] = set()
+    hook_targets: set[str] = set()
     warnings: list[str] = []
     for node in tree.body:
         if isinstance(node, (ast.Assign, ast.AnnAssign)):
@@ -97,16 +108,51 @@ def inspect_source(path: Path) -> Inspection:
         elif isinstance(node, ast.ImportFrom) and node.module:
             imports.add(node.module)
     references = set(imports)
+
+    # Resolve simple module-level class-name constants without executing code.
+    # This catches the common SDK style `TARGET = "..."; get_method(TARGET, ...)`
+    # while deliberately leaving computed/runtime values unknown.
+    constants: dict[str, str] = {}
+    for statement in tree.body:
+        if isinstance(statement, ast.Assign):
+            value = _static_string(statement.value, constants)
+            for target in statement.targets:
+                if isinstance(target, ast.Name):
+                    if value is None:
+                        constants.pop(target.id, None)
+                    else:
+                        constants[target.id] = value
+        elif isinstance(statement, ast.AnnAssign) and isinstance(statement.target, ast.Name):
+            value = _static_string(statement.value, constants) if statement.value is not None else None
+            if value is None:
+                constants.pop(statement.target.id, None)
+            else:
+                constants[statement.target.id] = value
+
     for node in ast.walk(tree):
         if not isinstance(node, ast.Call) or not node.args:
             continue
         function = node.func
         function_name = function.id if isinstance(function, ast.Name) else getattr(function, "attr", None)
+        if function_name in {"get_method", "get_field", "get_constructor"}:
+            owner = node.args[0]
+            value = _static_string(owner, constants)
+            if value is not None:
+                target = value.replace("$", ".")
+                if function_name == "get_method" and len(node.args) > 1:
+                    method = _static_string(node.args[1], constants)
+                    if method:
+                        target += "." + method
+                elif function_name == "get_field" and len(node.args) > 1:
+                    field = _static_string(node.args[1], constants)
+                    if field:
+                        target += "." + field
+                hook_targets.add(target)
         if function_name not in {"find_class", "java_class", "jclass"}:
             continue
-        value = node.args[0]
-        if isinstance(value, ast.Constant) and isinstance(value.value, str):
-            references.add(value.value)
+        value = _static_string(node.args[0], constants)
+        if value is not None:
+            references.add(value)
     if "min_version" in metadata and "app_version" not in metadata:
         metadata["app_version"] = ">=" + str(metadata["min_version"])
     if not metadata.get("id"):
@@ -116,8 +162,86 @@ def inspect_source(path: Path) -> Inspection:
     return Inspection(
         path=str(path), sha256=hashlib.sha256(raw).hexdigest(),
         metadata=metadata, imports=sorted(imports), warnings=warnings,
-        compatibility_warnings=_plugin_compatibility_warnings(references, metadata),
+        compatibility_warnings=_plugin_compatibility_warnings(
+			references, metadata, hook_targets),
     )
+
+
+def _static_string(node: ast.AST | None, constants: dict[str, str]) -> str | None:
+    """Return a safely known string expression using literals/module constants."""
+    if node is None:
+        return None
+    if isinstance(node, ast.Constant) and isinstance(node.value, str):
+        return node.value
+    if isinstance(node, ast.Name):
+        return constants.get(node.id)
+    if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add):
+        left = _static_string(node.left, constants)
+        right = _static_string(node.right, constants)
+        return left + right if left is not None and right is not None else None
+    if isinstance(node, ast.JoinedStr):
+        parts = []
+        for value in node.values:
+            if isinstance(value, ast.Constant) and isinstance(value.value, str):
+                parts.append(value.value)
+            elif isinstance(value, ast.FormattedValue):
+                part = _static_string(value.value, constants)
+                if part is None:
+                    return None
+                parts.append(part)
+            else:
+                return None
+        return "".join(parts)
+    return None
+
+
+def _scan_python_tree(tree: ast.AST, imports: set[str], references: set[str],
+		hook_targets: set[str]) -> None:
+	"""Collect imports and statically named Android/Xposed references."""
+	for node in ast.walk(tree):
+		if isinstance(node, ast.Import):
+			imports.update(alias.name for alias in node.names)
+		elif isinstance(node, ast.ImportFrom) and node.module:
+			imports.add(node.module)
+	references.update(imports)
+	constants: dict[str, str] = {}
+	for statement in tree.body:
+		if isinstance(statement, ast.Assign):
+			value = _static_string(statement.value, constants)
+			for target in statement.targets:
+				if isinstance(target, ast.Name):
+					if value is None:
+						constants.pop(target.id, None)
+					else:
+						constants[target.id] = value
+		elif isinstance(statement, ast.AnnAssign) and isinstance(statement.target, ast.Name):
+			value = _static_string(statement.value, constants) if statement.value is not None else None
+			if value is None:
+				constants.pop(statement.target.id, None)
+			else:
+				constants[statement.target.id] = value
+	for node in ast.walk(tree):
+		if not isinstance(node, ast.Call) or not node.args:
+			continue
+		function = node.func
+		function_name = function.id if isinstance(function, ast.Name) else getattr(function, "attr", None)
+		if function_name in {"get_method", "get_field", "get_constructor"}:
+			value = _static_string(node.args[0], constants)
+			if value is not None:
+				target = value.replace("$", ".")
+				if function_name == "get_method" and len(node.args) > 1:
+					method = _static_string(node.args[1], constants)
+					if method:
+						target += "." + method
+				elif function_name == "get_field" and len(node.args) > 1:
+					field = _static_string(node.args[1], constants)
+					if field:
+						target += "." + field
+				hook_targets.add(target)
+		if function_name in {"find_class", "java_class", "jclass"}:
+			value = _static_string(node.args[0], constants)
+			if value is not None:
+				references.add(value)
 
 
 def _compatibility_warnings(references: set[str]) -> list[str]:
@@ -134,8 +258,22 @@ def _compatibility_warnings(references: set[str]) -> list[str]:
 			break
 	return sorted(warnings)
 
-def _plugin_compatibility_warnings(references: set[str], metadata: dict[str, Any]) -> list[str]:
+def _plugin_compatibility_warnings(references: set[str], metadata: dict[str, Any],
+		hook_targets: set[str] | None = None) -> list[str]:
 	warnings = _compatibility_warnings(references)
+	for target in sorted(hook_targets or ()):
+		if (target in SUPPORTED_HOOK_TARGETS
+				or target in SUPPORTED_METHOD_HOOK_TARGETS
+				or any(target.startswith(supported + ".")
+					for supported in SUPPORTED_HOOK_TARGETS)):
+			continue
+		if target.startswith("org.telegram.ui.Cells."):
+			reason = "Android cell UI targets are not backed by AyuGram Desktop equivalents."
+		elif target == "org.telegram.tgnet.TLRPC.Message":
+			reason = "Android TL message fields are not exposed as Desktop reflection targets."
+		else:
+			reason = "This Android hook class has no Desktop reflection target."
+		warnings.append(f"{target}: {reason} Hooks targeting this symbol will not run.")
 	version_warning = sdk_version_warning(metadata)
 	if version_warning:
 		warnings.append(version_warning)
@@ -328,7 +466,6 @@ def inspect_elyx(path: Path) -> Inspection:
 					raise ValueError(f"Elyx main file not found: {main_file}")
 			if members[main_file].file_size > MAX_SOURCE_BYTES:
 				raise ValueError("Elyx main module exceeds 64 MiB")
-			main_source = archive.read(members[main_file])
 	except BadZipFile as error:
 		raise ValueError("Invalid Elyx ZIP archive") from error
 
@@ -339,28 +476,56 @@ def inspect_elyx(path: Path) -> Inspection:
 			canonical[name] = value
 	if "min_version" in canonical and "app_version" not in canonical:
 		canonical["app_version"] = ">=" + str(canonical["min_version"])
-	imports = set()
-	if main_file.endswith(".pyc"):
-		code = _pyc_code(main_source, f"{path}!/{main_file}")
-		pending = [code]
-		while pending:
-			current = pending.pop()
-			for instruction in dis.get_instructions(current):
-				if instruction.opname == "IMPORT_NAME":
-					imports.add(str(instruction.argval))
-			pending.extend(value for value in current.co_consts
-				if isinstance(value, types.CodeType))
-	else:
-		try:
-			tree = ast.parse(main_source.decode("utf-8-sig"), filename=f"{path}!/{main_file}")
-		except (UnicodeError, SyntaxError) as error:
-			raise ValueError(f"Invalid Elyx main module: {error}") from error
-		for node in ast.walk(tree):
-			if isinstance(node, ast.Import):
-				imports.update(alias.name for alias in node.names)
-			elif isinstance(node, ast.ImportFrom) and node.module:
-				imports.add(node.module)
 	warnings = []
+	imports: set[str] = set()
+	references: set[str] = set()
+	hook_targets: set[str] = set()
+	scanned_bytes = 0
+	with ZipFile(io.BytesIO(raw_archive)) as scan_archive:
+		for member, entry in members.items():
+			if entry.is_dir():
+				continue
+			suffix = Path(member).suffix.lower()
+			if suffix not in {".py", ".pyc"}:
+				continue
+			if entry.file_size > MAX_SOURCE_BYTES:
+				warnings.append(f"Static scan skipped oversized Python file: {member}")
+				continue
+			if scanned_bytes + entry.file_size > MAX_STATIC_SCAN_BYTES:
+				warnings.append(
+					"Static compatibility scan stopped after 16 MiB of Python files")
+				break
+			scanned_bytes += entry.file_size
+			module_source = scan_archive.read(entry)
+			if suffix == ".pyc":
+				try:
+					code = _pyc_code(module_source, f"{path}!/{member}")
+				except ValueError as error:
+					if member == main_file:
+						raise ValueError(f"Invalid Elyx main module: {error}") from error
+					warnings.append(f"Static scan skipped invalid bytecode {member}: {error}")
+					continue
+				pending = [code]
+				while pending:
+					current = pending.pop()
+					for instruction in dis.get_instructions(current):
+						if instruction.opname == "IMPORT_NAME":
+							imports.add(str(instruction.argval))
+					pending.extend(value for value in current.co_consts
+						if isinstance(value, types.CodeType))
+				references.update(imports)
+				continue
+			try:
+				encoding, _ = tokenize.detect_encoding(io.BytesIO(module_source).readline)
+				tree = ast.parse(module_source.decode(encoding),
+					filename=f"{path}!/{member}")
+			except (UnicodeError, SyntaxError, LookupError, MemoryError,
+				RecursionError) as error:
+				if member == main_file:
+					raise ValueError(f"Invalid Elyx main module: {error}") from error
+				warnings.append(f"Static scan skipped invalid Python file {member}: {error}")
+				continue
+			_scan_python_tree(tree, imports, references, hook_targets)
 	if not canonical.get("id"):
 		warnings.append("Plugin ID is missing")
 	if not canonical.get("name"):
@@ -368,5 +533,6 @@ def inspect_elyx(path: Path) -> Inspection:
 	return Inspection(
 		path=str(path), sha256=sha256, metadata=canonical,
 		imports=sorted(imports), warnings=warnings, main_file=main_file,
-		compatibility_warnings=_plugin_compatibility_warnings(imports, canonical),
+		compatibility_warnings=_plugin_compatibility_warnings(
+			references, canonical, hook_targets),
 	)

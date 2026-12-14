@@ -55,7 +55,74 @@ class PartialHooksDemo(BasePlugin):
         ]
 ''')
         self.assertIn("xposed_test", self.runtime._plugins)
-        self.assertEqual(plugin.handles, [None, None, None, None])
+        self.assertEqual(len(plugin.handles), 4)
+        self.assertIsNotNone(plugin.handles[0])
+        from hook_utils import find_class
+        user = SimpleNamespace(first_name="Alice Example", last_name="",
+            deleted=False)
+        self.assertEqual(find_class(
+            "org.telegram.ui.Cells.DialogCell").buildLayout(user),
+            "Alice Example")
+        self.assertIsNotNone(plugin.handles[1])
+        self.assertIsNotNone(plugin.handles[2])
+        self.assertIsNotNone(plugin.handles[3])
+
+    def test_partial_field_read_hook_bridges_message_views(self):
+        plugin = self._plugin('''
+from base_plugin import BasePlugin
+from hook_utils import get_field, get_method
+class PartialHooksDemo(BasePlugin):
+    def on_plugin_load(self):
+        self.handle = self.hook_field_read(
+            get_method("org.telegram.ui.Cells.ChatMessageCell", "measureTime",
+                "org.telegram.messenger.MessageObject"),
+            get_field("org.telegram.tgnet.TLRPC$Message", "views"),
+            lambda chain: chain.proceed() * 10)
+''')
+        self.assertIsNotNone(plugin.handle)
+        result = self.runtime.dispatch_event_hook("ui_transform", "message_views",
+            1, {"peer_id": 9, "message_id": 42, "views": 13})
+        self.assertEqual(result, {"views": 130, "plugins": ["xposed_test"]})
+
+    def test_partial_return_hook_bridges_user_status(self):
+        plugin = self._plugin('''
+from base_plugin import BasePlugin
+from hook_utils import get_method
+class PartialHooksDemo(BasePlugin):
+    def on_plugin_load(self):
+        self.handle = self.hook_return_value(
+            get_method("org.telegram.messenger.LocaleController",
+                "formatUserStatus", "int", "user", "boolean", "boolean",
+                "boolean"), lambda chain: "◷ " + chain.proceed())
+''')
+        self.assertIsNotNone(plugin.handle)
+        result = self.runtime.dispatch_event_hook("ui_transform", "user_status",
+            1, {"peer_id": 9, "status": "last seen recently"})
+        self.assertEqual(result, {"status": "◷ last seen recently",
+            "plugins": ["xposed_test"]})
+
+    def test_partial_hooks_demo_supported_locale_hooks_are_callable(self):
+        plugin = self._plugin('''
+from base_plugin import BasePlugin
+from hook_utils import get_method
+from org.telegram.messenger import LocaleController
+class PartialHooksDemo(BasePlugin):
+    def on_plugin_load(self):
+        self.string_hook = self.hook_string_constant(
+            get_method(LocaleController, "formatShortNumber", "int", "int[]"),
+            "K", lambda chain: "к")
+        self.return_hook = self.hook_return_value(
+            get_method(LocaleController, "formatUserStatus", "int", "user",
+                "boolean", "boolean", "boolean"),
+            lambda chain: "◷ " + chain.proceed())
+''')
+        from android_telegram import _DesktopLocaleController
+
+        self.assertIsNotNone(plugin.string_hook)
+        self.assertIsNotNone(plugin.return_hook)
+        self.assertEqual(_DesktopLocaleController.formatShortNumber(12_000), "12к")
+        self.assertEqual(_DesktopLocaleController.formatUserStatus(
+            0, {"first_name": "Test"}, [], [], []), "◷ last seen recently")
 
     @unittest.skipUnless(importlib.util.find_spec("PIL"),
         "Pillow is required for the Android Bitmap desktop adapter")

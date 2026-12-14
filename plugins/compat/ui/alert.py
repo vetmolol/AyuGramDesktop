@@ -15,6 +15,26 @@ BUTTON_NEUTRAL = -3
 
 _ids = count(1)
 _dialogs = {}
+_MAX_DIALOG_IMAGE_DATA_BYTES = 5 * 1024 * 1024
+
+
+def _validate_view_image_payload(view):
+	if view is None:
+		return
+	total = 0
+	pending = [view]
+	while pending:
+		current = pending.pop()
+		if not isinstance(current, dict):
+			continue
+		image_data = current.get("image_data")
+		if isinstance(image_data, str):
+			total += len(image_data)
+			if total > _MAX_DIALOG_IMAGE_DATA_BYTES:
+				raise ValueError("Android dialog images exceed the 5 MiB payload limit")
+		children = current.get("children")
+		if isinstance(children, list):
+			pending.extend(children)
 
 
 class _DesktopButton:
@@ -100,6 +120,7 @@ class AlertDialogBuilder:
 		self._button_views = {}
 		self._view = None
 		self._view_height = -2
+		self._button_color_key = None
 
 	def set_title(self, title):
 		self.title = str(title)
@@ -160,8 +181,28 @@ class AlertDialogBuilder:
 			"Android window dimming has no Desktop dialog equivalent")
 
 	def set_dialog_button_color_key(self, theme_key):
-		raise NotImplementedError(
-			"Android theme color keys cannot be resolved by the Desktop dialog")
+		from android_telegram import _DesktopTheme
+		if isinstance(theme_key, bool) or not isinstance(theme_key, (int, str)):
+			raise TypeError("theme_key must be an Android theme key")
+		if isinstance(theme_key, str):
+			if theme_key not in _DesktopTheme._colors:
+				raise ValueError(f"Unknown Android theme color key: {theme_key}")
+			color = _DesktopTheme.getColor(theme_key)
+		else:
+			# Numeric Android theme keys have no stable meaning in a Desktop build.
+			# The compatibility shim exposes symbolic names; reject unknown ints
+			# instead of silently assigning an unrelated color.
+			raise NotImplementedError(
+				"Numeric Android theme keys cannot be resolved on Desktop")
+		self._button_color_key = color
+		for data in self.buttons.values():
+			data["text_color"] = color
+		if self._dialog_id in _dialogs:
+			for which in self.buttons:
+				emit_effect({"type": "update_alert_button",
+					"dialog_id": self._dialog_id,
+					"which": which, "text_color": color})
+		return self
 
 	def set_blurred_background(self, blur, blur_behind_if_possible=True):
 		raise NotImplementedError(
@@ -189,6 +230,8 @@ class AlertDialogBuilder:
 		if listener is not None and not callable(listener):
 			raise TypeError("button listener must be callable or None")
 		self.buttons[which] = {"text": str(text), "listener": listener}
+		if self._button_color_key is not None:
+			self.buttons[which]["text_color"] = self._button_color_key
 		return self
 
 	def set_positive_button(self, text, listener=None):
@@ -259,9 +302,10 @@ class AlertDialogBuilder:
 			raise RuntimeError("AlertDialogBuilder must be shown from a plugin callback")
 		if self._dialog_id is not None:
 			raise RuntimeError("A dismissed dialog builder cannot be shown again")
+		view = self._view.serialize(self) if self._view is not None else None
+		_validate_view_image_payload(view)
 		self._dialog_id = next(_ids)
 		_dialogs[self._dialog_id] = (plugin, self)
-		view = self._view.serialize(self) if self._view is not None else None
 		buttons = []
 		for which, data in self.buttons.items():
 			button = {"which": which, "text": data["text"],

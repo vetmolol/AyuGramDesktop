@@ -1,14 +1,58 @@
 import tempfile
 import unittest
+import base64
+from io import BytesIO
 from pathlib import Path
 
-from android_views import CheckBox, EditText, LinearLayout, ScrollView, TextView, View
+from android_views import CheckBox, EditText, ImageView, LinearLayout, ScrollView, TextView, View
 from desktop_effects import collect_effects
 from runtime import PluginRuntime
 from worker import dispatch
 
 
 class AlertDialogTests(unittest.TestCase):
+	def test_bitmap_drawable_serializes_as_bounded_png_for_qt_dialog(self):
+		from PIL import Image
+		from android_telegram import _DesktopBitmap
+		from elyxcore.assets import DesktopBitmapDrawable
+		view = ImageView()
+		view.setImageDrawable(DesktopBitmapDrawable(_DesktopBitmap(
+			Image.new("RGBA", (12, 8), (12, 34, 56, 255)))))
+		serialized = view.serialize()
+		self.assertEqual(serialized["type"], "image_view")
+		png = base64.b64decode(serialized["image_data"], validate=True)
+		with Image.open(BytesIO(png)) as image:
+			self.assertEqual(image.size, (12, 8))
+			self.assertEqual(image.getpixel((0, 0)), (12, 34, 56, 255))
+
+	def test_image_view_serializes_scale_type_and_porter_duff_filter(self):
+		view = ImageView()
+		view.setScaleType(ImageView.ScaleType.CENTER_CROP)
+		view.setColorFilter(0xFF336699, 14)
+		serialized = view.serialize()
+		self.assertEqual(serialized["scale_type"], ImageView.ScaleType.CENTER_CROP)
+		self.assertEqual(serialized["color_filter"], 0xFF336699)
+		self.assertEqual(serialized["color_filter_mode"], 14)
+		with self.assertRaises(ValueError):
+			view.setColorFilter(0xFFFFFFFF, 18)
+
+	def test_text_view_serializes_android_text_size_units(self):
+		view = TextView()
+		self.assertEqual(view.serialize()["text_size_unit"], TextView.COMPLEX_UNIT_SP)
+		view.setTextSize(TextView.COMPLEX_UNIT_PT, 9.5)
+		serialized = view.serialize()
+		self.assertEqual(serialized["text_size"], 9.5)
+		self.assertEqual(serialized["text_size_unit"], TextView.COMPLEX_UNIT_PT)
+		with self.assertRaises(ValueError):
+			view.setTextSize(6, 12)
+
+	def test_dialog_image_payload_has_an_aggregate_size_limit(self):
+		from ui.alert import _validate_view_image_payload
+		with self.assertRaisesRegex(ValueError, "5 MiB"):
+			_validate_view_image_payload({"children": [
+				{"image_data": "a" * (3 * 1024 * 1024)},
+				{"image_data": "b" * (3 * 1024 * 1024)}]})
+
 	def test_android_view_group_child_access_and_order(self):
 		from android_views import ViewGroup
 		parent = ViewGroup()
@@ -240,6 +284,19 @@ class Dialog(BasePlugin):
 		plugin = self.runtime._plugins["dialog"][0]
 		self.assertIsNone(plugin.builder.get_button(-1))
 
+	def test_theme_color_key_styles_buttons_in_native_dialog(self):
+		from ui.alert import AlertDialogBuilder
+		from runtime import _plugin_scope
+		plugin = self.runtime._plugins["dialog"][0]
+		builder = AlertDialogBuilder(None)
+		builder.set_dialog_button_color_key("key_text_RedBold")
+		builder.set_positive_button("Continue")
+		with collect_effects() as effects, _plugin_scope(plugin):
+			builder.show()
+		self.assertEqual(effects[0]["buttons"][0]["text_color"], 0xFFE53935)
+		dispatch(self.runtime, {"op": "alert_dialog_closed",
+			"dialog_id": effects[0]["dialog_id"], "cancelled": False})
+
 	def test_android_custom_view_serializes_and_routes_native_actions(self):
 		self.runtime.set_selected_account(0)
 		effect = self._show(row=4)
@@ -281,6 +338,23 @@ class Dialog(BasePlugin):
 		dispatch(self.runtime, {"op": "alert_dialog_view_action",
 			"dialog_id": effect["dialog_id"], "view_id": link["id"]})
 		self.assertTrue(plugin.get_setting("link_clicked"))
+
+	def test_android_custom_view_background_changes_are_sent_after_show(self):
+		from android_telegram import _AndroidDrawable
+		self.runtime.set_selected_account(0)
+		effect = self._show(row=4)
+		plugin = self.runtime._plugins["dialog"][0]
+		with collect_effects() as effects:
+			plugin.form.setBackground(_AndroidDrawable.GradientDrawable())
+		self.assertEqual(effects[0]["type"], "update_alert_view")
+		self.assertEqual(effects[0]["view_id"], plugin.form.view_id)
+		self.assertEqual(effects[0]["background"]["type"], "GradientDrawable")
+		with collect_effects() as effects:
+			plugin.form.setBackgroundColor(0xFF123456)
+		self.assertEqual(effects, [{"type": "update_alert_view",
+			"dialog_id": effect["dialog_id"], "view_id": plugin.form.view_id,
+			"background": None, "background_color": 0xFF123456,
+			"background_set": True}])
 
 	def test_android_view_features_fail_with_explicit_compatibility_errors(self):
 		from ui.alert import AlertDialogBuilder

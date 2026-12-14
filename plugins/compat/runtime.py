@@ -1342,6 +1342,96 @@ class PluginRuntime:
         JSON snapshots for the full-chat request bridge are exposed as
         attribute objects to match the Python SDK's object callbacks.
         """
+        if kind == "ui_transform":
+            if not isinstance(payload, dict):
+                raise ValueError(f"Unsupported plugin UI transform: {event_name!r}")
+            from client_utils import account_scope
+            from hook_utils import find_class
+            if event_name == "peer_name":
+                name = payload.get("name")
+                if not isinstance(name, str) or len(name) > 4096:
+                    raise TypeError("peer_name transform requires a string name")
+                from xposed import has_call_site_hook
+                target = find_class("org.telegram.ui.Cells.DialogCell")
+                user_object = find_class("org.telegram.messenger.UserObject")
+                if target is None:
+                    raise RuntimeError("Desktop dialog-name hook target is unavailable")
+                target_owner = getattr(target, "_target", target)
+                user_owner = getattr(user_object, "_target", user_object)
+                user = types.SimpleNamespace(first_name=name, last_name="",
+                    deleted=False)
+                with account_scope(account):
+                    result = target.buildLayout(user)
+                transformed = result if isinstance(result, str) else name
+                plugins = [plugin.id for plugin, _module_name in self._plugins.values()
+                    if has_call_site_hook(plugin, target_owner, "buildLayout",
+                        user_owner, "getUserName")]
+                return {"name": transformed, "plugins": plugins}
+            if event_name == "message_views":
+                views = payload.get("views")
+                if isinstance(views, bool) or not isinstance(views, int):
+                    raise TypeError("message_views transform requires an integer")
+                if not 0 <= views <= 2_147_483_647:
+                    raise ValueError("message_views value is outside Java int range")
+                from android_telegram import _DesktopTLRPCMessage
+                from xposed import has_field_read_hook
+                target = find_class("org.telegram.ui.Cells.ChatMessageCell")
+                message_object_class = find_class(
+                    "org.telegram.messenger.MessageObject")
+                if target is None or message_object_class is None:
+                    raise RuntimeError("Desktop message-view hook target is unavailable")
+                message_object = message_object_class({
+                    "id": int(payload.get("message_id", 0)),
+                })
+                message_object.messageOwner = _DesktopTLRPCMessage(views)
+                target_owner = getattr(target, "_target", target)
+                with account_scope(account):
+                    result = target.measureTime(message_object)
+                transformed = result if isinstance(result, int) \
+                    and not isinstance(result, bool) \
+                    and 0 <= result <= 2_147_483_647 else views
+                plugins = [plugin.id for plugin, _module_name in self._plugins.values()
+                    if has_field_read_hook(plugin, target_owner, "measureTime",
+                        _DesktopTLRPCMessage, "views")]
+                return {"views": transformed, "plugins": plugins}
+            if event_name == "user_status":
+                status = payload.get("status")
+                if not isinstance(status, str) or len(status) > 4096:
+                    raise TypeError("user_status transform requires a string status")
+                from android_telegram import _DesktopLocaleController
+                from xposed import has_return_value_hook
+                target = find_class("org.telegram.messenger.LocaleController")
+                if target is None:
+                    raise RuntimeError("Desktop user-status hook target is unavailable")
+                target_owner = getattr(target, "_target", target)
+                with account_scope(account):
+                    result = target.formatUserStatus(0, {"status": status},
+                        False, False, False)
+                transformed = result if isinstance(result, str) else status
+                plugins = [plugin.id for plugin, _module_name in self._plugins.values()
+                    if has_return_value_hook(plugin, _DesktopLocaleController,
+                        "formatUserStatus")]
+                return {"status": transformed, "plugins": plugins}
+            if event_name == "number_short":
+                number = payload.get("number")
+                if isinstance(number, bool) or not isinstance(number, int) \
+                        or not -(2 ** 31) <= number < 2 ** 31:
+                    raise TypeError("number_short transform requires a 32-bit integer")
+                from android_telegram import _DesktopLocaleController
+                from xposed import has_string_constant_hook
+                target = find_class("org.telegram.messenger.LocaleController")
+                if target is None:
+                    raise RuntimeError("Desktop short-number hook target is unavailable")
+                with account_scope(account):
+                    result = target.formatShortNumber(number)
+                transformed = result if isinstance(result, str) \
+                    and len(result) <= 256 else str(number)
+                plugins = [plugin.id for plugin, _module_name in self._plugins.values()
+                    if has_string_constant_hook(plugin, _DesktopLocaleController,
+                        "formatShortNumber")]
+                return {"text": transformed, "plugins": plugins}
+            raise ValueError(f"Unsupported plugin UI transform: {event_name!r}")
+
         callbacks = {
             "pre_request": "pre_request_hook",
             "post_request": "post_request_hook",

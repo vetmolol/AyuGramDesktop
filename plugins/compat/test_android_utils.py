@@ -27,7 +27,7 @@ class AndroidUtilsTests(unittest.TestCase):
         from android.view import MotionEvent
         from android.widget import ImageView
         from androidx.core.widget import NestedScrollView
-        from android_views import ScrollView
+        from android_views import ScrollView, View
 
         self.assertEqual(Color.parseColor("#e0e0e0"), 0xFFE0E0E0)
         self.assertEqual(Color.BLUE, 0xFF0000FF)
@@ -37,7 +37,18 @@ class AndroidUtilsTests(unittest.TestCase):
         shape.setColor(Color.WHITE)
         shape.setCornerRadius(8)
         self.assertEqual(shape.corner_radius, 8)
-        self.assertIsInstance(RippleDrawable(Color.BLUE, shape), RippleDrawable)
+        view = View()
+        view.setBackground(shape)
+        self.assertEqual(view.serialize()["background"], {
+            "type": "GradientDrawable", "shape": GradientDrawable.RECTANGLE,
+            "color": Color.WHITE, "corner_radius": 8})
+        ripple = RippleDrawable(Color.BLUE, shape)
+        self.assertIsInstance(ripple, RippleDrawable)
+        view.setBackground(ripple)
+        self.assertEqual(view.serialize()["background"]["content"]["type"],
+            "GradientDrawable")
+        view.setBackgroundColor(Color.BLUE)
+        self.assertIsNone(view.serialize()["background"])
         text = SpannableString("old new")
         span = StrikethroughSpan()
         text.setSpan(span, 0, 3, SpannableString.SPAN_EXCLUSIVE_EXCLUSIVE)
@@ -217,6 +228,54 @@ class AndroidUtilsTests(unittest.TestCase):
         stop("nsd_lifecycle_test")
         backend.unregister_callback(0)
         self.assertEqual(listener.events, ["registered"])
+
+    def test_exteragram_badge_reflection_and_plugin_lifecycle_effects(self):
+        from android_telegram import install_modules, _JavaLong
+        from desktop_effects import collect_effects
+        from extera_utils.lifecycle import begin, plugin_context, stop
+        from hook_utils import find_class, java_class
+
+        install_modules()
+        controller_class = java_class(find_class(
+            "com.exteragram.messenger.badges.BadgesController"))
+        api_source_class = java_class(find_class(
+            "com.exteragram.messenger.badges.source.ApiBadgeSource"))
+        badge_info_class = java_class(find_class(
+            "com.exteragram.messenger.badges.source.ApiBadgeSource$BadgeInfo"))
+        badge_dto_class = java_class(find_class(
+            "com.exteragram.messenger.api.dto.BadgeDTO"))
+        profile_status_class = java_class(find_class(
+            "com.exteragram.messenger.api.model.ProfileStatus"))
+        self.assertIsNotNone(controller_class)
+        controller = controller_class.getDeclaredField("INSTANCE").get(None)
+        source = controller_class.getDeclaredField("apiBadgeSource").get(controller)
+        cache = api_source_class.getDeclaredField("cache").get(source)
+        string_class = java_class("java.lang.String")
+        long_class = java_class("long")
+        boolean_class = java_class("boolean")
+        int_class = java_class("int")
+        badge = badge_dto_class.getDeclaredConstructor(
+            long_class, string_class).newInstance(8675309, "Plugin developer")
+        info = badge_info_class.getDeclaredConstructor(
+            badge_dto_class, profile_status_class, boolean_class,
+            int_class).newInstance(badge,
+                profile_status_class.target.DEVELOPER, True, 12)
+
+        begin("badge_reflection_test")
+        with plugin_context("badge_reflection_test"), collect_effects() as effects:
+            cache.put(_JavaLong(424242), info)
+            self.assertEqual(controller.getBadge(424242).documentId, 8675309)
+            self.assertTrue(controller.isDeveloper(424242))
+        self.assertEqual(effects, [{"type": "profile_badge_set",
+            "plugin_id": "badge_reflection_test", "peer_id": 424242,
+            "document_id": "8675309", "text": "Plugin developer",
+            "status": "DEVELOPER"}])
+
+        with collect_effects() as cleanup_effects:
+            stop("badge_reflection_test")
+        self.assertEqual(cleanup_effects, [{"type": "profile_badge_clear_plugin",
+            "plugin_id": "badge_reflection_test"}])
+        self.assertIsNone(cache.get(424242))
 
     def test_android_matrix_applies_fractional_scale_and_mirroring(self):
         from android_telegram import _DesktopMatrix

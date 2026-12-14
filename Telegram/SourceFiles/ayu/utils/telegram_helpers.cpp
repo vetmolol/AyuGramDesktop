@@ -176,25 +176,25 @@ ID getBareID(not_null<PeerData*> peer) {
 }
 
 bool isExteraPeer(ID peerId) {
-	return RCManager::getInstance().developers().contains(peerId) || RCManager::getInstance().channels().
-		contains(peerId);
+	const auto &manager = RCManager::getInstance();
+	return manager.developers().contains(peerId)
+		|| manager.channels().contains(peerId)
+		|| manager.pluginDeveloper(peerId);
 }
 
 bool isSupporterPeer(ID peerId) {
-	return RCManager::getInstance().supporters().contains(peerId) || RCManager::getInstance().supporterChannels().
-		contains(peerId);
+	const auto &manager = RCManager::getInstance();
+	return manager.supporters().contains(peerId)
+		|| manager.supporterChannels().contains(peerId)
+		|| manager.pluginSupporter(peerId);
 }
 
 bool isCustomBadgePeer(ID peerId) {
-	return RCManager::getInstance().supporterCustomBadges().contains(peerId);
+	return RCManager::getInstance().hasCustomBadge(peerId);
 }
 
 CustomBadge getCustomBadge(ID peerId) {
-	const auto &badges = RCManager::getInstance().supporterCustomBadges();
-	if (const auto it = badges.find(peerId); it != badges.end()) {
-		return it->second;
-	}
-	return {};
+	return RCManager::getInstance().customBadge(peerId);
 }
 
 [[nodiscard]] Info::Profile::Badge::Content ComputeExteraBadgeContent(
@@ -217,7 +217,11 @@ CustomBadge getCustomBadge(ID peerId) {
 }
 
 rpl::producer<Info::Profile::Badge::Content> ExteraBadgeTypeFromPeer(not_null<PeerData*> peer) {
-	return rpl::single(ComputeExteraBadgeContent(peer));
+	const auto peerId = getBareID(peer);
+	return rpl::single(ComputeExteraBadgeContent(peer)) | rpl::then(
+		RCManager::getInstance().pluginBadgeUpdates()
+		| rpl::filter([=](ID changed) { return changed == peerId; })
+		| rpl::map([=](ID) { return ComputeExteraBadgeContent(peer); }));
 }
 
 Fn<void()> badgeClickHandler(not_null<PeerData*> peer) {

@@ -89,6 +89,9 @@ void AboutBox(not_null<Ui::GenericBox*> box, Window::SessionController* controll
 	};
 
 	addText(Text());
+	addText(rpl::single(Ui::Text::Link(
+		"Plugin API based on exteraGram",
+		"https://github.com/exteraSquad/exteraGram")));
 
 	box->addButton(tr::lng_close(), [=] { box->closeBox(); });
 	box->addLeftButton(

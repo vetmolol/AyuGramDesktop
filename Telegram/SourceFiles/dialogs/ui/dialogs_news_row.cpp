@@ -8,6 +8,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "dialogs/ui/dialogs_news_row.h"
 
 #include "api/api_news_settings.h"
+#include "ayu/plugins/plugin_service.h"
 #include "base/unixtime.h"
 #include "core/ui_integration.h"
 #include "data/stickers/data_custom_emoji.h"
@@ -27,6 +28,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "history/history_item_components.h"
 #include "iv/iv_rich_page.h"
 #include "lang/lang_keys.h"
+#include "main/main_account.h"
+#include "main/main_domain.h"
 #include "main/main_session.h"
 #include "ui/chat/chat_style.h"
 #include "ui/effects/ripple_animation.h"
@@ -1578,6 +1581,22 @@ void NewsRow::prepare(NewsTranslator *translator) {
 	_viewsText = (views < 0)
 		? QString()
 		: Lang::FormatCountToShort(std::max(views, 1)).string;
+	if (views >= 0 && Ayu::Plugins::HooksActive()) {
+		const auto &session = _history->session();
+		const auto id = openItem()->fullId();
+		for (const auto &accountRecord : session.account().domain().accounts()) {
+			if (accountRecord.account.get() == &session.account()) {
+				_viewsText = Ayu::Plugins::DisplayShortNumber(
+					accountRecord.index,
+					id.peer.value,
+					id.msg.bare,
+					std::max(views, 1),
+					_viewsText,
+					_repaint);
+				break;
+			}
+		}
+	}
 	_viewsWidth = st::dialogsDateFont->width(_viewsText);
 	_translationText = TranslationLabel(computed, expanded);
 	_translationWidth = _translationText.isEmpty()

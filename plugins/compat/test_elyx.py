@@ -1,6 +1,9 @@
 import json
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import os
 import py_compile
 import tempfile
+import threading
 import unittest
 import zipfile
 from pathlib import Path
@@ -57,6 +60,40 @@ class Probe(BasePlugin):
         self.assertEqual(result.main_file, "src/main.py")
         self.assertFalse(marker.exists())
 
+    def test_elyx_compatibility_inventory_scans_helper_modules_without_execution(self):
+        marker = self.root / "helper_executed"
+        self.write_archive({
+            "src/helper.py": (
+                "import android.app\n"
+                "from hook_utils import get_method\n"
+                "TARGET = 'org.telegram.ui.Cells.ChatMessageCell'\n"
+                "get_method(TARGET, 'buildLayout')\n"
+                f"open({str(marker)!r}, 'w').close()\n"
+            ),
+        })
+
+        inspection = inspect_source(self.archive)
+
+        self.assertIn("android.app", inspection.imports)
+        self.assertTrue(any("android.app" in warning
+            for warning in inspection.compatibility_warnings))
+        self.assertTrue(any("ChatMessageCell" in warning
+            for warning in inspection.compatibility_warnings))
+        self.assertFalse(marker.exists())
+
+    def test_elyx_compatibility_inventory_scans_compiled_helper_modules(self):
+        source = self.root / "compiled_helper.py"
+        bytecode = self.root / "compiled_helper.pyc"
+        source.write_text("import android.app\n", encoding="utf-8")
+        py_compile.compile(str(source), cfile=str(bytecode), doraise=True)
+        self.write_archive({"src/helper.pyc": bytecode.read_bytes()})
+
+        inspection = inspect_source(self.archive)
+
+        self.assertIn("android.app", inspection.imports)
+        self.assertTrue(any("android.app" in warning
+            for warning in inspection.compatibility_warnings))
+
     def test_requirements_string_keeps_pep508_version_ranges(self):
         self.write_archive({
             "metainfo.yaml": json.dumps({
@@ -82,6 +119,272 @@ class Probe(BasePlugin):
             self.assertFalse(extracted.exists())
         finally:
             runtime.close()
+
+    def test_public_elyx_environment_exposes_assets_strings_metadata_and_settings(self):
+        from android_telegram import install_modules
+        install_modules()
+        self.write_archive({
+            "refmap.yaml": json.dumps({
+                "metainfo": "metainfo.yaml", "main": "src/main.py",
+                "assets": "assets", "strings": "strings",
+            }),
+            "metainfo.yaml": json.dumps({
+                "__id__": "elyx_probe", "__name__": "Elyx Probe",
+                "__version__": "1.2",
+            }),
+            "assets/greeting.txt": "asset text",
+            "strings/strings_en.json": json.dumps({"greeting": "Hello"}),
+            "src/main.py": '''
+from base_plugin import BasePlugin, HookResult, HookStrategy
+from elyx import assets, metainfo, refmap, settings, strings
+__id__ = "elyx_probe"
+__name__ = "Elyx Probe"
+class Probe(BasePlugin):
+    def on_plugin_load(self):
+        self.add_on_send_message_hook()
+        settings.set_setting("counter", 3)
+    def on_send_message_hook(self, account, params):
+        params.message += "|" + assets.greeting.content_string()
+        params.message += "|" + strings("greeting")
+        params.message += "|" + metainfo["__name__"]
+        params.message += "|" + str(settings.get_setting("counter"))
+        params.message += "|" + refmap["main"]
+        return HookResult(strategy=HookStrategy.MODIFY, params=params)
+''',
+        })
+        runtime = PluginRuntime()
+        try:
+            runtime.load(self.archive, dependency_requirements=[])
+            self.assertEqual(runtime.send_message(0, "hello")["message"],
+                "hello|asset text|Hello|Elyx Probe|3|src/main.py")
+        finally:
+            runtime.close()
+
+    def test_public_elyx_raster_asset_helpers_on_desktop(self):
+        try:
+            from PIL import Image
+        except ImportError:
+            self.skipTest("Pillow is required for Elyx raster asset adapters")
+        import io
+
+        from android_telegram import install_modules
+        install_modules()
+        image_bytes = io.BytesIO()
+        Image.new("RGBA", (2, 3), (10, 20, 30, 255)).save(
+            image_bytes, format="PNG")
+        self.write_archive({
+            "refmap.yaml": json.dumps({
+                "metainfo": "metainfo.yaml", "main": "src/main.py",
+                "assets": "assets",
+            }),
+            "metainfo.yaml": json.dumps({
+                "__id__": "elyx_probe", "__name__": "Elyx Probe",
+                "__version__": "1.2",
+            }),
+            "assets/logo.png": image_bytes.getvalue(),
+            "src/main.py": '''
+from base_plugin import BasePlugin, HookResult, HookStrategy
+from elyx import assets
+__id__ = "elyx_probe"
+__name__ = "Elyx Probe"
+class Probe(BasePlugin):
+    def on_plugin_load(self): self.add_on_send_message_hook()
+    def on_send_message_hook(self, account, params):
+        drawable = assets.logo.to_bitmap_drawable(width=4)
+        bitmap = drawable.getBitmap()
+        location = assets.logo.to_image_location()
+        params.message += f"|{drawable.getIntrinsicWidth()}x{drawable.getIntrinsicHeight()}"
+        params.message += f"|{bitmap.getWidth()}x{bitmap.getHeight()}|{location.path}"
+        return HookResult(strategy=HookStrategy.MODIFY, params=params)
+''',
+        })
+        runtime = PluginRuntime()
+        try:
+            runtime.load(self.archive, dependency_requirements=[])
+            result = runtime.send_message(0, "hello")
+            self.assertEqual(result["message"],
+                f"hello|4x6|4x6|{runtime._extracts['elyx_probe'] / 'assets' / 'logo.png'}")
+            from elyxcore.assets import Asset
+            drawable = Asset(runtime._extracts["elyx_probe"] / "assets",
+                "logo.png", "logo").to_drawable()
+            drawable.setBounds((1, 2, 5, 8))
+            drawable.setAlpha(128)
+            self.assertEqual(drawable.getBounds(), (1, 2, 5, 8))
+            self.assertEqual(drawable.getAlpha(), 128)
+            with self.assertRaisesRegex(NotImplementedError,
+                    "Canvas drawing is unavailable"):
+                drawable.draw(None)
+        finally:
+            runtime.close()
+
+    def test_public_elyx_svg_asset_helpers_use_qtsvg_renderer(self):
+        from android_telegram import install_modules
+        install_modules()
+        from elyxcore import Asset
+
+        helper = os.environ.get("AYUGRAM_PLUGIN_ASSET_RENDERER")
+        if not helper or not Path(helper).is_file():
+            self.skipTest("QtSvg helper must be built with AyuGram Desktop")
+        source = self.root / "logo.svg"
+        source.write_text(
+            '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="12" '
+            'viewBox="0 0 24 12"><rect width="12" height="12" '
+            'fill="#ff0000"/><rect x="12" width="12" height="12" '
+            'fill="#0000ff"/></svg>', encoding="utf-8")
+        asset = Asset.from_path(source)
+        with patch.dict(os.environ, {"AYUGRAM_PLUGIN_ASSET_RENDERER": helper}):
+            bitmap = asset.to_svg_bitmap(64, 32)
+            image = bitmap._require_image()
+            self.assertEqual((bitmap.getWidth(), bitmap.getHeight()), (64, 32))
+            self.assertEqual(image.getpixel((8, 16)), (255, 0, 0, 255))
+            self.assertEqual(image.getpixel((56, 16)), (0, 0, 255, 255))
+
+            white = asset.to_svg_bitmap(64, 32, white=True)._require_image()
+            self.assertEqual(white.getpixel((8, 16)), (255, 255, 255, 255))
+            drawable = asset.to_svg_drawable()
+            self.assertEqual((drawable.getIntrinsicWidth(),
+                drawable.getIntrinsicHeight()), (24, 12))
+
+            from org.telegram.ui.ActionBar import Theme
+            thumb = asset.to_svg_thumb(
+                Theme.key_windowBackgroundWhiteBlueIcon, 2.0)
+            self.assertEqual((thumb.getWidth(), thumb.getHeight()), (48, 24))
+            self.assertEqual(thumb._require_image().getpixel((8, 12)),
+                (51, 144, 236, 255))
+
+            external = self.root / "external.svg"
+            external.write_text(
+                '<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1">'
+                '<image href="file:///Windows/win.ini" width="1" height="1"/>'
+                '</svg>', encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "External SVG resources"):
+                Asset.from_path(external).to_svg_bitmap(16, 16)
+
+    def test_public_elyx_temporary_url_asset_download_is_plugin_scoped(self):
+        payload = b"downloaded Elyx asset"
+
+        class Handler(BaseHTTPRequestHandler):
+            def do_GET(self):
+                if self.path == "/large":
+                    self.send_response(200)
+                    self.send_header("Content-Length", str(20 * 1024 * 1024 + 1))
+                    self.end_headers()
+                    return
+                if self.path == "/redirect-file":
+                    self.send_response(302)
+                    self.send_header("Location", "file:///windows/win.ini")
+                    self.end_headers()
+                    return
+                if self.path != "/asset.bin":
+                    self.send_error(404)
+                    return
+                self.send_response(200)
+                self.send_header("Content-Length", str(len(payload)))
+                self.end_headers()
+                self.wfile.write(payload)
+
+            def log_message(self, *_args):
+                pass
+
+        server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        runtime = PluginRuntime()
+        cache = self.root / "plugin-cache"
+        self.write_archive({
+            "metainfo.yaml": json.dumps({
+                "__id__": "elyx_probe", "__name__": "Elyx Probe",
+                "__version__": "1.2",
+            }),
+            "src/main.py": f'''
+from base_plugin import BasePlugin, HookResult, HookStrategy
+from elyx import Asset
+__id__ = "elyx_probe"
+__name__ = "Elyx Probe"
+class Probe(BasePlugin):
+    def on_plugin_load(self): self.add_on_send_message_hook()
+    def on_send_message_hook(self, account, params):
+        asset = Asset.temp_asset_from_url(
+            "http://127.0.0.1:{server.server_port}/asset.bin", "download.bin")
+        invalid = (
+            ("file:///windows/win.ini", "file.bin"),
+            ("http://user:pass@127.0.0.1:{server.server_port}/asset.bin", "auth.bin"),
+            ("http://127.0.0.1:{server.server_port}/asset.bin", "../escape.bin"),
+            ("http://127.0.0.1:{server.server_port}/large", "large.bin"),
+            ("http://127.0.0.1:{server.server_port}/redirect-file", "redirect.bin"),
+        )
+        for url, filename in invalid:
+            try:
+                Asset.temp_asset_from_url(url, filename)
+            except ValueError:
+                pass
+            else:
+                raise AssertionError("unsafe temporary asset accepted: " + url)
+        params.message += "|" + asset.content_string() + "|" + asset.plugin_id
+        return HookResult(strategy=HookStrategy.MODIFY, params=params)
+''',
+        })
+        try:
+            from android_telegram import install_modules
+            install_modules()
+            runtime.load(self.archive, dependency_requirements=[])
+            with patch("file_utils.get_cache_dir", return_value=str(cache)):
+                result = runtime.send_message(0, "hello")
+            self.assertEqual(result["message"],
+                "hello|downloaded Elyx asset|elyx_probe")
+            path = cache / "elyx_assets" / "elyx_probe" / "download.bin"
+            self.assertEqual(path.read_bytes(), payload)
+        finally:
+            runtime.close()
+            server.shutdown()
+            server.server_close()
+            thread.join(timeout=2)
+
+    def test_public_elyx_callback_helpers_and_safe_mvel_subset(self):
+        from android_telegram import install_modules
+        install_modules()
+        from elyx import LazyDict, gen, gen2, mvel_execute
+
+        class CallbackInterface:
+            def invoke(self, value):
+                raise NotImplementedError
+
+            def complete(self, value):
+                raise NotImplementedError
+
+        callback_type = gen(CallbackInterface, "invoke", return_value=True)
+        callback = callback_type(lambda value, suffix: value + suffix, "!")
+        self.assertEqual(callback.invoke("elyx"), "elyx!")
+
+        callback_type2 = gen2(CallbackInterface, return_value=True,
+            complete=lambda value, suffix: value + suffix)
+        callback2 = callback_type2("!")
+        self.assertEqual(callback2.complete("done"), "done!")
+
+        values = LazyDict(answer=42)
+        values.extra = "value"
+        self.assertEqual((values.answer, values["extra"]), (42, "value"))
+        self.assertEqual(mvel_execute("count + 2 * 3", {"count": 4}), 10)
+        self.assertTrue(mvel_execute("enabled && count >= 4",
+            {"enabled": True, "count": 4}))
+        with self.assertRaisesRegex(NameError, "Unknown MVEL name"):
+            mvel_execute("__import__('os').system('x')", {})
+
+    def test_elyx_localization_debug_log_matches_sdk_gate(self):
+        from unittest.mock import patch
+        from elyxcore import localization
+
+        original = localization._debug_logs
+        try:
+            localization._debug_logs = False
+            with patch("elyxcore.localization.logcat") as logcat:
+                localization.dlog("hidden")
+                logcat.assert_not_called()
+                localization._debug_logs = True
+                localization.dlog("visible")
+                logcat.assert_called_once_with("visible")
+        finally:
+            localization._debug_logs = original
 
     def test_eaf_archive_is_inspected_loaded_and_unloaded(self):
         self.archive = self.root / "portable.eaf"

@@ -11,6 +11,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "chat_helpers/emoji_interactions.h"
 #include "core/click_handler_types.h"
 #include "core/ui_integration.h"
+#include "ayu/plugins/plugin_service.h"
 #include "data/data_channel.h"
 #include "data/data_message_reactions.h"
 #include "data/data_session.h"
@@ -21,6 +22,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "history/history_item.h"
 #include "history/history_item_components.h"
 #include "history/history_item_helpers.h"
+#include "main/main_account.h"
+#include "main/main_domain.h"
 #include "lang/lang_keys.h"
 #include "lottie/lottie_icon.h"
 #include "main/main_session.h"
@@ -701,7 +704,8 @@ void BottomInfo::layoutViewsText() {
 	}
 	_views.setText(
 		st::msgDateTextStyle,
-		Lang::FormatCountToShort(std::max(*_data.views, 1)).string,
+		_data.viewsText.value_or(
+			Lang::FormatCountToShort(std::max(*_data.views, 1)).string),
 		Ui::NameTextOptions());
 }
 
@@ -716,7 +720,8 @@ void BottomInfo::layoutRepliesText() {
 	}
 	_replies.setText(
 		st::msgDateTextStyle,
-		Lang::FormatCountToShort(*_data.replies).string,
+		_data.repliesText.value_or(
+			Lang::FormatCountToShort(*_data.replies).string),
 		Ui::NameTextOptions());
 }
 
@@ -844,12 +849,54 @@ BottomInfo::Data BottomInfoDataFromMessage(not_null<Message*> message) {
 	if (IsAnchoredEphemeral(item)) {
 		result.flags |= Flag::Updated;
 	}
+	const auto formatShortNumber = [&](int number) {
+		const auto formatted = Lang::FormatCountToShort(number).string;
+		if (!Ayu::Plugins::HooksActive()) {
+			return formatted;
+		}
+		const auto &session = item->history()->session();
+		const auto id = item->fullId();
+		for (const auto &accountRecord : session.account().domain().accounts()) {
+			if (accountRecord.account.get() == &session.account()) {
+				return Ayu::Plugins::DisplayShortNumber(
+					accountRecord.index,
+					id.peer.value,
+					id.msg.bare,
+					number,
+					formatted,
+					crl::guard(message, [=] {
+						message->setPendingResize();
+					}));
+			}
+		}
+		return formatted;
+	};
 	if (const auto views = item->Get<HistoryMessageViews>()) {
 		if (views->views.count >= 0) {
 			result.views = views->views.count;
+			if (Ayu::Plugins::HooksActive()) {
+				const auto &session = item->history()->session();
+				for (const auto &accountRecord : session.account().domain().accounts()) {
+					if (accountRecord.account.get() != &session.account()) {
+						continue;
+					}
+					const auto id = item->fullId();
+					result.views = Ayu::Plugins::DisplayMessageViews(
+						accountRecord.index,
+						id.peer.value,
+						id.msg.bare,
+						*result.views,
+						crl::guard(message, [=] {
+							message->setPendingResize();
+						}));
+					break;
+				}
+			}
+			result.viewsText = formatShortNumber(*result.views);
 		}
 		if (views->replies.count >= 0 && !views->commentsMegagroupId) {
 			result.replies = views->replies.count;
+			result.repliesText = formatShortNumber(*result.replies);
 		}
 		if (views->forwardsCount > 0) {
 			result.forwardsCount = views->forwardsCount;

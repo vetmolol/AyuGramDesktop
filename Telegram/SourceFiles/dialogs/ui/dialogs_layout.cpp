@@ -10,6 +10,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "base/options.h"
 #include "base/unixtime.h"
 #include "core/ui_integration.h"
+#include "ayu/plugins/plugin_service.h"
 #include "data/stickers/data_custom_emoji.h"
 #include "data/data_channel.h"
 #include "data/data_drafts.h"
@@ -34,6 +35,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "lang/lang_keys.h"
 #include "lottie/lottie_icon.h"
 #include "main/main_session.h"
+#include "main/main_account.h"
+#include "main/main_domain.h"
 #include "storage/localstorage.h"
 #include "support/support_helper.h"
 #include "ui/text/format_values.h"
@@ -1311,6 +1314,30 @@ void RowPainter::Paint(
 			view->paint(p, rect, context);
 		}
 	};
+	const auto *rowName = &entry->chatListNameText();
+	auto transformedRowName = Text::String();
+	if (peer && peer->isUser() && Ayu::Plugins::HooksActive()) {
+		const auto &session = entry->session();
+		for (const auto &accountRecord : session.account().domain().accounts()) {
+			if (accountRecord.account.get() != &session.account()) {
+				continue;
+			}
+			const auto &sourceName = entry->chatListName();
+			const auto displayName = Ayu::Plugins::DisplayPeerName(
+				accountRecord.index,
+				peer->id.value,
+				sourceName,
+				crl::guard(entry, [=] { entry->updateChatListEntry(); }));
+			if (displayName != sourceName) {
+				transformedRowName.setText(
+					st::semiboldTextStyle,
+					displayName,
+					NameTextOptions());
+				rowName = &transformedRowName;
+			}
+			break;
+		}
+	}
 	PaintRow(
 		p,
 		row,
@@ -1320,7 +1347,7 @@ void RowPainter::Paint(
 		from,
 		entry->chatListPeerBadge(),
 		[=] { entry->updateChatListEntry(); },
-		entry->chatListNameText(),
+		*rowName,
 		nullptr,
 		item,
 		cloudDraft,

@@ -1,6 +1,7 @@
 #include "ayu/plugins/plugin_worker.h"
 #include "ayu/plugins/plugin_dialog.h"
 #include "ayu/ui/toasts.h"
+#include "ayu/utils/rc_manager.h"
 
 #include "api/api_common.h"
 #include "api/api_editing.h"
@@ -43,6 +44,9 @@
 #include <QtGui/QColor>
 #include <QtGui/QClipboard>
 #include <QtGui/QGuiApplication>
+#include <QtGui/QPainter>
+#include <QtGui/QPainterPath>
+#include <QtGui/QResizeEvent>
 #include <QtGui/QIntValidator>
 #include <QtGui/QPalette>
 #include <QtWidgets/QMessageBox>
@@ -60,6 +64,9 @@
 #include <QtWidgets/QWidget>
 #include <QtWidgets/QBoxLayout>
 #include <QtCore/QSignalBlocker>
+#include <QtCore/QBuffer>
+#include <QtGui/QImageReader>
+#include <QtGui/QPixmap>
 
 #include <climits>
 #include <algorithm>
@@ -72,6 +79,64 @@ namespace {
 
 constexpr auto kMaxResponseBytes = 8 * 1024 * 1024;
 constexpr auto kMaxPendingRequests = 128;
+constexpr auto kMaxPluginImageData = 4 * 1024 * 1024;
+constexpr auto kMaxPluginImageEdge = 4096;
+constexpr auto kMaxPluginImagePixels = 16'777'216;
+
+std::optional<qint64> SafeJsonInteger(const QJsonValue &value);
+
+QString PluginDrawableStyle(const QJsonValue &value, int depth = 0) {
+	if (!value.isObject() || depth > 4) return {};
+	const auto drawable = value.toObject();
+	const auto type = drawable.value(QStringLiteral("type")).toString();
+	if (type == QStringLiteral("RippleDrawable")) {
+		return PluginDrawableStyle(
+			drawable.value(QStringLiteral("content")), depth + 1);
+	}
+	if (type != QStringLiteral("GradientDrawable")) return {};
+	const auto shape = drawable.value(QStringLiteral("shape")).toInt();
+	if (shape == 3) return {}; // Android ring geometry has no Qt stylesheet equivalent.
+	const auto color = SafeJsonInteger(drawable.value(QStringLiteral("color")));
+	auto style = QString();
+	if (shape == 2) {
+		style += QStringLiteral("background: transparent;");
+	} else if (color && *color >= 0 && *color <= 0xFFFFFFFFLL) {
+		style += QStringLiteral("background-color: %1;").arg(
+			QColor::fromRgba(static_cast<QRgb>(*color)).name(QColor::HexArgb));
+	}
+	const auto stroke = drawable.value(QStringLiteral("stroke")).toArray();
+	if (stroke.size() == 2) {
+		const auto width = SafeJsonInteger(stroke.at(0));
+		const auto strokeColor = SafeJsonInteger(stroke.at(1));
+		if (width && strokeColor && *width >= 0 && *width <= 64
+			&& *strokeColor >= 0 && *strokeColor <= 0xFFFFFFFFLL) {
+			style += (shape == 2)
+				? QStringLiteral("border-top: %1px solid %2;").arg(*width).arg(
+					QColor::fromRgba(static_cast<QRgb>(*strokeColor))
+						.name(QColor::HexArgb))
+				: QStringLiteral("border: %1px solid %2;").arg(*width).arg(
+					QColor::fromRgba(static_cast<QRgb>(*strokeColor))
+						.name(QColor::HexArgb));
+		}
+	}
+	if (shape == 1) {
+		style += QStringLiteral("border-radius: 9999px;");
+	} else {
+		auto radius = drawable.value(QStringLiteral("corner_radius")).toDouble();
+		const auto radii = drawable.value(QStringLiteral("corner_radii")).toArray();
+		if (radius <= 0 && !radii.isEmpty()) {
+			auto total = 0.;
+			for (const auto &part : radii) {
+				if (part.isDouble()) total += qBound(0., part.toDouble(), 512.);
+			}
+			radius = total / radii.size();
+		}
+		if (std::isfinite(radius) && radius > 0 && radius <= 512.) {
+			style += QStringLiteral("border-radius: %1px;").arg(radius);
+		}
+	}
+	return style;
+}
 
 QJsonObject Error(const QString &error) {
 	return {{"ok", false}, {"error", error}};
@@ -90,6 +155,207 @@ std::optional<qint64> SafeJsonInteger(const QJsonValue &value) {
 	}
 	return static_cast<qint64>(number);
 }
+
+void ApplyPluginViewStyle(QWidget *widget) {
+	auto style = widget->property("ayugramDrawableStyle").toString();
+	auto ok = false;
+	const auto background = widget->property(
+		"ayugramBackgroundColor").toLongLong(&ok);
+	if (ok && background >= 0 && background <= 0xFFFFFFFFLL) {
+		style += QStringLiteral("background-color: %1;").arg(
+			QColor::fromRgba(static_cast<QRgb>(background)).name(QColor::HexArgb));
+	}
+	const auto textColor = widget->property("ayugramTextColor").toLongLong(&ok);
+	if (ok && textColor >= 0 && textColor <= 0xFFFFFFFFLL) {
+		style += QStringLiteral("color: %1;").arg(
+			QColor::fromRgba(static_cast<QRgb>(textColor)).name(QColor::HexArgb));
+	}
+	style += widget->property("ayugramExtraStyle").toString();
+	widget->setStyleSheet(style);
+}
+
+void AppendPluginViewStyle(QWidget *widget, const QString &extra) {
+	widget->setProperty("ayugramExtraStyle",
+		widget->property("ayugramExtraStyle").toString() + extra);
+	ApplyPluginViewStyle(widget);
+}
+
+QPixmap PluginImagePixmap(const QJsonValue &value) {
+	if (!value.isString()
+		|| value.toString().size() > (kMaxPluginImageData * 4 / 3 + 8)) {
+		return {};
+	}
+	const auto bytes = QByteArray::fromBase64(value.toString().toLatin1());
+	if (bytes.isEmpty() || bytes.size() > kMaxPluginImageData) return {};
+	auto buffer = QBuffer();
+	buffer.setData(bytes);
+	if (!buffer.open(QIODevice::ReadOnly)) return {};
+	auto reader = QImageReader(&buffer);
+	reader.setDecideFormatFromContent(true);
+	const auto size = reader.size();
+	if (size.width() < 1 || size.height() < 1
+		|| size.width() > kMaxPluginImageEdge
+		|| size.height() > kMaxPluginImageEdge
+		|| qint64(size.width()) * size.height() > kMaxPluginImagePixels) {
+		return {};
+	}
+	const auto image = reader.read();
+	return image.isNull() ? QPixmap() : QPixmap::fromImage(image);
+}
+
+std::optional<QPainter::CompositionMode> PluginPorterDuffMode(qint64 mode) {
+	switch (mode) {
+	case 0: return QPainter::CompositionMode_Clear;
+	case 1: return QPainter::CompositionMode_Source;
+	case 2: return QPainter::CompositionMode_Destination;
+	case 3: return QPainter::CompositionMode_SourceOver;
+	case 4: return QPainter::CompositionMode_DestinationOver;
+	case 5: return QPainter::CompositionMode_SourceIn;
+	case 6: return QPainter::CompositionMode_DestinationIn;
+	case 7: return QPainter::CompositionMode_SourceOut;
+	case 8: return QPainter::CompositionMode_DestinationOut;
+	case 9: return QPainter::CompositionMode_SourceAtop;
+	case 10: return QPainter::CompositionMode_DestinationAtop;
+	case 11: return QPainter::CompositionMode_Xor;
+	case 12: return QPainter::CompositionMode_Darken;
+	case 13: return QPainter::CompositionMode_Lighten;
+	case 14: return QPainter::CompositionMode_Multiply;
+	case 15: return QPainter::CompositionMode_Screen;
+	case 16: return QPainter::CompositionMode_Plus;
+	case 17: return QPainter::CompositionMode_Overlay;
+	default: return std::nullopt;
+	}
+}
+
+class PluginImageLabel final : public QLabel {
+public:
+	using QLabel::QLabel;
+
+	void setSourcePixmap(QPixmap pixmap) {
+		_source = std::move(pixmap);
+		refresh();
+	}
+
+	void setScaleType(int type) {
+		if (type < 0 || type > 7) return;
+		_scaleType = type;
+		refresh();
+	}
+
+	void setRoundRadius(int radius) {
+		_roundRadius = qMax(0, radius);
+		refresh();
+	}
+
+	void setColorFilter(std::optional<QRgb> color, qint64 mode) {
+		_colorFilter = color;
+		_filterMode = PluginPorterDuffMode(mode).value_or(
+			QPainter::CompositionMode_SourceIn);
+		refresh();
+	}
+
+protected:
+	void resizeEvent(QResizeEvent *event) override {
+		QLabel::resizeEvent(event);
+		refresh();
+	}
+
+private:
+	QPixmap filtered() const {
+		if (_source.isNull() || !_colorFilter) return _source;
+		auto image = _source.toImage().convertToFormat(
+			QImage::Format_ARGB32_Premultiplied);
+		auto painter = QPainter(&image);
+		painter.setCompositionMode(_filterMode);
+		painter.fillRect(image.rect(), QColor::fromRgba(*_colorFilter));
+		painter.end();
+		return QPixmap::fromImage(image);
+	}
+
+	void refresh() {
+		const auto pixmap = filtered();
+		if (pixmap.isNull()) {
+			QLabel::setPixmap(QPixmap());
+			return;
+		}
+		const auto target = contentsRect().size().boundedTo(QSize(4096, 4096));
+		if (target.isEmpty()) return;
+		auto displayed = pixmap;
+		switch (_scaleType) {
+		case 1: // FIT_XY
+			displayed = pixmap.scaled(target, Qt::IgnoreAspectRatio,
+				Qt::SmoothTransformation);
+			setAlignment(Qt::AlignCenter);
+			break;
+		case 2: // FIT_START
+			displayed = pixmap.scaled(target, Qt::KeepAspectRatio,
+				Qt::SmoothTransformation);
+			setAlignment(Qt::AlignLeft | Qt::AlignTop);
+			break;
+		case 3: // FIT_CENTER
+			displayed = pixmap.scaled(target, Qt::KeepAspectRatio,
+				Qt::SmoothTransformation);
+			setAlignment(Qt::AlignCenter);
+			break;
+		case 4: // FIT_END
+			displayed = pixmap.scaled(target, Qt::KeepAspectRatio,
+				Qt::SmoothTransformation);
+			setAlignment(Qt::AlignRight | Qt::AlignBottom);
+			break;
+		case 6: // CENTER_CROP
+			displayed = pixmap.scaled(target, Qt::KeepAspectRatioByExpanding,
+				Qt::SmoothTransformation);
+			if (displayed.width() >= target.width()
+				&& displayed.height() >= target.height()) {
+				displayed = displayed.copy(QRect(
+					(displayed.width() - target.width()) / 2,
+					(displayed.height() - target.height()) / 2,
+					target.width(), target.height()));
+			}
+			setAlignment(Qt::AlignCenter);
+			break;
+		case 7: // CENTER_INSIDE
+			if (pixmap.width() > target.width()
+				|| pixmap.height() > target.height()) {
+				displayed = pixmap.scaled(target, Qt::KeepAspectRatio,
+					Qt::SmoothTransformation);
+			}
+			setAlignment(Qt::AlignCenter);
+			break;
+		case 0: // MATRIX
+			setAlignment(Qt::AlignLeft | Qt::AlignTop);
+			break;
+		case 5: // CENTER
+		default:
+			setAlignment(Qt::AlignCenter);
+			break;
+		}
+		if (_roundRadius > 0) {
+			auto image = QImage(displayed.size(),
+				QImage::Format_ARGB32_Premultiplied);
+			image.fill(Qt::transparent);
+			auto painter = QPainter(&image);
+			painter.setRenderHint(QPainter::Antialiasing);
+			painter.setClipPath([&] {
+				auto path = QPainterPath();
+				path.addRoundedRect(QRectF(image.rect()),
+					qMin(_roundRadius, qMin(image.width(), image.height()) / 2),
+					qMin(_roundRadius, qMin(image.width(), image.height()) / 2));
+				return path;
+			}());
+			painter.drawPixmap(0, 0, displayed);
+			painter.end();
+			displayed = QPixmap::fromImage(image);
+		}
+		QLabel::setPixmap(displayed);
+	}
+
+	QPixmap _source;
+	std::optional<QRgb> _colorFilter;
+	QPainter::CompositionMode _filterMode = QPainter::CompositionMode_SourceIn;
+	int _scaleType = 3;
+	int _roundRadius = 0;
+};
 
 bool AppendTextEntities(TextWithTags &text, const QJsonArray &entities) {
 	const auto tagFor = [](const QJsonObject &part) {
@@ -161,6 +427,9 @@ void ApplySendMediaEffect(const QJsonObject &effect);
 void ApplyEditMessageEffect(const QJsonObject &effect);
 void ApplyOpenUsernameEffect(const QJsonObject &effect);
 void ApplyProxySettingsEffect(const QJsonObject &effect);
+void ApplyProfileBadgeSetEffect(const QJsonObject &effect);
+void ApplyProfileBadgeRemoveEffect(const QJsonObject &effect);
+void ApplyProfileBadgeClearPluginEffect(const QJsonObject &effect);
 
 void ApplyEffects(Worker *worker, const QJsonObject &response) {
 	for (const auto &effectValue : response.value(
@@ -217,8 +486,56 @@ void ApplyEffects(Worker *worker, const QJsonObject &response) {
 			}
 		} else if (type == QStringLiteral("proxy_settings")) {
 			ApplyProxySettingsEffect(effect);
+		} else if (type == QStringLiteral("profile_badge_set")) {
+			ApplyProfileBadgeSetEffect(effect);
+		} else if (type == QStringLiteral("profile_badge_remove")) {
+			ApplyProfileBadgeRemoveEffect(effect);
+		} else if (type == QStringLiteral("profile_badge_clear_plugin")) {
+			ApplyProfileBadgeClearPluginEffect(effect);
 		}
 	}
+}
+
+void ApplyProfileBadgeSetEffect(const QJsonObject &effect) {
+	const auto pluginId = effect.value(QStringLiteral("plugin_id")).toString();
+	const auto peerId = SafeJsonInteger(effect.value(QStringLiteral("peer_id")));
+	const auto documentValue = effect.value(QStringLiteral("document_id"));
+	const auto textValue = effect.value(QStringLiteral("text"));
+	const auto statusValue = effect.value(QStringLiteral("status"));
+	auto documentId = qint64(0);
+	auto documentOk = false;
+	if (documentValue.isString()) {
+		documentId = documentValue.toString().toLongLong(&documentOk);
+	}
+	const auto status = statusValue.toString();
+	if (pluginId.isEmpty() || pluginId.size() > 128
+		|| !peerId || *peerId <= 0
+		|| !documentOk || documentId < 0
+		|| !textValue.isString() || textValue.toString().size() > 4096
+		|| (status != QStringLiteral("DEFAULT")
+			&& status != QStringLiteral("DEVELOPER")
+			&& status != QStringLiteral("SUPPORTER"))) {
+		return;
+	}
+	RCManager::getInstance().setPluginBadge(
+		pluginId, *peerId, documentId, textValue.toString(), status);
+}
+
+void ApplyProfileBadgeRemoveEffect(const QJsonObject &effect) {
+	const auto pluginId = effect.value(QStringLiteral("plugin_id")).toString();
+	const auto peerId = SafeJsonInteger(effect.value(QStringLiteral("peer_id")));
+	if (pluginId.isEmpty() || pluginId.size() > 128 || !peerId || *peerId <= 0) {
+		return;
+	}
+	RCManager::getInstance().clearPluginBadge(pluginId, *peerId);
+}
+
+void ApplyProfileBadgeClearPluginEffect(const QJsonObject &effect) {
+	const auto pluginId = effect.value(QStringLiteral("plugin_id")).toString();
+	if (pluginId.isEmpty() || pluginId.size() > 128) {
+		return;
+	}
+	RCManager::getInstance().clearPluginBadges(pluginId);
 }
 
 namespace {
@@ -283,6 +600,53 @@ void RequestAlertDialogViewAction(
 	}, 30000);
 }
 
+Qt::Alignment PluginGravityAlignment(qint64 gravity) {
+	auto result = Qt::Alignment();
+	auto horizontal = int(gravity & 0x7);
+	if (gravity & 0x00800000) {
+		const auto direction = QGuiApplication::layoutDirection();
+		if (horizontal == 3) horizontal = (direction == Qt::RightToLeft) ? 5 : 3;
+		else if (horizontal == 5) horizontal = (direction == Qt::RightToLeft) ? 3 : 5;
+	}
+	if (horizontal == 1) result |= Qt::AlignHCenter;
+	else if (horizontal == 3) result |= Qt::AlignLeft;
+	else if (horizontal == 5) result |= Qt::AlignRight;
+	const auto vertical = int(gravity & 0x70);
+	if (vertical == 0x10) result |= Qt::AlignVCenter;
+	else if (vertical == 0x50) result |= Qt::AlignBottom;
+	else if (vertical == 0x30) result |= Qt::AlignTop;
+	return result;
+}
+
+void ApplyPluginTextSize(QWidget *widget, const QJsonObject &spec) {
+	const auto value = spec.value(QStringLiteral("text_size"));
+	if (!value.isDouble()) return;
+	const auto size = value.toDouble();
+	if (!std::isfinite(size) || size <= 0. || size > 1024.) return;
+	const auto unit = SafeJsonInteger(
+		spec.value(QStringLiteral("text_size_unit"))).value_or(2);
+	if (unit < 0 || unit > 5) return;
+	auto pixels = size;
+	const auto dpi = qMax(1, widget->logicalDpiY());
+	switch (unit) {
+	case 3: pixels = size * dpi / 72.; break;
+	case 4: pixels = size * dpi; break;
+	case 5: pixels = size * dpi / 25.4; break;
+	default: break;
+	}
+	if (!std::isfinite(pixels) || pixels <= 0. || pixels > 4096.) return;
+	auto font = widget->font();
+	font.setPointSizeF(pixels * 72. / dpi);
+	widget->setFont(font);
+}
+
+void ApplyPluginVisibility(QWidget *widget, qint64 visibility) {
+	auto policy = widget->sizePolicy();
+	policy.setRetainSizeWhenHidden(visibility == 4);
+	widget->setSizePolicy(policy);
+	widget->setVisible(visibility == 0);
+}
+
 QWidget *BuildAlertView(
 		const QJsonObject &spec,
 		qint64 dialogId,
@@ -319,6 +683,9 @@ QWidget *BuildAlertView(
 				views, depth + 1, count);
 			if (!child) continue;
 			const auto layoutSpec = childSpec.value(QStringLiteral("layout")).toObject();
+			const auto alignment = PluginGravityAlignment(
+				SafeJsonInteger(layoutSpec.value(QStringLiteral("gravity")))
+					.value_or(0));
 			const auto margins = layoutSpec.value(QStringLiteral("margins")).toArray();
 			if (margins.size() == 4) {
 				const auto left = margins.at(0).toInt();
@@ -335,7 +702,8 @@ QWidget *BuildAlertView(
 				}
 			}
 			childLayout->addWidget(child,
-				qMax(0, int(layoutSpec.value(QStringLiteral("weight")).toDouble())));
+				qMax(0, int(layoutSpec.value(QStringLiteral("weight")).toDouble())),
+				alignment);
 		}
 	} else if (type == QStringLiteral("scroll_view")) {
 		auto scroll = new QScrollArea();
@@ -348,12 +716,25 @@ QWidget *BuildAlertView(
 		}
 		widget = scroll;
 	} else if (type == QStringLiteral("image_view")) {
-		auto image = new QLabel(QStringLiteral("□"));
+		auto image = new PluginImageLabel();
 		image->setAlignment(Qt::AlignCenter);
 		image->setMinimumSize(48, 48);
+		image->setScaleType(spec.value(QStringLiteral("scale_type")).toInt(3));
+		image->setSourcePixmap(PluginImagePixmap(
+			spec.value(QStringLiteral("image_data"))));
+		const auto filter = SafeJsonInteger(
+			spec.value(QStringLiteral("color_filter")));
+		const auto modeValue = SafeJsonInteger(
+			spec.value(QStringLiteral("color_filter_mode")));
+		if (filter && *filter >= 0 && *filter <= 0xFFFFFFFFLL) {
+			image->setColorFilter(static_cast<QRgb>(*filter),
+				modeValue.value_or(5));
+		}
 		const auto radius = spec.value(QStringLiteral("round_radius")).toInt();
 		if (radius > 0) {
-			image->setStyleSheet(QStringLiteral("border-radius: %1px;").arg(radius));
+			image->setRoundRadius(radius);
+			AppendPluginViewStyle(image,
+				QStringLiteral("border-radius: %1px;").arg(radius));
 		}
 		widget = image;
 	} else if (type == QStringLiteral("check_box")) {
@@ -416,6 +797,18 @@ QWidget *BuildAlertView(
 	}
 	widget->setProperty("ayugramViewType", type);
 	views.insert(*id, widget);
+	widget->setProperty("ayugramDrawableStyle", PluginDrawableStyle(
+		spec.value(QStringLiteral("background"))));
+	const auto backgroundColor = SafeJsonInteger(
+		spec.value(QStringLiteral("background_color")));
+	widget->setProperty("ayugramBackgroundColor", backgroundColor
+		? QVariant::fromValue<qint64>(*backgroundColor)
+		: QVariant());
+	const auto textColor = SafeJsonInteger(spec.value(QStringLiteral("text_color")));
+	widget->setProperty("ayugramTextColor", textColor
+		? QVariant::fromValue<qint64>(*textColor)
+		: QVariant());
+	ApplyPluginViewStyle(widget);
 	const auto padding = spec.value(QStringLiteral("padding")).toArray();
 	if (padding.size() == 4) {
 		widget->setContentsMargins(padding.at(0).toInt(),
@@ -424,27 +817,17 @@ QWidget *BuildAlertView(
 	}
 	const auto enabled = spec.value(QStringLiteral("enabled"));
 	if (enabled.isBool()) widget->setEnabled(enabled.toBool());
-	const auto backgroundColor = SafeJsonInteger(
-		spec.value(QStringLiteral("background_color")));
-	if (backgroundColor && *backgroundColor >= 0
-		&& *backgroundColor <= 0xFFFFFFFFLL) {
-		widget->setStyleSheet(widget->styleSheet()
-			+ QStringLiteral("background-color: %1;").arg(
-				QColor::fromRgba(static_cast<QRgb>(*backgroundColor))
-					.name(QColor::HexArgb)));
-	}
 	const auto visibility = spec.value(QStringLiteral("visibility")).toInt(0);
-	widget->setVisible(visibility == 0);
+	ApplyPluginVisibility(widget, visibility);
 	const auto layout = spec.value(QStringLiteral("layout")).toObject();
 	const auto height = layout.value(QStringLiteral("height")).toInt(-2);
 	if (height > 0) widget->setFixedHeight(height);
 	const auto width = layout.value(QStringLiteral("width")).toInt(-2);
 	if (width > 0) widget->setFixedWidth(width);
-	const auto color = SafeJsonInteger(spec.value(QStringLiteral("text_color")));
-	if (color && *color >= 0 && *color <= 0xFFFFFFFFLL) {
-		widget->setStyleSheet(QStringLiteral("color: %1;").arg(
-			QColor::fromRgba(static_cast<QRgb>(*color)).name(QColor::HexArgb)));
-	}
+	auto sizePolicy = widget->sizePolicy();
+	if (width == -1) sizePolicy.setHorizontalPolicy(QSizePolicy::Expanding);
+	if (height == -1) sizePolicy.setVerticalPolicy(QSizePolicy::Expanding);
+	widget->setSizePolicy(sizePolicy);
 	if (auto checkbox = qobject_cast<QCheckBox*>(widget)) {
 		const auto tint = spec.value(QStringLiteral("button_tint")).toObject();
 		const auto colors = tint.value(QStringLiteral("colors")).toArray();
@@ -454,8 +837,7 @@ QWidget *BuildAlertView(
 			if (unchecked && checked
 				&& *unchecked >= 0 && *unchecked <= 0xFFFFFFFFLL
 				&& *checked >= 0 && *checked <= 0xFFFFFFFFLL) {
-				checkbox->setStyleSheet(checkbox->styleSheet()
-					+ QStringLiteral(
+				AppendPluginViewStyle(checkbox, QStringLiteral(
 						"QCheckBox::indicator:unchecked { background-color: %1; }"
 						"QCheckBox::indicator:checked { background-color: %2; }")
 						.arg(QColor::fromRgba(static_cast<QRgb>(*unchecked))
@@ -465,12 +847,7 @@ QWidget *BuildAlertView(
 			}
 		}
 	}
-	const auto size = spec.value(QStringLiteral("text_size"));
-	if (size.isDouble() && size.toDouble() > 0) {
-		auto font = widget->font();
-		font.setPointSizeF(size.toDouble());
-		widget->setFont(font);
-	}
+	ApplyPluginTextSize(widget, spec);
 	if (auto label = qobject_cast<QLabel*>(widget)) {
 		const auto multiplier = spec.value(
 			QStringLiteral("line_spacing_multiplier")).toDouble(1.0);
@@ -496,14 +873,8 @@ QWidget *BuildAlertView(
 	}
 	const auto gravity = spec.value(QStringLiteral("gravity"));
 	if (gravity.isDouble()) {
-		const auto value = gravity.toInt();
-		auto alignment = Qt::Alignment();
-		if ((value & 0x7) == 1) alignment |= Qt::AlignHCenter;
-		else if ((value & 0x7) == 3) alignment |= Qt::AlignLeft;
-		else if ((value & 0x7) == 5) alignment |= Qt::AlignRight;
-		if ((value & 0x70) == 0x10) alignment |= Qt::AlignVCenter;
-		else if ((value & 0x70) == 0x50) alignment |= Qt::AlignBottom;
-		else if ((value & 0x70) == 0x30) alignment |= Qt::AlignTop;
+		const auto alignment = PluginGravityAlignment(
+			SafeJsonInteger(gravity).value_or(0));
 		if (auto label = qobject_cast<QLabel*>(widget)) {
 			label->setAlignment(alignment);
 		} else if (auto button = qobject_cast<QPushButton*>(widget)) {
@@ -513,8 +884,8 @@ QWidget *BuildAlertView(
 				: (horizontal & Qt::AlignRight)
 				? QStringLiteral("right")
 				: QStringLiteral("center");
-			button->setStyleSheet(button->styleSheet()
-				+ QStringLiteral("\nQPushButton { text-align: %1; }").arg(textAlign));
+			AppendPluginViewStyle(button,
+				QStringLiteral("\nQPushButton { text-align: %1; }").arg(textAlign));
 		} else if (auto edit = qobject_cast<QLineEdit*>(widget)) {
 			edit->setAlignment(alignment);
 		}
@@ -813,7 +1184,7 @@ void UpdateAlertViewEffect(const QJsonObject &effect) {
 	if (enabled.isBool()) view->setEnabled(enabled.toBool());
 	const auto visibility = SafeJsonInteger(
 		effect.value(QStringLiteral("visibility")));
-	if (visibility) view->setVisible(*visibility == 0);
+	if (visibility) ApplyPluginVisibility(view, *visibility);
 	const auto checked = effect.value(QStringLiteral("checked"));
 	if (checked.isBool()) {
 		if (auto checkbox = qobject_cast<QCheckBox*>(view.data())) {
@@ -838,6 +1209,9 @@ void UpdateAlertViewEffect(const QJsonObject &effect) {
 			}
 		}
 	}
+	if (effect.contains(QStringLiteral("text_size"))) {
+		ApplyPluginTextSize(view, effect);
+	}
 	const auto padding = effect.value(QStringLiteral("padding")).toArray();
 	if (padding.size() == 4) {
 		view->setContentsMargins(padding.at(0).toInt(), padding.at(1).toInt(),
@@ -845,14 +1219,8 @@ void UpdateAlertViewEffect(const QJsonObject &effect) {
 	}
 	const auto gravity = effect.value(QStringLiteral("gravity"));
 	if (gravity.isDouble()) {
-		const auto value = gravity.toInt();
-		auto alignment = Qt::Alignment();
-		if ((value & 0x7) == 1) alignment |= Qt::AlignHCenter;
-		else if ((value & 0x7) == 3) alignment |= Qt::AlignLeft;
-		else if ((value & 0x7) == 5) alignment |= Qt::AlignRight;
-		if ((value & 0x70) == 0x10) alignment |= Qt::AlignVCenter;
-		else if ((value & 0x70) == 0x50) alignment |= Qt::AlignBottom;
-		else if ((value & 0x70) == 0x30) alignment |= Qt::AlignTop;
+		const auto alignment = PluginGravityAlignment(
+			SafeJsonInteger(gravity).value_or(0));
 		if (auto label = qobject_cast<QLabel*>(view.data())) {
 			label->setAlignment(alignment);
 		} else if (auto button = qobject_cast<QPushButton*>(view.data())) {
@@ -862,8 +1230,8 @@ void UpdateAlertViewEffect(const QJsonObject &effect) {
 				: (horizontal & Qt::AlignRight)
 				? QStringLiteral("right")
 				: QStringLiteral("center");
-			button->setStyleSheet(button->styleSheet()
-				+ QStringLiteral("\nQPushButton { text-align: %1; }").arg(textAlign));
+			AppendPluginViewStyle(button,
+				QStringLiteral("\nQPushButton { text-align: %1; }").arg(textAlign));
 		} else if (auto edit = qobject_cast<QLineEdit*>(view.data())) {
 			edit->setAlignment(alignment);
 		}
@@ -877,8 +1245,57 @@ void UpdateAlertViewEffect(const QJsonObject &effect) {
 	}
 	const auto color = SafeJsonInteger(effect.value(QStringLiteral("text_color")));
 	if (color && *color >= 0 && *color <= 0xFFFFFFFFLL) {
-		view->setStyleSheet(QStringLiteral("color: %1;").arg(
-			QColor::fromRgba(static_cast<QRgb>(*color)).name(QColor::HexArgb)));
+		view->setProperty("ayugramTextColor", QVariant::fromValue<qint64>(*color));
+		ApplyPluginViewStyle(view);
+	}
+	if (effect.contains(QStringLiteral("background"))) {
+		view->setProperty("ayugramDrawableStyle", PluginDrawableStyle(
+			effect.value(QStringLiteral("background"))));
+	}
+	if (effect.contains(QStringLiteral("background_color"))) {
+		const auto background = SafeJsonInteger(
+			effect.value(QStringLiteral("background_color")));
+		view->setProperty("ayugramBackgroundColor", background
+			? QVariant::fromValue<qint64>(*background)
+			: QVariant());
+	}
+	if (effect.contains(QStringLiteral("background"))
+		|| effect.contains(QStringLiteral("background_color"))) {
+		ApplyPluginViewStyle(view);
+	}
+	if (auto image = dynamic_cast<PluginImageLabel*>(view.data())) {
+		const auto imageData = effect.value(QStringLiteral("image_data"));
+		if (effect.contains(QStringLiteral("image_data"))) {
+			if (imageData.isNull()) {
+				image->setSourcePixmap(QPixmap());
+				image->setText(QStringLiteral("□"));
+			} else if (imageData.isString()) {
+				const auto pixmap = PluginImagePixmap(imageData);
+				if (!pixmap.isNull()) {
+					image->setText(QString());
+					image->setSourcePixmap(pixmap);
+				}
+			}
+		}
+		const auto scaleType = SafeJsonInteger(
+			effect.value(QStringLiteral("scale_type")));
+		if (scaleType) image->setScaleType(int(*scaleType));
+		const auto roundRadius = SafeJsonInteger(
+			effect.value(QStringLiteral("round_radius")));
+		if (roundRadius) image->setRoundRadius(int(std::clamp(
+			*roundRadius, qint64(0), qint64(2048))));
+		if (effect.contains(QStringLiteral("color_filter"))) {
+			const auto color = SafeJsonInteger(
+				effect.value(QStringLiteral("color_filter")));
+			const auto mode = SafeJsonInteger(
+				effect.value(QStringLiteral("color_filter_mode")));
+			if (color && *color >= 0 && *color <= 0xFFFFFFFFLL) {
+				image->setColorFilter(static_cast<QRgb>(*color),
+					mode.value_or(5));
+			} else {
+				image->setColorFilter(std::nullopt, 5);
+			}
+		}
 	}
 }
 
@@ -939,7 +1356,7 @@ void CompleteRpcRequest(
 	if (!worker) return;
 	auto message = QJsonObject{
 		{"op", "request_result"},
-		{"request_id", double(requestId)},
+		{"rpc_request_id", double(requestId)},
 	};
 	if (error.isEmpty()) {
 		message.insert(QStringLiteral("response"), std::move(response));
@@ -1274,6 +1691,37 @@ void ApplyRpcRequestEffect(Worker *worker, const QJsonObject &effect) {
 			auto fullChat = QJsonObject();
 			fullChat.insert(QStringLiteral("participants_count"), count);
 			complete(QJsonObject{{QStringLiteral("full_chat"), fullChat}});
+		}).fail([complete](const MTP::Error &error) {
+			complete({}, error.type());
+		}).send();
+	} else if (method == QStringLiteral("channels.joinChannel")) {
+		const auto channelId = SafeJsonInteger(
+			params.value(QStringLiteral("channel_id")));
+		bool hashValid = false;
+		const auto accessHash = params.value(QStringLiteral("access_hash"))
+			.toString().toLongLong(&hashValid);
+		if (!channelId || *channelId <= 0 || !hashValid) {
+			complete({}, QStringLiteral("CHANNEL_INVALID"));
+			return;
+		}
+		using JoinFlag = MTPchannels_JoinChannel::Flag;
+		session->api().request(MTPchannels_JoinChannel(
+			MTP_flags(JoinFlag(0)),
+			MTP_inputChannel(MTP_long(*channelId), MTP_long(accessHash))
+		)).done([complete, session](const MTPmessages_ChatInviteJoinResult &result) {
+			result.match([session](const MTPDmessages_chatInviteJoinResultOk &data) {
+				session->api().applyUpdates(data.vupdates());
+			}, [](const MTPDmessages_chatInviteJoinResultWebView &) {
+			});
+			mtpBuffer serialized;
+			result.write(serialized);
+			if (serialized.isEmpty()) {
+				complete({}, QStringLiteral("EMPTY_RESPONSE"));
+				return;
+			}
+			const auto *from = serialized.constData();
+			complete(QJsonObject{{QStringLiteral("__tl_dump__"),
+				MTP::details::DumpToText(from, from + serialized.size())}});
 		}).fail([complete](const MTP::Error &error) {
 			complete({}, error.type());
 		}).send();

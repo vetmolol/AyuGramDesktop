@@ -66,6 +66,8 @@ public:
 		TimeId scheduleRepeatPeriod = 0;
 		std::optional<int> views;
 		std::optional<int> replies;
+		std::optional<QString> viewsText;
+		std::optional<QString> repliesText;
 		std::optional<int> forwardsCount;
 		Flags flags;
 	};

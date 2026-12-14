@@ -1457,7 +1457,7 @@ class AccountInstance:
 
 
 class InputChannel:
-	def __init__(self, channel_id, access_hash):
+	def __init__(self, channel_id=0, access_hash=0):
 		self.channel_id = channel_id
 		self.access_hash = int(access_hash)
 
@@ -1772,6 +1772,15 @@ class _DesktopTheme:
 		"key_dialogTextBlack": 0xFF202124,
 		"key_dialogTextHint": 0xFF777777,
 		"key_dialogTextLink": 0xFF3390EC,
+		"key_dialogButton": 0xFF3390EC,
+		"key_dialogButtonSelector": 0x193390EC,
+		"key_text_RedBold": 0xFFE53935,
+		"key_text_RedRegular": 0xFFE53935,
+		"key_text_Blue": 0xFF3390EC,
+		"key_text_Blue2": 0xFF3390EC,
+		"key_windowBackgroundWhiteBlueIcon": 0xFF3390EC,
+		"key_windowBackgroundWhiteBlueText": 0xFF3390EC,
+		"key_windowBackgroundWhiteGrayText": 0xFF707579,
 		"key_checkbox": 0xFF8A8A8A,
 		"key_checkboxCheck": 0xFF3390EC,
 	}
@@ -1799,6 +1808,10 @@ class TLRequest(TLObject):
 
 class _GetFullChannel(TLRequest):
 	method = "channels.getFullChannel"
+
+
+class _JoinChannel(TLRequest):
+	method = "channels.joinChannel"
 
 
 class _GetFullChat(TLRequest):
@@ -3539,6 +3552,33 @@ class _AndroidBuild:
 
 
 class _DesktopLocaleController:
+	@staticmethod
+	def formatShortNumber(number, _rounded=None):
+		"""Format Telegram-style compact counts for Python plugin shims."""
+		try:
+			value = int(number)
+		except (TypeError, ValueError, OverflowError):
+			return str(number)
+		absolute = abs(value)
+		if absolute < 1_000:
+			return str(value)
+		for threshold, suffix in ((1_000_000_000, "B"),
+				(1_000_000, "M"), (1_000, "K")):
+			if absolute >= threshold:
+				scaled = value / threshold
+				return f"{scaled:.1f}".rstrip("0").rstrip(".") + suffix
+		return str(value)
+
+	@staticmethod
+	def formatUserStatus(_current_time, user, _is_online, _is_hidden, _is_premium):
+		"""Provide a conservative status string for shim-based plugin hooks."""
+		if UserObject.isDeleted(user):
+			return "last seen a long time ago"
+		status = UserObject._value(user, "status")
+		if isinstance(status, str) and status:
+			return status
+		return "last seen recently"
+
 	class _Locale:
 		@staticmethod
 		def getLanguage():
@@ -3553,10 +3593,38 @@ class _DesktopLocaleController:
 		return self._Locale()
 
 
+class _DesktopDialogCell:
+	"""Semantic bridge for a Java name lookup used while painting dialog rows."""
+
+	@staticmethod
+	def buildLayout(user):
+		return UserObject.getUserName(user)
+
+
+class _DesktopTLRPCMessage:
+	"""Small Java-message facade used by partial hooks on message views."""
+	views: int
+
+	def __init__(self, views=0):
+		self.views = int(views)
+
+
+class _DesktopChatMessageCell:
+	"""Bridge the Android time-layout method's read of Message.views."""
+
+	@staticmethod
+	def measureTime(message_object):
+		return message_object.messageOwner.views
+
+
 class _DesktopImageLocation:
 	@staticmethod
 	def getForDocument(document):
 		return SimpleNamespace(document=document)
+
+	@staticmethod
+	def getForPath(path):
+		return SimpleNamespace(path=os.fspath(path))
 
 
 class _DesktopRlottieImageView(ImageView):
@@ -5940,6 +6008,7 @@ def install_modules():
 	tgnet = package("org.telegram.tgnet")
 	ui = package("org.telegram.ui")
 	actionbar = package("org.telegram.ui.ActionBar")
+	cells = package("org.telegram.ui.Cells")
 	components = package("org.telegram.ui.Components")
 	premium = package("org.telegram.ui.Components.Premium")
 	gifts = package("org.telegram.ui.Gifts")
@@ -5950,6 +6019,9 @@ def install_modules():
 	telegram.tgnet = tgnet
 	telegram.ui = ui
 	ui.ActionBar = actionbar
+	ui.Cells = cells
+	cells.DialogCell = _DesktopDialogCell
+	cells.ChatMessageCell = _DesktopChatMessageCell
 	ui.Components = components
 	components.Premium = premium
 	ui.Gifts = gifts
@@ -5996,6 +6068,7 @@ def install_modules():
 	ui.LaunchActivity = LaunchActivity
 	tgnet.ConnectionsManager = ConnectionsManager
 	tgnet.TLRPC = SimpleNamespace(
+		Message=_DesktopTLRPCMessage,
 		TL_channels_getFullChannel=_GetFullChannel,
 		TL_messages_getFullChat=_GetFullChat,
 		TL_users_getFullUser=_GetFullUser,
@@ -6067,6 +6140,7 @@ def install_modules():
 		TL_channels_deleteMessages=_DeleteChannelMessages,
 		TL_channels_getParticipant=_GetChannelParticipant,
 		TL_channels_getParticipants=_GetChannelParticipants,
+		TL_channels_joinChannel=_JoinChannel,
 		TL_contact=TLContact,
 		TL_channelParticipantsRecent=_channel_participants_filter("recent"),
 		TL_channelParticipantsAdmins=_channel_participants_filter("admins"),
@@ -6283,6 +6357,7 @@ def install_modules():
 		"com.exteragram.messenger.plugins.ui.components")
 	exteragram_models = package("com.exteragram.messenger.plugins.models")
 	elyxcore = package("elyxcore")
+	elyxcore.__path__ = [str(Path(__file__).resolve().parent / "elyxcore")]
 	elyx_plugin_module = package("elyxcore._plugin")
 	elyx_engine_module = package("elyxcore._plugin_engine")
 	com.exteragram = exteragram
@@ -6301,6 +6376,8 @@ def install_modules():
 	exteragram_plugins_ui.PluginSettingsActivity = _DesktopPluginSettingsActivity
 	exteragram_plugins_ui_components.InstallPluginBottomSheet = (
 		_DesktopInstallPluginBottomSheet)
+	from exteragram_badges import install_modules as install_badge_modules
+	install_badge_modules(package)
 	elyxcore._plugin = elyx_plugin_module
 	elyxcore._plugin_engine = elyx_engine_module
 	elyxcore.ElyxPlugin = _DesktopElyxPlugin
@@ -6309,6 +6386,21 @@ def install_modules():
 	elyx_engine_module.ElyxEngine = _DesktopElyxEngine
 	_DesktopElyxEngine.instance = _DesktopElyxEngine(
 		_DesktopPluginsController.getInstance())
+	from elyxcore.assets import (
+		Asset, AssetNotFoundException, Assets, AssetsDirNotFoundException)
+	from elyxcore.localization import Strings
+	from elyxcore.settings import SettingsController
+	from elyxcore.utils import LazyDict, gen, gen2, mvel_execute
+	elyxcore.Asset = Asset
+	elyxcore.AssetNotFoundException = AssetNotFoundException
+	elyxcore.Assets = Assets
+	elyxcore.AssetsDirNotFoundException = AssetsDirNotFoundException
+	elyxcore.Strings = Strings
+	elyxcore.SettingsController = SettingsController
+	elyxcore.LazyDict = LazyDict
+	elyxcore.gen = gen
+	elyxcore.gen2 = gen2
+	elyxcore.mvel_execute = mvel_execute
 	return ("org", "org.telegram", "org.telegram.messenger", "org.telegram.tgnet",
 		"org.telegram.ui", "org.telegram.ui.ActionBar", "java", "java.lang",
 		"java.util", "java.io", "java.net",

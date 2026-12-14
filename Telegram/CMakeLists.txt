@@ -96,15 +96,18 @@ set_target_properties(Telegram PROPERTIES AUTOMOC ON)
 # Keep the Python compatibility worker with the application build. Plugins
 # themselves and the registry remain in the user's data directory.
 set(ayu_plugin_worker_dir "${CMAKE_CURRENT_SOURCE_DIR}/../plugins/compat")
-add_custom_command(TARGET Telegram POST_BUILD
+add_custom_target(ayu_plugin_runtime ALL
     COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:Telegram>/modules/plugins/compat/ui"
     COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:Telegram>/modules/plugins/compat/extera_utils"
+    COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:Telegram>/modules/plugins/compat/elyxcore"
     COMMAND ${CMAKE_COMMAND} -E copy_if_different
         "${ayu_plugin_worker_dir}/base_plugin.py"
+        "${ayu_plugin_worker_dir}/_sdk_version.py"
         "${ayu_plugin_worker_dir}/android_telegram.py"
         "${ayu_plugin_worker_dir}/android_utils.py"
         "${ayu_plugin_worker_dir}/android_views.py"
         "${ayu_plugin_worker_dir}/windows_dns_sd.py"
+        "${ayu_plugin_worker_dir}/exteragram_badges.py"
         "${ayu_plugin_worker_dir}/hook_utils.py"
         "${ayu_plugin_worker_dir}/xposed.py"
         "${ayu_plugin_worker_dir}/file_utils.py"
@@ -115,6 +118,8 @@ add_custom_command(TARGET Telegram POST_BUILD
         "${ayu_plugin_worker_dir}/tl_shims.py"
         "${ayu_plugin_worker_dir}/desktop_effects.py"
         "${ayu_plugin_worker_dir}/text_formatting.py"
+        "${ayu_plugin_worker_dir}/markdown_utils.py"
+        "${ayu_plugin_worker_dir}/elyx.py"
         "${ayu_plugin_worker_dir}/log_utils.py"
         "${ayu_plugin_worker_dir}/registry.py"
         "${ayu_plugin_worker_dir}/runtime.py"
@@ -135,8 +140,16 @@ add_custom_command(TARGET Telegram POST_BUILD
         "${ayu_plugin_worker_dir}/extera_utils/text_formatting.py"
         "${ayu_plugin_worker_dir}/extera_utils/classes.py"
         "$<TARGET_FILE_DIR:Telegram>/modules/plugins/compat/extera_utils"
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+        "${ayu_plugin_worker_dir}/elyxcore/__init__.py"
+        "${ayu_plugin_worker_dir}/elyxcore/assets.py"
+        "${ayu_plugin_worker_dir}/elyxcore/localization.py"
+        "${ayu_plugin_worker_dir}/elyxcore/settings.py"
+        "${ayu_plugin_worker_dir}/elyxcore/utils.py"
+        "$<TARGET_FILE_DIR:Telegram>/modules/plugins/compat/elyxcore"
     VERBATIM
 )
+add_dependencies(Telegram ayu_plugin_runtime)
 
 target_link_libraries(Telegram
 PRIVATE
@@ -3498,6 +3511,31 @@ endif()
 
 set_target_properties(Telegram PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${output_folder})
 
+# Elyx assets need the same QtSvg renderer used by AyuGram's native UI. Keep
+# this small helper beside the application so the isolated Python plugin
+# worker can rasterize SVGs without shipping a second rendering stack.
+find_package(Qt6QOffscreenIntegrationPlugin 6.12 REQUIRED CONFIG
+    PATHS "${Qt6Gui_DIR}"
+    NO_DEFAULT_PATH
+)
+add_executable(AyuPluginAssetRenderer
+    "${CMAKE_CURRENT_SOURCE_DIR}/../plugins/compat/asset_renderer/main.cpp"
+)
+set_target_properties(AyuPluginAssetRenderer PROPERTIES
+    OUTPUT_NAME ayu_plugin_asset_renderer
+)
+set_target_properties(AyuPluginAssetRenderer PROPERTIES
+    RUNTIME_OUTPUT_DIRECTORY "$<TARGET_FILE_DIR:Telegram>"
+)
+target_link_libraries(AyuPluginAssetRenderer PRIVATE
+	Qt6::Core
+	Qt6::Gui
+	Qt6::Svg
+    Qt6::QOffscreenIntegrationPlugin
+    Qt6::QOffscreenIntegrationPlugin_init
+)
+add_dependencies(Telegram AyuPluginAssetRenderer)
+
 if (MSVC)
     target_link_libraries(Telegram
     PRIVATE
@@ -3719,7 +3757,7 @@ if (LINUX AND DESKTOP_APP_USE_PACKAGED)
     configure_file("../lib/xdg/com.ayugram.desktop.service" "${CMAKE_CURRENT_BINARY_DIR}/com.ayugram.desktop.service" @ONLY)
     configure_file("../lib/xdg/com.ayugram.desktop.metainfo.xml" "${CMAKE_CURRENT_BINARY_DIR}/com.ayugram.desktop.metainfo.xml" @ONLY)
     generate_appstream_changelog(Telegram "${CMAKE_SOURCE_DIR}/changelog.txt" "${CMAKE_CURRENT_BINARY_DIR}/com.ayugram.desktop.metainfo.xml")
-    install(TARGETS Telegram RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}" BUNDLE DESTINATION "${CMAKE_INSTALL_BINDIR}")
+    install(TARGETS Telegram AyuPluginAssetRenderer RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}" BUNDLE DESTINATION "${CMAKE_INSTALL_BINDIR}")
     install(FILES "Resources/art/icon16.png" DESTINATION "${CMAKE_INSTALL_DATAROOTDIR}/icons/hicolor/16x16/apps" RENAME "com.ayugram.desktop.png")
     install(FILES "Resources/art/icon16@2x.png" DESTINATION "${CMAKE_INSTALL_DATAROOTDIR}/icons/hicolor/16x16@2/apps" RENAME "com.ayugram.desktop.png")
     install(FILES "Resources/art/icon32.png" DESTINATION "${CMAKE_INSTALL_DATAROOTDIR}/icons/hicolor/32x32/apps" RENAME "com.ayugram.desktop.png")

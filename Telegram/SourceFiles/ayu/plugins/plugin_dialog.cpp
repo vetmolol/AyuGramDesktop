@@ -246,6 +246,68 @@ QString TelegramPluginSuffix(const QString &name) {
 		? suffix : QString();
 }
 
+void ApplyPluginManagerStyle(QWidget *widget) {
+	const auto palette = widget->palette();
+	const auto window = palette.color(QPalette::Window).name();
+	const auto base = palette.color(QPalette::Base).name();
+	const auto text = palette.color(QPalette::Text).name();
+	const auto muted = palette.color(QPalette::PlaceholderText).name();
+	const auto border = palette.color(QPalette::Mid).name();
+	const auto accent = palette.color(QPalette::Highlight).name();
+	const auto onAccent = palette.color(QPalette::HighlightedText).name();
+	widget->setStyleSheet(QStringLiteral(
+		"QDialog { background: %1; color: %2; }"
+		"QLabel#pluginTitle { font-size: 20px; font-weight: 600; }"
+		"QLabel#pluginSubtitle, QLabel#pluginStatus { color: %3; }"
+		"QLineEdit#pluginSearch { background: %4; color: %2; border: 1px solid %5;"
+		" border-radius: 9px; padding: 9px 12px; }"
+		"QListWidget#pluginList { background: transparent; border: none; }"
+		"QFrame#pluginCard { background: %4; border: 1px solid %5; border-radius: 10px; }"
+		"QPushButton { padding: 7px 12px; border-radius: 7px; }"
+		"QPushButton#primaryButton { background: %6; color: %7; border: none;"
+		" font-weight: 600; padding: 8px 14px; }"
+		).arg(window, text, muted, base, border, accent, onAccent));
+}
+
+QWidget *CreatePluginCatalogCard(QWidget *parent, const QString &name,
+		const QString &version, const QString &author, const QString &description) {
+	auto card = new QFrame(parent);
+	card->setObjectName(QStringLiteral("pluginCard"));
+	card->setAttribute(Qt::WA_TransparentForMouseEvents);
+	auto row = new QHBoxLayout(card);
+	row->setContentsMargins(14, 12, 14, 12);
+	row->setSpacing(12);
+	auto avatar = new QLabel(name.left(1).toUpper(), card);
+	avatar->setAlignment(Qt::AlignCenter);
+	avatar->setFixedSize(42, 42);
+	const auto palette = parent->palette();
+	avatar->setStyleSheet(QStringLiteral(
+		"border-radius: 21px; font-size: 17px; font-weight: 600;"
+		" background: %1; color: %2;").arg(
+		palette.color(QPalette::Highlight).name(),
+		palette.color(QPalette::HighlightedText).name()));
+	row->addWidget(avatar);
+	auto textColumn = new QVBoxLayout();
+	textColumn->setSpacing(3);
+	auto title = new QLabel(name, card);
+	title->setStyleSheet(QStringLiteral("font-weight: 600; font-size: 14px;"));
+	textColumn->addWidget(title);
+	auto details = new QLabel(author
+		+ (version.isEmpty() ? QString() : QStringLiteral("  ·  v") + version), card);
+	details->setStyleSheet(QStringLiteral("color: %1;").arg(
+		palette.color(QPalette::PlaceholderText).name()));
+	textColumn->addWidget(details);
+	if (!description.isEmpty()) {
+		auto summary = new QLabel(description.left(180), card);
+		summary->setWordWrap(true);
+		summary->setStyleSheet(QStringLiteral("color: %1;").arg(
+			palette.color(QPalette::PlaceholderText).name()));
+		textColumn->addWidget(summary);
+	}
+	row->addLayout(textColumn, 1);
+	return card;
+}
+
 class CatalogDialog final : public QDialog {
 public:
 	CatalogDialog(Manager *manager, QString workingDirectory, std::function<void()> installed)
@@ -254,9 +316,18 @@ public:
 	, _installed(std::move(installed)) {
 		setAttribute(Qt::WA_DeleteOnClose);
 		setWindowTitle(QStringLiteral("Каталог плагинов exteraGram"));
-		resize(680, 480);
+		setMinimumSize(680, 500);
+		resize(780, 620);
 		auto layout = new QVBoxLayout(this);
-		layout->addWidget(new QLabel(QStringLiteral("Добавляйте Git-репозитории с extera-plugins.json или публичные Telegram-каналы со ссылками exteraGram и устанавливайте плагины из каталога."), this));
+		layout->setContentsMargins(22, 20, 22, 18);
+		layout->setSpacing(12);
+		auto title = new QLabel(QStringLiteral("Каталог плагинов"), this);
+		title->setObjectName(QStringLiteral("pluginTitle"));
+		auto subtitle = new QLabel(
+			QStringLiteral("Репозитории exteraGram и публичные Telegram-каналы"), this);
+		subtitle->setObjectName(QStringLiteral("pluginSubtitle"));
+		layout->addWidget(title);
+		layout->addWidget(subtitle);
 		auto repositoryRow = new QHBoxLayout();
 		_repositories = new QComboBox(this);
 		auto add = new QPushButton(QStringLiteral("Добавить репозиторий"), this);
@@ -268,11 +339,18 @@ public:
 		repositoryRow->addWidget(refresh);
 		layout->addLayout(repositoryRow);
 		_status = new QLabel(QStringLiteral("Добавьте репозиторий, чтобы загрузить каталог."), this);
+		_status->setObjectName(QStringLiteral("pluginStatus"));
+		_status->setWordWrap(true);
 		layout->addWidget(_status);
 		_plugins = new QListWidget(this);
+		_plugins->setObjectName(QStringLiteral("pluginList"));
+		_plugins->setFrameShape(QFrame::NoFrame);
+		_plugins->setSpacing(8);
 		layout->addWidget(_plugins, 1);
 		auto install = new QPushButton(QStringLiteral("Установить выбранный плагин"), this);
+		install->setObjectName(QStringLiteral("primaryButton"));
 		layout->addWidget(install);
+		ApplyPluginManagerStyle(this);
 		connect(add, &QPushButton::clicked, this, [this] { addRepository(); });
 		connect(remove, &QPushButton::clicked, this, [this] { removeRepository(); });
 		connect(refresh, &QPushButton::clicked, this, [this] { loadRepository(); });
@@ -589,6 +667,16 @@ private:
 							item->setData(Qt::UserRole, metadata);
 							item->setData(Qt::UserRole + 1, index);
 							item->setData(Qt::UserRole + 2, true);
+							item->setSizeHint(QSize(0,
+								metadata.value(QStringLiteral("description")).toString().isEmpty()
+									? 72 : 98));
+							guard->_plugins->setItemWidget(item, CreatePluginCatalogCard(
+								guard->_plugins,
+								metadata.value(QStringLiteral("name")).toString(id),
+								version,
+								metadata.value(QStringLiteral("author")).toString(
+									QStringLiteral("Автор не указан")),
+								metadata.value(QStringLiteral("description")).toString()));
 						}
 					}
 					guard->inspectChannelFiles(session, username, generation, index + 1);
@@ -685,9 +773,16 @@ private:
 				auto item = new QListWidgetItem(QStringLiteral("%1  ·  %2  ·  %3")
 					.arg(name, entry.value(QStringLiteral("version")).toString(),
 						entry.value(QStringLiteral("author")).toString(QStringLiteral("автор не указан"))), _plugins);
-				item->setToolTip(entry.value(QStringLiteral("description")).toString());
+				const auto description = entry.value(QStringLiteral("description")).toString();
+				const auto version = entry.value(QStringLiteral("version")).toString();
+				const auto author = entry.value(QStringLiteral("author")).toString(
+					QStringLiteral("Автор не указан"));
+				item->setToolTip(description);
 				item->setData(Qt::UserRole, entry);
 				item->setData(Qt::UserRole + 1, fileUrl.toString(QUrl::FullyEncoded));
+				item->setSizeHint(QSize(0, description.isEmpty() ? 72 : 98));
+				_plugins->setItemWidget(item, CreatePluginCatalogCard(
+					_plugins, name, version, author, description));
 			}
 		});
 	}
@@ -964,35 +1059,64 @@ public:
 	: _manager(manager), _workingDirectory(std::move(workingDirectory)) {
 		setAttribute(Qt::WA_DeleteOnClose);
 		setWindowTitle(QStringLiteral("Плагины"));
-		resize(560, 420);
+		setMinimumSize(640, 480);
+		resize(760, 600);
 		auto layout = new QVBoxLayout(this);
-		layout->addWidget(new QLabel(QStringLiteral("Плагины exteraGram для AyuGram"), this));
+		layout->setContentsMargins(22, 20, 22, 18);
+		layout->setSpacing(12);
+		auto header = new QHBoxLayout();
+		auto heading = new QVBoxLayout();
+		auto title = new QLabel(QStringLiteral("Плагины"), this);
+		title->setObjectName(QStringLiteral("pluginTitle"));
+		auto subtitle = new QLabel(
+			QStringLiteral("Совместимые плагины exteraGram"), this);
+		subtitle->setObjectName(QStringLiteral("pluginSubtitle"));
+		heading->setSpacing(2);
+		heading->addWidget(title);
+		heading->addWidget(subtitle);
+		header->addLayout(heading, 1);
+		auto add = new QPushButton(QStringLiteral("Установить"), this);
+		add->setObjectName(QStringLiteral("primaryButton"));
+		auto catalog = new QPushButton(QStringLiteral("Каталог"), this);
+		header->addWidget(add);
+		header->addWidget(catalog);
+		layout->addLayout(header);
+		_search = new QLineEdit(this);
+		_search->setObjectName(QStringLiteral("pluginSearch"));
+		_search->setClearButtonEnabled(true);
+		_search->setPlaceholderText(QStringLiteral("Поиск по названию, автору или ID"));
+		layout->addWidget(_search);
+		_status = new QLabel(QStringLiteral("Загрузка списка плагинов…"), this);
+		_status->setObjectName(QStringLiteral("pluginStatus"));
+		_status->setWordWrap(true);
+		layout->addWidget(_status);
 		_list = new QListWidget(this);
+		_list->setObjectName(QStringLiteral("pluginList"));
+		_list->setFrameShape(QFrame::NoFrame);
+		_list->setSpacing(8);
+		_list->setUniformItemSizes(false);
 		layout->addWidget(_list);
 		auto buttons = new QHBoxLayout();
-		auto add = new QPushButton(QStringLiteral("Добавить"), this);
-		auto enable = new QPushButton(QStringLiteral("Включить"), this);
-		auto disable = new QPushButton(QStringLiteral("Выключить"), this);
-		auto settings = new QPushButton(QStringLiteral("Настройки"), this);
 		auto actions = new QPushButton(QStringLiteral("Действия"), this);
-		auto catalog = new QPushButton(QStringLiteral("Каталог"), this);
-		buttons->addWidget(add);
-		buttons->addWidget(enable);
-		buttons->addWidget(disable);
-		buttons->addWidget(settings);
+		buttons->addStretch(1);
 		buttons->addWidget(actions);
-		buttons->addWidget(catalog);
 		layout->addLayout(buttons);
+		ApplyPluginManagerStyle(this);
 		connect(add, &QPushButton::clicked, this, [this] { addPlugin(); });
-		connect(enable, &QPushButton::clicked, this, [this] { setEnabled(true); });
-		connect(disable, &QPushButton::clicked, this, [this] { setEnabled(false); });
-		connect(settings, &QPushButton::clicked, this, [this] { showSettings(); });
 		connect(actions, &QPushButton::clicked, this, [this] { showActions(); });
 		connect(catalog, &QPushButton::clicked, this, [this] {
 			auto window = new CatalogDialog(_manager, _workingDirectory, [guard = QPointer<Dialog>(this)] {
 				if (guard) guard->refresh();
 			});
 			window->show();
+		});
+		connect(_search, &QLineEdit::textChanged, this, [this](const QString &query) {
+			const auto needle = query.trimmed();
+			for (auto i = 0; i != _list->count(); ++i) {
+				auto item = _list->item(i);
+				item->setHidden(!item->data(Qt::UserRole + 1).toString()
+					.contains(needle, Qt::CaseInsensitive));
+			}
 		});
 	}
 
@@ -1002,26 +1126,124 @@ public:
 			if (!guard || !guard->check(response)) return;
 			guard->_list->clear();
 			const auto entries = response.value(QStringLiteral("result")).toObject();
+			auto enabledCount = 0;
 			for (auto it = entries.begin(); it != entries.end(); ++it) {
 				const auto entry = it.value().toObject();
 				const auto metadata = entry.value(QStringLiteral("metadata")).toObject();
 				const auto name = metadata.value(QStringLiteral("name")).toString(it.key());
 				const auto enabled = entry.value(QStringLiteral("enabled")).toBool();
+				if (enabled) ++enabledCount;
 				const auto compatibilityWarnings = entry.value(
 					QStringLiteral("compatibility_warnings")).toArray();
-				auto label = name + (enabled
-					? QStringLiteral(" — включён") : QStringLiteral(" — выключен"));
-				if (!compatibilityWarnings.isEmpty()) {
-					label += QStringLiteral(" — API требует проверки: %1")
-						.arg(compatibilityWarnings.size());
-				}
-				auto item = new QListWidgetItem(label, guard->_list);
+				auto item = new QListWidgetItem(guard->_list);
 				item->setData(Qt::UserRole, it.key());
+				const auto author = metadata.value(QStringLiteral("author")).toString(
+					QStringLiteral("Автор не указан"));
+				const auto version = metadata.value(QStringLiteral("version")).toString();
+				const auto searchText = name + QLatin1Char(' ') + author
+					+ QLatin1Char(' ') + it.key();
+				item->setData(Qt::UserRole + 1, searchText);
+				auto card = new QFrame(guard->_list);
+				card->setObjectName(QStringLiteral("pluginCard"));
+				auto row = new QHBoxLayout(card);
+				row->setContentsMargins(14, 12, 14, 12);
+				row->setSpacing(12);
+				auto avatar = new QLabel(name.left(1).toUpper(), card);
+				avatar->setAlignment(Qt::AlignCenter);
+				avatar->setFixedSize(42, 42);
+				avatar->setStyleSheet(QStringLiteral(
+					"border-radius: 21px; font-size: 17px; font-weight: 600;"
+					" background: %1; color: %2;").arg(
+					guard->palette().color(QPalette::Highlight).name(),
+					guard->palette().color(QPalette::HighlightedText).name()));
+				row->addWidget(avatar);
+				auto textColumn = new QVBoxLayout();
+				textColumn->setSpacing(3);
+				auto nameLabel = new QLabel(name, card);
+				nameLabel->setStyleSheet(QStringLiteral("font-weight: 600; font-size: 14px;"));
+				auto details = new QLabel(author
+					+ (version.isEmpty() ? QString() : QStringLiteral("  ·  v") + version)
+					+ QStringLiteral("  ·  ") + it.key(), card);
+				details->setStyleSheet(QStringLiteral("color: %1;").arg(
+					guard->palette().color(QPalette::PlaceholderText).name()));
+				textColumn->addWidget(nameLabel);
+				textColumn->addWidget(details);
+				if (!compatibilityWarnings.isEmpty()) {
+					auto warning = new QLabel(QStringLiteral("⚠ %1 предупреждений совместимости")
+						.arg(compatibilityWarnings.size()), card);
+					warning->setStyleSheet(QStringLiteral("color: #c47b00;"));
+					textColumn->addWidget(warning);
+				}
+				row->addLayout(textColumn, 1);
+				auto settings = new QPushButton(QStringLiteral("Настройки"), card);
+				settings->setEnabled(enabled);
+				row->addWidget(settings);
+				auto toggle = new QCheckBox(
+					enabled ? QStringLiteral("Включён") : QStringLiteral("Выключен"), card);
+				toggle->setChecked(enabled);
+				row->addWidget(toggle);
+				connect(settings, &QPushButton::clicked, guard, [guard, id = it.key()] {
+					if (guard) guard->showSettingsForId(id);
+				});
+				auto toggleGuard = QPointer<QCheckBox>(toggle);
+				auto settingsGuard = QPointer<QPushButton>(settings);
+				connect(toggle, &QCheckBox::toggled, guard,
+					[guard, id = it.key(), toggleGuard, settingsGuard](bool checked) {
+						if (!guard || !toggleGuard || !settingsGuard) return;
+						toggleGuard->setText(checked
+							? QStringLiteral("Включён") : QStringLiteral("Выключен"));
+						const auto settingsWasEnabled = settingsGuard->isEnabled();
+						auto restoreState = [toggleGuard, settingsGuard, checked,
+								settingsWasEnabled] {
+							if (!toggleGuard || !settingsGuard) return;
+							QSignalBlocker blocker(toggleGuard);
+							toggleGuard->setChecked(!checked);
+							toggleGuard->setText(checked
+								? QStringLiteral("Выключен") : QStringLiteral("Включён"));
+							toggleGuard->setEnabled(true);
+							settingsGuard->setEnabled(settingsWasEnabled);
+						};
+						toggleGuard->setEnabled(false);
+						settingsGuard->setEnabled(false);
+						auto finished = [guard, restoreState](QJsonObject result) {
+							if (!guard) return;
+							if (!guard->check(result)) {
+								restoreState();
+								return;
+							}
+							guard->refresh();
+						};
+						const auto accepted = checked
+							? guard->_manager->enable(id, finished)
+							: guard->_manager->disable(id, finished);
+						if (!accepted) {
+							restoreState();
+							QMessageBox::warning(guard, QStringLiteral("Плагины"),
+								QStringLiteral("Процесс плагинов не запущен."));
+						}
+					});
 				auto tooltip = entry.value(QStringLiteral("path")).toString();
 				for (const auto &warning : compatibilityWarnings) {
 					tooltip += QStringLiteral("\n• ") + warning.toString();
 				}
 				item->setToolTip(tooltip);
+				item->setSizeHint(QSize(0, compatibilityWarnings.isEmpty() ? 74 : 94));
+				guard->_list->setItemWidget(item, card);
+			}
+			guard->_status->setText(QStringLiteral("%1 плагинов  ·  %2 включено")
+				.arg(entries.size()).arg(enabledCount));
+			if (entries.isEmpty()) {
+				auto item = new QListWidgetItem(
+					QStringLiteral("Плагинов пока нет. Установите файл или откройте каталог."),
+					guard->_list);
+				item->setFlags(Qt::NoItemFlags);
+				item->setData(Qt::UserRole + 1, QString());
+			}
+			const auto needle = guard->_search->text().trimmed();
+			for (auto i = 0; i != guard->_list->count(); ++i) {
+				auto item = guard->_list->item(i);
+				item->setHidden(!item->data(Qt::UserRole + 1).toString()
+					.contains(needle, Qt::CaseInsensitive));
 			}
 		})) {
 			showError(QStringLiteral("Процесс плагинов не запущен."));
@@ -1063,24 +1285,6 @@ private:
 			}
 			guard->refresh();
 		})) showError(QStringLiteral("Процесс плагинов не запущен."));
-	}
-
-	void setEnabled(bool enabled) {
-		const auto item = _list->currentItem();
-		if (!item) return;
-		const auto id = item->data(Qt::UserRole).toString();
-		auto guard = QPointer<Dialog>(this);
-		auto callback = [guard](QJsonObject response) {
-			if (guard && guard->check(response)) guard->refresh();
-		};
-		const auto accepted = enabled ? _manager->enable(id, callback) : _manager->disable(id, callback);
-		if (!accepted) showError(QStringLiteral("Процесс плагинов не запущен."));
-	}
-
-	void showSettings() {
-		const auto item = _list->currentItem();
-		if (!item) return;
-		showSettingsForId(item->data(Qt::UserRole).toString());
 	}
 
 	void showSettingsForId(const QString &id) {
@@ -1521,7 +1725,9 @@ private:
 
 	Manager *_manager = nullptr;
 	QString _workingDirectory;
+	QLineEdit *_search = nullptr;
 	QListWidget *_list = nullptr;
+	QLabel *_status = nullptr;
 };
 
 } // namespace
@@ -1530,7 +1736,8 @@ void ShowManager(const QString &workingDirectory) {
 	bool started = false;
 	if (!EnsureStarted(workingDirectory, &started)) {
 		QMessageBox::warning(nullptr, QStringLiteral("Плагины"),
-			QStringLiteral("Не найден Python 3.11 или файлы системы плагинов."));
+			QStringLiteral("Не найден Python 3.11 или файлы системы плагинов. "
+				"Установите Python 3.11 или задайте AYUGRAM_PYTHON311."));
 		return;
 	}
 	const auto manager = Instance();

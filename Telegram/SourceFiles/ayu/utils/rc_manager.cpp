@@ -10,6 +10,115 @@
 #include <qjsondocument.h>
 #include <QTimer>
 
+#include <utility>
+#include <vector>
+
+void RCManager::setPluginBadge(
+		const QString &pluginId,
+		ID peerId,
+		int64 emojiStatusId,
+		const QString &text,
+		const QString &status) {
+	if (pluginId.isEmpty() || peerId <= 0 || emojiStatusId < 0) {
+		return;
+	}
+	auto entry = PluginBadgeEntry{
+		.badge = CustomBadge{ EmojiStatusId(emojiStatusId), text },
+		.status = status,
+		.generation = ++_pluginBadgeGeneration,
+	};
+	_pluginBadges[peerId].insert(pluginId, std::move(entry));
+	_pluginBadgeChanges.fire_copy(peerId);
+}
+
+void RCManager::clearPluginBadge(const QString &pluginId, ID peerId) {
+	const auto i = _pluginBadges.find(peerId);
+	if (i == _pluginBadges.end() || !i->second.remove(pluginId)) {
+		return;
+	}
+	if (i->second.isEmpty()) {
+		_pluginBadges.erase(i);
+	}
+	_pluginBadgeChanges.fire_copy(peerId);
+}
+
+void RCManager::clearPluginBadges(const QString &pluginId) {
+	if (pluginId.isEmpty()) {
+		return;
+	}
+	auto changed = std::vector<ID>();
+	for (auto i = _pluginBadges.begin(); i != _pluginBadges.end();) {
+		if (i->second.remove(pluginId)) {
+			changed.push_back(i->first);
+		}
+		if (i->second.isEmpty()) {
+			i = _pluginBadges.erase(i);
+		} else {
+			++i;
+		}
+	}
+	for (const auto peerId : changed) {
+		_pluginBadgeChanges.fire_copy(peerId);
+	}
+}
+
+CustomBadge RCManager::customBadge(ID peerId) const {
+	if (const auto i = _pluginBadges.find(peerId); i != _pluginBadges.end()) {
+		const auto *selected = static_cast<const PluginBadgeEntry*>(nullptr);
+		for (auto entry = i->second.cbegin(); entry != i->second.cend(); ++entry) {
+			if (entry->badge.emojiStatusId
+				&& (!selected || entry->generation > selected->generation)) {
+				selected = &entry.value();
+			}
+		}
+		if (selected) {
+			return selected->badge;
+		}
+	}
+	if (const auto i = _customBadges.find(peerId); i != _customBadges.end()) {
+		return i->second;
+	}
+	return {};
+}
+
+bool RCManager::hasCustomBadge(ID peerId) const {
+	if (const auto i = _pluginBadges.find(peerId); i != _pluginBadges.end()) {
+		for (auto entry = i->second.cbegin(); entry != i->second.cend(); ++entry) {
+			if (entry->badge.emojiStatusId) {
+				return true;
+			}
+		}
+	}
+	return _customBadges.contains(peerId);
+}
+
+bool RCManager::pluginDeveloper(ID peerId) const {
+	if (const auto i = _pluginBadges.find(peerId); i != _pluginBadges.end()) {
+		const auto *selected = static_cast<const PluginBadgeEntry*>(nullptr);
+		for (auto entry = i->second.cbegin(); entry != i->second.cend(); ++entry) {
+			if (!selected || entry->generation > selected->generation) {
+				selected = &entry.value();
+			}
+		}
+		return selected && selected->status == u"DEVELOPER"_q;
+	}
+	return false;
+}
+
+bool RCManager::pluginSupporter(ID peerId) const {
+	if (const auto i = _pluginBadges.find(peerId); i != _pluginBadges.end()) {
+		const auto *selected = static_cast<const PluginBadgeEntry*>(nullptr);
+		for (auto entry = i->second.cbegin(); entry != i->second.cend(); ++entry) {
+			if (!selected || entry->generation > selected->generation) {
+				selected = &entry.value();
+			}
+		}
+		return selected && (selected->status == u"SUPPORTER"_q
+			|| selected->status == u"DEVELOPER"_q);
+	}
+	return false;
+}
+
 namespace {
 
 constexpr auto kPrimaryUrl = "https://update.ayugram.one/rc/current/desktop2";

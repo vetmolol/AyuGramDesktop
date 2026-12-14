@@ -2,7 +2,9 @@
 
 #include "ayu/plugins/plugin_worker.h"
 
+#include <QtCore/QHash>
 #include <QtCore/QJsonArray>
+#include <QtCore/QJsonObject>
 #include <QtCore/QJsonValue>
 #include <QtCore/QList>
 #include <QtCore/QSet>
@@ -53,6 +55,14 @@ public:
 		QJsonArray args, bool global, Callback callback);
 	bool connectionStateChanged(int account, int state, Callback callback);
 	bool accountContextChanged(int account, QJsonObject context, Callback callback);
+	QString displayPeerName(int account, qint64 peerId, const QString &name,
+		std::function<void()> changed);
+	int displayMessageViews(int account, qint64 peerId, qint64 messageId,
+		int views, std::function<void()> changed);
+	QString displayUserStatus(int account, qint64 peerId,
+		const QString &status, std::function<void()> changed);
+	QString displayShortNumber(int account, qint64 peerId, qint64 messageId,
+		int number, const QString &formatted, std::function<void()> changed);
 	void stop();
 
 private:
@@ -61,6 +71,15 @@ private:
 
 	Worker _worker;
 	QSet<QString> _knownUnobservedEvents;
+	QHash<QString, QString> _peerNameCache;
+	QHash<QString, int> _peerNamePending;
+	QHash<QString, int> _messageViewsCache;
+	QHash<QString, int> _messageViewsPending;
+	QHash<QString, QString> _userStatusCache;
+	QHash<QString, int> _userStatusPending;
+	QHash<QString, QString> _shortNumberCache;
+	QHash<QString, int> _shortNumberPending;
+	int _hookGeneration = 0;
 	bool _hasIntentHandlers = false;
 };
 
