@@ -86,9 +86,14 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include <QtGui/QGuiApplication>
 #include <QtGui/QScreen>
 #include <QtGui/QWindow>
+#include <QtCore/QPointer>
+#include <QtCore/QJsonArray>
+#include <QtCore/QJsonObject>
 
 // AyuGram includes
 #include "ayu/ayu_settings.h"
+#include "ayu/plugins/plugin_manager.h"
+#include "ayu/plugins/plugin_service.h"
 #include "ayu/utils/telegram_helpers.h"
 #include "boxes/abstract_box.h"
 #include "styles/style_ayu_icons.h"
@@ -998,6 +1003,61 @@ void MainMenu::setupMenu() {
 				AyuSettings::getInstance().setStreamerMode(enabled);
 			},
 			streamerModeToggle->lifetime());
+	}
+
+	// ExteraGram exposes drawer_menu items in the main navigation drawer.
+	// Fetch them asynchronously so plugin code never blocks UI construction.
+	if (const auto manager = Ayu::Plugins::Instance(); manager->active()) {
+		auto context = Ayu::Plugins::BuildAccountContext(controller->session());
+		context.insert(QStringLiteral("menu_type"), QStringLiteral("drawer_menu"));
+		const auto guard = QPointer<MainMenu>(this);
+		manager->menuItems(QStringLiteral("drawer_menu"),
+			[guard, manager, context](QJsonObject response) {
+			if (!guard || !response.value(QStringLiteral("ok")).toBool()) {
+				return;
+			}
+			auto items = QVector<QJsonObject>();
+			for (const auto &value : response.value(
+					QStringLiteral("result")).toArray()) {
+				const auto item = value.toObject();
+				if (item.value(QStringLiteral("menu_type")).toString()
+						!= QStringLiteral("drawer_menu")
+					|| item.value(QStringLiteral("text")).toString().isEmpty()
+					|| item.value(QStringLiteral("plugin_id")).toString().isEmpty()
+					|| item.value(QStringLiteral("item_id")).toString().isEmpty()) {
+					continue;
+				}
+				items.push_back(item);
+			}
+			if (items.isEmpty()) {
+				return;
+			}
+			guard->_menu->add(object_ptr<Ui::PlainShadow>(guard->_menu),
+				{ 0, st::mainMenuSkip, 0, st::mainMenuSkip });
+			for (const auto &item : items) {
+				const auto pluginId = item.value(
+					QStringLiteral("plugin_id")).toString();
+				const auto itemId = item.value(
+					QStringLiteral("item_id")).toString();
+				const auto title = item.value(
+					QStringLiteral("text")).toString();
+				const auto button = AddButtonWithIcon(guard->_menu,
+					rpl::single(title), st::mainMenuButton,
+					{ &st::menuIconSettings });
+				button->setClickedCallback([manager, pluginId, itemId, context] {
+					if (!manager->active()) {
+						return;
+					}
+					manager->invokeMenuItem(pluginId, itemId, context, false,
+						[pluginId](QJsonObject result) {
+							if (!result.value(QStringLiteral("ok")).toBool()) {
+								qWarning() << "Plugin drawer action failed:" << pluginId
+									<< result.value(QStringLiteral("error")).toString();
+							}
+						});
+				});
+			}
+		}, std::move(context));
 	}
 }
 
