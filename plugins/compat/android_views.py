@@ -342,7 +342,21 @@ class View:
 		self.scroll_change_listener = _listener(listener, "onScrollChange")
 
 	def addOnLayoutChangeListener(self, listener):
-		self.layout_change_listeners.append(listener)
+		callback = _listener(listener, "onLayoutChange")
+		if callback is not None:
+			self.layout_change_listeners.append((listener, callback))
+
+	def removeOnLayoutChangeListener(self, listener):
+		self.layout_change_listeners = [entry for entry in self.layout_change_listeners
+			if entry[0] is not listener]
+
+	def dispatchLayoutChange(self, left, top, right, bottom,
+			old_left, old_top, old_right, old_bottom):
+		self.measured_width = max(0, right - left)
+		self.measured_height = max(0, bottom - top)
+		for _listener_object, callback in tuple(self.layout_change_listeners):
+			callback(self, left, top, right, bottom,
+				old_left, old_top, old_right, old_bottom)
 
 	def setOnLongClickListener(self, listener):
 		self.long_click_listener = (_listener(listener, "onLongClick")
@@ -377,7 +391,8 @@ class View:
 		return {"alpha": self.alpha, "scale_x": self.scale_x,
 			"scale_y": self.scale_y, "translation_x": self.translation_x,
 			"translation_y": self.translation_y,
-			"background": self._drawable_descriptor(self.background_drawable)}
+			"background": self._drawable_descriptor(self.background_drawable),
+			"layout_listener": bool(self.layout_change_listeners)}
 
 	def serialize(self, builder=None, depth=0):
 		if depth > 32:

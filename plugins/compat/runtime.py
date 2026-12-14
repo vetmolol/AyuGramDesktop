@@ -1157,8 +1157,8 @@ class PluginRuntime:
         if any(isinstance(index, bool) or not isinstance(index, int) or index < 0
                 for index in view_path):
             raise ValueError("Custom setting view path must contain non-negative integers")
-        if action not in {"click", "text", "checked", "scroll", "factory_click",
-                "factory_long_click"}:
+        if action not in {"click", "text", "checked", "scroll", "layout",
+                "factory_click", "factory_long_click"}:
             raise ValueError(f"Unknown custom setting view action: {action}")
         plugin = self._plugins[plugin_id][0]
         with _plugin_scope(plugin):
@@ -1209,6 +1209,15 @@ class PluginRuntime:
                         "Scroll actions require [x, y, oldX, oldY, width, height]")
                 x, y, old_x, old_y, width, height = value
                 view.dispatchScrollChange(x, y, old_x, old_y, width, height)
+                invoked = True
+            elif action == "layout":
+                if (not isinstance(value, list) or len(value) != 8
+                        or any(isinstance(item, bool) or not isinstance(item, int)
+                            for item in value)):
+                    raise TypeError(
+                        "Layout actions require [left, top, right, bottom, "
+                        "oldLeft, oldTop, oldRight, oldBottom]")
+                view.dispatchLayoutChange(*value)
                 invoked = True
             else:
                 from android_views import EditText

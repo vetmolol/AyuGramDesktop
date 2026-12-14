@@ -192,6 +192,43 @@ class ScrollPlugin(BasePlugin):
 			self.runtime.invoke_custom_setting_view_action(
 				"scroll_view", 0, [], "scroll", [12, 340, 5, 300])
 
+	def test_layout_change_callback_receives_android_bounds(self):
+		path = self.path.with_name("layout_change.plugin")
+		path.write_text('''
+from android.view import View
+from android.widget import TextView
+from base_plugin import BasePlugin
+from ui.settings import Custom
+__id__ = "layout_change"
+__name__ = "Layout Change"
+class LayoutPlugin(BasePlugin):
+    def create_settings(self):
+        view = TextView()
+        plugin = self
+        class Listener(View.OnLayoutChangeListener):
+            def onLayoutChange(self, current, left, top, right, bottom,
+                    old_left, old_top, old_right, old_bottom):
+                plugin.set_setting("layout", {
+                    "bounds": [left, top, right, bottom],
+                    "old_bounds": [old_left, old_top, old_right, old_bottom],
+                    "size": [current.getWidth(), current.getHeight()]})
+        plugin.layout_view = view
+        plugin.layout_listener = Listener()
+        view.addOnLayoutChangeListener(plugin.layout_listener)
+        return [Custom(view=view)]
+''', encoding="utf-8")
+		self.runtime.load(path)
+		view = self.runtime.settings("layout_change")[0]["view"]
+		self.assertTrue(view["layout_listener"])
+		self.assertEqual(self.runtime.invoke_custom_setting_view_action(
+			"layout_change", 0, [], "layout",
+			[3, 5, 203, 105, 1, 2, 101, 82]), {"invoked": True})
+		plugin = self.runtime._plugins["layout_change"][0]
+		self.assertEqual(plugin.get_setting("layout"), {"bounds": [3, 5, 203, 105],
+			"old_bounds": [1, 2, 101, 82], "size": [200, 100]})
+		plugin.layout_view.removeOnLayoutChangeListener(plugin.layout_listener)
+		self.assertFalse(plugin.layout_view.layout_change_listeners)
+
 
 if __name__ == "__main__":
 	unittest.main()

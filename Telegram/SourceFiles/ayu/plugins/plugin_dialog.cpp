@@ -34,6 +34,8 @@
 #include <QtGui/QRegularExpressionValidator>
 #include <QtGui/QIntValidator>
 #include <QtGui/QColor>
+#include <QtGui/QMoveEvent>
+#include <QtGui/QResizeEvent>
 #include <QtWidgets/QDialog>
 #include <QtWidgets/QCheckBox>
 #include <QtWidgets/QComboBox>
@@ -1054,6 +1056,52 @@ private:
 	int _requestGeneration = 0;
 };
 
+class PluginLayoutChangeFilter final : public QObject {
+public:
+	using Callback = std::function<void(QJsonArray)>;
+	explicit PluginLayoutChangeFilter(QWidget *widget, Callback callback)
+	: QObject(widget), _widget(widget), _callback(std::move(callback)),
+		_previous(widget->pos(), QSize(0, 0)) {
+	}
+
+	bool eventFilter(QObject *watched, QEvent *event) override {
+		if (watched != _widget) return false;
+		auto current = _previous;
+		if (event->type() == QEvent::Resize) {
+			current.setSize(static_cast<QResizeEvent*>(event)->size());
+		} else if (event->type() == QEvent::Move) {
+			current.moveTo(static_cast<QMoveEvent*>(event)->pos());
+		} else {
+			return false;
+		}
+		if (current == _previous) return false;
+		const auto old = _previous;
+		_previous = current;
+		const auto right = [](const QRect &rect) {
+			return rect.left() + rect.width();
+		};
+		const auto bottom = [](const QRect &rect) {
+			return rect.top() + rect.height();
+		};
+		auto values = QJsonArray();
+		values.push_back(current.left());
+		values.push_back(current.top());
+		values.push_back(right(current));
+		values.push_back(bottom(current));
+		values.push_back(old.left());
+		values.push_back(old.top());
+		values.push_back(right(old));
+		values.push_back(bottom(old));
+		_callback(std::move(values));
+		return false;
+	}
+
+private:
+	QPointer<QWidget> _widget;
+	Callback _callback;
+	QRect _previous;
+};
+
 class Dialog final : public QDialog {
 public:
 	explicit Dialog(Manager *manager, QString workingDirectory)
@@ -1480,6 +1528,14 @@ private:
 					widget = new QWidget(content);
 				} else {
 					return nullptr;
+				}
+				if (spec.value(QStringLiteral("layout_listener")).toBool()) {
+					auto filter = new PluginLayoutChangeFilter(widget,
+						[path, invokeCustomView, rowIndex](QJsonArray values) {
+							invokeCustomView(rowIndex, path,
+								QStringLiteral("layout"), values);
+						});
+					widget->installEventFilter(filter);
 				}
 			widget->setEnabled(spec.value(QStringLiteral("enabled")).toBool(true));
 			widget->setVisible(spec.value(QStringLiteral("visibility")).toInt() == 0);
