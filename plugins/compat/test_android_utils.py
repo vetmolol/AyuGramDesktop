@@ -180,6 +180,29 @@ class AndroidUtilsTests(unittest.TestCase):
         self.assertEqual(drawable.corner_radius, 14)
         self.assertEqual(Theme.multAlpha(0xFF112233, 0.5), 0x7F112233)
 
+    def test_android_drawable_resource_ids_survive_image_view_serialization(self):
+        from android_telegram import install_modules
+        install_modules()
+        from android.widget import ImageView
+        from androidx.core.content import ContextCompat
+        from org.telegram.messenger import R
+
+        view = ImageView()
+        resource = R.drawable.msg_plugins
+        self.assertIsInstance(resource, int)
+        view.setImageResource(int(resource))
+        self.assertEqual(view.serialize()["image_drawable"], {
+            "resource": int(resource), "name": "msg_plugins"})
+
+        drawable = ContextCompat.getDrawable(None, int(R.drawable.msg_retry))
+        drawable.mutate().setTint(0xFF112233)
+        view.setImageDrawable(drawable)
+        spec = view.serialize()
+        self.assertEqual(spec["image_drawable"], {
+            "resource": int(R.drawable.msg_retry), "name": "msg_retry"})
+        self.assertEqual(spec["color_filter"], 0xFF112233)
+        self.assertEqual(spec["color_filter_mode"], 5)
+
     def test_pill_stack_lists_active_pills_and_dispatches_click(self):
         from types import SimpleNamespace
         from android_telegram import _DesktopPillRegistry, _DesktopPillStackConfig
@@ -309,12 +332,13 @@ class AndroidUtilsTests(unittest.TestCase):
         with self.assertRaisesRegex(NotImplementedError, "process termination"):
             Process.killProcess(Process.myPid())
 
-    def test_androidx_context_compat_imports_and_rejects_resource_lookup(self):
+    def test_androidx_context_compat_resolves_resource_drawables(self):
         from android_telegram import install_modules
         install_modules()
         from androidx.core.content import ContextCompat
-        with self.assertRaisesRegex(NotImplementedError, "resource drawables"):
-            ContextCompat.getDrawable(None, 1)
+        drawable = ContextCompat.getDrawable(None, 1)
+        self.assertEqual(drawable.resource_id, 1)
+        self.assertIsNone(drawable.resource_name)
 
     def test_telegram_bulletin_factory_uses_desktop_toast_bridge(self):
         from android_telegram import install_modules

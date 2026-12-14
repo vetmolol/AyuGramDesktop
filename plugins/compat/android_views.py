@@ -34,6 +34,21 @@ def _bitmap_png_data(drawable):
 	return base64.b64encode(data).decode("ascii")
 
 
+def _image_resource_descriptor(drawable):
+	resource_id = getattr(drawable, "resource_id", None)
+	resource_name = getattr(drawable, "resource_name", None)
+	if isinstance(drawable, tuple) and len(drawable) >= 2 \
+			and drawable[0] == "resource":
+		resource_id = drawable[1]
+		resource_name = drawable[2] if len(drawable) >= 3 else None
+	if resource_id is not None:
+		result = {"resource": int(resource_id)}
+		if isinstance(resource_name, str) and resource_name:
+			result["name"] = resource_name
+		return result
+	return drawable.__class__.__name__ if drawable is not None else None
+
+
 class JavaText(str):
 	"""Text value with the java.lang.CharSequence.toString() method."""
 	def toString(self):
@@ -727,13 +742,29 @@ class ImageView(View):
 	def setImageDrawable(self, drawable):
 		self.drawable = drawable
 		self.image_data = _bitmap_png_data(drawable) if drawable else None
-		self._changed(image_drawable=drawable.__class__.__name__ if drawable else None,
-			image_data=self.image_data)
+		color_filter = getattr(drawable, "color_filter", None)
+		if color_filter is not None:
+			self.color_filter = color_filter
+			self.color_filter_mode = getattr(drawable,
+				"color_filter_mode", None)
+		self._changed(image_drawable=_image_resource_descriptor(drawable),
+			image_data=self.image_data, color_filter=self.color_filter,
+			color_filter_mode=self.color_filter_mode)
 
 	def setImageResource(self, resource):
-		self.drawable = ("resource", int(resource))
+		resource_id = int(resource)
+		resource_name = getattr(resource, "resource_name", None)
+		if not isinstance(resource_name, str):
+			try:
+				from android_telegram import _desktop_resource_name
+				resource_name = _desktop_resource_name(resource_id)
+			except ImportError:
+				resource_name = None
+		self.drawable = (("resource", resource_id, resource_name)
+			if isinstance(resource_name, str) else ("resource", resource_id))
 		self.image_data = None
-		self._changed(image_drawable={"resource": int(resource)}, image_data=None)
+		self._changed(image_drawable=_image_resource_descriptor(self.drawable),
+			image_data=None)
 
 	def setScaleType(self, scale_type):
 		if scale_type not in vars(self.ScaleType).values():
@@ -756,9 +787,7 @@ class ImageView(View):
 			"image_data": self.image_data,
 			"color_filter": self.color_filter,
 			"color_filter_mode": self.color_filter_mode,
-			"image_drawable": (self.drawable.__class__.__name__
-				if self.drawable is not None and not isinstance(self.drawable, tuple)
-				else self.drawable)}
+			"image_drawable": _image_resource_descriptor(self.drawable)}
 
 
 class TextView(View):

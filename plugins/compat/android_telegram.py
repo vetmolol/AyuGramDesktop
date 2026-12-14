@@ -20,6 +20,7 @@ import urllib.parse
 import urllib.error
 import weakref
 import re
+import zlib
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -33,6 +34,12 @@ from android_views import (BackupImageView, Button, CheckBox, ColorStateList,
 	ImageView, ProgressBar, TextView, Toast, VideoView, View, ViewGroup)
 
 _java_class_names = {}
+_desktop_resource_names = {}
+
+
+def _desktop_resource_name(resource_id, resource_type="drawable"):
+	entry = _desktop_resource_names.get(int(resource_id))
+	return (entry[2] if entry and entry[1] == resource_type else None)
 
 
 def _call_notification_observer(observer, notification_id, account, args):
@@ -3687,9 +3694,8 @@ class _AndroidProcess:
 
 class _DesktopContextCompat:
 	@staticmethod
-	def getDrawable(_context, _resource_id):
-		raise NotImplementedError(
-			"Android resource drawables are unavailable on AyuGram Desktop")
+	def getDrawable(_context, resource_id):
+		return _DesktopResources().getDrawable(resource_id)
 
 	@staticmethod
 	def getColor(_context, _resource_id):
@@ -3854,10 +3860,102 @@ class _DesktopDisplayMetrics:
 	scaledDensity = 1.0
 
 
+class _DesktopResourceId(int):
+	"""Integer-compatible Android resource id retaining its drawable name."""
+	def __new__(cls, namespace, resource_type, name):
+		key = (str(namespace), str(resource_type), str(name))
+		value = 0x01000000 | (
+			zlib.crc32("/".join(key).encode("utf-8")) & 0x00FFFFFF)
+		while (value in _desktop_resource_names
+				and _desktop_resource_names[value] != key):
+			value = 0x01000000 | ((value + 1) & 0x00FFFFFF)
+		instance = int.__new__(cls, value)
+		instance.namespace, instance.resource_type, instance.resource_name = key
+		_desktop_resource_names[value] = key
+		return instance
+
+
+class _DesktopResourceNamespace:
+	def __init__(self, namespace, resource_type):
+		self._namespace = str(namespace)
+		self._resource_type = str(resource_type)
+
+	def __getattr__(self, name):
+		if not name.isidentifier() or name.startswith("_"):
+			raise AttributeError(name)
+		return _DesktopResourceId(self._namespace, self._resource_type, name)
+
+
+class _DesktopResourceTable:
+	def __init__(self, namespace):
+		self.drawable = _DesktopResourceNamespace(namespace, "drawable")
+
+
+class _DesktopResourceDrawable:
+	def __init__(self, resource_id):
+		self.resource_id = int(resource_id)
+		entry = _desktop_resource_names.get(self.resource_id)
+		self.resource_name = entry[2] if entry else None
+		self.color_filter = None
+		self.color_filter_mode = None
+		self.alpha = 255
+		self.bounds = (0, 0, 32, 32)
+
+	def mutate(self):
+		return self
+
+	def setTint(self, color):
+		self.setColorFilter(color, _AndroidPorterDuff.Mode.SRC_IN)
+
+	def setColorFilter(self, color, mode=None):
+		self.color_filter = int(color) & 0xFFFFFFFF
+		self.color_filter_mode = mode
+
+	def setAlpha(self, alpha):
+		if isinstance(alpha, bool) or not isinstance(alpha, int):
+			raise TypeError("drawable alpha must be an integer")
+		self.alpha = max(0, min(255, alpha))
+
+	def getAlpha(self):
+		return self.alpha
+
+	def setBounds(self, *bounds):
+		if len(bounds) == 1:
+			bounds = tuple(bounds[0])
+		if len(bounds) != 4 or any(
+				isinstance(value, bool) or not isinstance(value, int)
+				for value in bounds):
+			raise TypeError("drawable bounds must be four integers")
+		self.bounds = tuple(bounds)
+
+	def getBounds(self):
+		return self.bounds
+
+	def getIntrinsicWidth(self):
+		return self.bounds[2] - self.bounds[0]
+
+	def getIntrinsicHeight(self):
+		return self.bounds[3] - self.bounds[1]
+
+	def getMinimumWidth(self):
+		return self.getIntrinsicWidth()
+
+	def getMinimumHeight(self):
+		return self.getIntrinsicHeight()
+
+
 class _DesktopResources:
 	@staticmethod
 	def getDisplayMetrics():
 		return _DesktopDisplayMetrics()
+
+	@staticmethod
+	def getDrawable(resource_id, _theme=None):
+		if isinstance(resource_id, bool) or not isinstance(resource_id, int):
+			raise TypeError("Android drawable resource id must be an integer")
+		if resource_id <= 0:
+			return None
+		return _DesktopResourceDrawable(resource_id)
 
 
 class _DesktopSharedPreferences:
@@ -6740,7 +6838,7 @@ def install_modules():
 		TL_documentAttributeFilename,
 	)
 	messenger.MessageObject = DesktopMessage
-	messenger.R = SimpleNamespace()
+	messenger.R = _DesktopResourceTable("org.telegram.messenger")
 	messenger.Utilities = SimpleNamespace(
 		Callback=_UtilitiesCallback,
 		pluginsQueue=_DesktopPluginsController.pluginsQueue)
@@ -6943,6 +7041,7 @@ def install_modules():
 	java_net.URI = _DesktopUri
 	java_net.HttpURLConnection = _DesktopHttpConnection
 	android = package("android")
+	android.R = _DesktopResourceTable("android")
 	android_os = package("android.os")
 	android.os = android_os
 	android_os.Handler = _DesktopHandler

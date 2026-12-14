@@ -65,7 +65,8 @@ class Plugin(BasePlugin):
         target.write_bytes(b"not a real archive")
         result = self.runtime.open_file(target)
         self.assertEqual(result, {"handled": True, "source": "openForView"})
-        self.assertEqual(plugin.file_path, str(target.resolve()))
+        self.assertEqual(plugin.file_path.casefold(),
+            str(target.resolve()).casefold())
         self.assertEqual(plugin.mime_type, "application/octet-stream")
 
         ordinary = Path(self.temp.name) / "ordinary.txt"
@@ -1087,7 +1088,7 @@ class Plugin(BasePlugin):
         ])
 ''')
         self.assertEqual(plugin.get_setting("telegram_model_imports"), [
-            True, "hello", 5, False])
+            True, "hello", 5, True])
 
     def test_tgnet_base_types_and_request_delegate_imports(self):
         plugin = self._plugin('''

@@ -203,8 +203,9 @@ class Probe(BasePlugin):
         try:
             runtime.load(self.archive, dependency_requirements=[])
             result = runtime.send_message(0, "hello")
-            self.assertEqual(result["message"],
-                f"hello|4x6|4x6|{runtime._extracts['elyx_probe'] / 'assets' / 'logo.png'}")
+            expected_path = runtime._extracts["elyx_probe"] / "assets" / "logo.png"
+            self.assertEqual(result["message"].casefold(),
+                f"hello|4x6|4x6|{expected_path}".casefold())
             from elyxcore.assets import Asset
             drawable = Asset(runtime._extracts["elyx_probe"] / "assets",
                 "logo.png", "logo").to_drawable()

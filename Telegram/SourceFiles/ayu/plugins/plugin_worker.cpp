@@ -61,6 +61,8 @@
 #include <QtWidgets/QLineEdit>
 #include <QtWidgets/QCheckBox>
 #include <QtWidgets/QScrollArea>
+#include <QtWidgets/QApplication>
+#include <QtWidgets/QStyle>
 #include <QtWidgets/QWidget>
 #include <QtWidgets/QBoxLayout>
 #include <QtCore/QSignalBlocker>
@@ -208,6 +210,36 @@ void AppendPluginViewStyle(QWidget *widget, const QString &extra) {
 }
 
 QPixmap PluginImagePixmap(const QJsonValue &value) {
+	if (value.isObject()) {
+		const auto resource = value.toObject();
+		const auto resourceId = SafeJsonInteger(
+			resource.value(QStringLiteral("resource")));
+		if (!resourceId || *resourceId <= 0) {
+			return {};
+		}
+		const auto name = resource.value(QStringLiteral("name"))
+			.toString().toLower();
+		auto icon = QStyle::SP_FileIcon;
+		if (name.contains(QStringLiteral("plugin"))) {
+			icon = QStyle::SP_DirIcon;
+		} else if (name.contains(QStringLiteral("retry"))
+			|| name.contains(QStringLiteral("refresh"))) {
+			icon = QStyle::SP_BrowserReload;
+		} else if (name.contains(QStringLiteral("download"))) {
+			icon = QStyle::SP_ArrowDown;
+		} else if (name.contains(QStringLiteral("back"))) {
+			icon = QStyle::SP_ArrowBack;
+		} else if (name.contains(QStringLiteral("delete"))
+			|| name.contains(QStringLiteral("trash"))) {
+			icon = QStyle::SP_TrashIcon;
+		} else if (name.contains(QStringLiteral("settings"))) {
+			icon = QStyle::SP_FileDialogDetailedView;
+		}
+		const auto style = QApplication::style();
+		return style
+			? style->standardIcon(icon).pixmap(QSize(32, 32))
+			: QPixmap();
+	}
 	if (!value.isString()
 		|| value.toString().size() > (kMaxPluginImageData * 4 / 3 + 8)) {
 		return {};
@@ -797,8 +829,11 @@ QWidget *BuildAlertView(
 		image->setAlignment(Qt::AlignCenter);
 		image->setMinimumSize(48, 48);
 		image->setScaleType(spec.value(QStringLiteral("scale_type")).toInt(3));
-		image->setSourcePixmap(PluginImagePixmap(
-			spec.value(QStringLiteral("image_data"))));
+		auto imageValue = spec.value(QStringLiteral("image_data"));
+		if (!imageValue.isString()) {
+			imageValue = spec.value(QStringLiteral("image_drawable"));
+		}
+		image->setSourcePixmap(PluginImagePixmap(imageValue));
 		const auto filter = SafeJsonInteger(
 			spec.value(QStringLiteral("color_filter")));
 		const auto modeValue = SafeJsonInteger(
@@ -1409,16 +1444,19 @@ void UpdateAlertViewEffect(const QJsonObject &effect) {
 	}
 	if (auto image = dynamic_cast<PluginImageLabel*>(view.data())) {
 		const auto imageData = effect.value(QStringLiteral("image_data"));
-		if (effect.contains(QStringLiteral("image_data"))) {
-			if (imageData.isNull()) {
+		if (effect.contains(QStringLiteral("image_data"))
+			|| effect.contains(QStringLiteral("image_drawable"))) {
+			auto imageValue = imageData;
+			if (!imageValue.isString()) {
+				imageValue = effect.value(QStringLiteral("image_drawable"));
+			}
+			const auto pixmap = PluginImagePixmap(imageValue);
+			if (pixmap.isNull()) {
 				image->setSourcePixmap(QPixmap());
 				image->setText(QStringLiteral("□"));
-			} else if (imageData.isString()) {
-				const auto pixmap = PluginImagePixmap(imageData);
-				if (!pixmap.isNull()) {
-					image->setText(QString());
-					image->setSourcePixmap(pixmap);
-				}
+			} else {
+				image->setText(QString());
+				image->setSourcePixmap(pixmap);
 			}
 		}
 		const auto scaleType = SafeJsonInteger(
