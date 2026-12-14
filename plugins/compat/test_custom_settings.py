@@ -157,6 +157,41 @@ class CustomViewPlugin(BasePlugin):
 			self.runtime.invoke_custom_setting_view_action(
 				"custom_view", 0, [], "long_click")
 
+	def test_scroll_view_callback_receives_native_scroll_geometry(self):
+		path = self.path.with_name("scroll_view.plugin")
+		path.write_text('''
+from android.view import View
+from android.widget import ScrollView
+from base_plugin import BasePlugin
+from ui.settings import Custom
+__id__ = "scroll_view"
+__name__ = "Scroll View"
+class ScrollPlugin(BasePlugin):
+    def create_settings(self):
+        scroll = ScrollView()
+        plugin = self
+        class Listener(View.OnScrollChangeListener):
+            def onScrollChange(self, view, x, y, old_x, old_y):
+                plugin.set_setting("scroll", {
+                    "position": [view.getScrollX(), view.getScrollY()],
+                    "old": [old_x, old_y],
+                    "size": [view.getWidth(), view.getHeight()]})
+        scroll.setOnScrollChangeListener(Listener())
+        return [Custom(view=scroll)]
+''', encoding="utf-8")
+		self.runtime.load(path)
+		view = self.runtime.settings("scroll_view")[0]["view"]
+		self.assertTrue(view["scroll_listener"])
+		self.assertEqual(self.runtime.invoke_custom_setting_view_action(
+			"scroll_view", 0, [], "scroll", [12, 340, 5, 300, 240, 180]),
+			{"invoked": True})
+		self.assertEqual(self.runtime._plugins["scroll_view"][0].get_setting(
+			"scroll"), {"position": [12, 340], "old": [5, 300],
+			"size": [240, 180]})
+		with self.assertRaisesRegex(TypeError, "Scroll actions require"):
+			self.runtime.invoke_custom_setting_view_action(
+				"scroll_view", 0, [], "scroll", [12, 340, 5, 300])
+
 
 if __name__ == "__main__":
 	unittest.main()

@@ -292,6 +292,12 @@ class View:
 	def getMeasuredHeight(self):
 		return getattr(self, "measured_height", 0)
 
+	def getWidth(self):
+		return self.getMeasuredWidth()
+
+	def getHeight(self):
+		return self.getMeasuredHeight()
+
 	def setEnabled(self, enabled):
 		if type(enabled) is not bool:
 			raise TypeError("enabled must be a boolean")
@@ -333,7 +339,7 @@ class View:
 		self.focus_change_listener = listener
 
 	def setOnScrollChangeListener(self, listener):
-		self.scroll_change_listener = listener
+		self.scroll_change_listener = _listener(listener, "onScrollChange")
 
 	def addOnLayoutChangeListener(self, listener):
 		self.layout_change_listeners.append(listener)
@@ -574,6 +580,48 @@ class ScrollView(FrameLayout):
 	def __init__(self, context=None):
 		super().__init__(context)
 		self.fill_viewport = False
+		self.scroll_x = 0
+		self.scroll_y = 0
+
+	def getScrollX(self):
+		return self.scroll_x
+
+	def getScrollY(self):
+		return self.scroll_y
+
+	def scrollTo(self, x, y):
+		for name, value in (("scrollX", x), ("scrollY", y)):
+			if isinstance(value, bool) or not isinstance(value, int):
+				raise TypeError(f"{name} must be an integer")
+		x, y = max(0, x), max(0, y)
+		old_x, old_y = self.scroll_x, self.scroll_y
+		self.dispatchScrollChange(x, y, old_x, old_y)
+
+	def scrollBy(self, x, y):
+		self.scrollTo(self.scroll_x + x, self.scroll_y + y)
+
+	def smoothScrollTo(self, x, y):
+		self.scrollTo(x, y)
+
+	def smoothScrollBy(self, x, y):
+		self.scrollBy(x, y)
+
+	def dispatchScrollChange(self, x, y, old_x, old_y, width=None, height=None):
+		self.scroll_x, self.scroll_y = x, y
+		if width is not None:
+			self.measured_width = width
+		if height is not None:
+			self.measured_height = height
+		if (self.scroll_change_listener and
+				(x != old_x or y != old_y)):
+			self.scroll_change_listener(self, x, y, old_x, old_y)
+		self._changed(scroll_x=x, scroll_y=y)
+
+	def _serialize_fields(self):
+		return {**super()._serialize_fields(),
+			"scroll_x": self.scroll_x,
+			"scroll_y": self.scroll_y,
+			"scroll_listener": self.scroll_change_listener is not None}
 
 	def setFillViewport(self, fill):
 		self.fill_viewport = bool(fill)

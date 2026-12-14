@@ -1157,7 +1157,7 @@ class PluginRuntime:
         if any(isinstance(index, bool) or not isinstance(index, int) or index < 0
                 for index in view_path):
             raise ValueError("Custom setting view path must contain non-negative integers")
-        if action not in {"click", "text", "checked", "factory_click",
+        if action not in {"click", "text", "checked", "scroll", "factory_click",
                 "factory_long_click"}:
             raise ValueError(f"Unknown custom setting view action: {action}")
         plugin = self._plugins[plugin_id][0]
@@ -1197,6 +1197,18 @@ class PluginRuntime:
                 view.setChecked(value)
                 if view.enabled and view.click_listener:
                     view.click_listener(view)
+                invoked = True
+            elif action == "scroll":
+                from android_views import ScrollView
+                if not isinstance(view, ScrollView):
+                    raise TypeError("Scroll actions require a ScrollView")
+                if (not isinstance(value, list) or len(value) != 6
+                        or any(isinstance(item, bool) or not isinstance(item, int)
+                            or item < 0 for item in value)):
+                    raise TypeError(
+                        "Scroll actions require [x, y, oldX, oldY, width, height]")
+                x, y, old_x, old_y, width, height = value
+                view.dispatchScrollChange(x, y, old_x, old_y, width, height)
                 invoked = True
             else:
                 from android_views import EditText

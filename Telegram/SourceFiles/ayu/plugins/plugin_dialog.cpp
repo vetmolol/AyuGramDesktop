@@ -48,6 +48,7 @@
 #include <QtWidgets/QPushButton>
 #include <QtWidgets/QPlainTextEdit>
 #include <QtWidgets/QScrollArea>
+#include <QtWidgets/QScrollBar>
 #include <QtWidgets/QVBoxLayout>
 #include <QtWidgets/QBoxLayout>
 #include <QtWidgets/QWidget>
@@ -1380,9 +1381,43 @@ private:
 							childLayout->addWidget(child, weight, alignment);
 						}
 					}
-				} else if (type == QStringLiteral("scroll_view")) {
+				} else if (type == QStringLiteral("scroll_view")
+					|| type == QStringLiteral("horizontal_scroll_view")) {
 					auto scroll = new QScrollArea(content);
 					scroll->setWidgetResizable(true);
+					scroll->setHorizontalScrollBarPolicy(
+						type == QStringLiteral("horizontal_scroll_view")
+							? Qt::ScrollBarAsNeeded
+							: Qt::ScrollBarAlwaysOff);
+					if (spec.value(QStringLiteral("scroll_listener")).toBool()) {
+						auto previousX = std::make_shared<int>(0);
+						auto previousY = std::make_shared<int>(0);
+						const auto reportScroll = [path, invokeCustomView, rowIndex,
+							scroll, previousX, previousY] {
+							const auto x = scroll->horizontalScrollBar()->value();
+							const auto y = scroll->verticalScrollBar()->value();
+							const auto oldX = *previousX;
+							const auto oldY = *previousY;
+							*previousX = x;
+							*previousY = y;
+							if (x == oldX && y == oldY) return;
+							auto values = QJsonArray();
+							values.push_back(x);
+							values.push_back(y);
+							values.push_back(oldX);
+							values.push_back(oldY);
+							values.push_back(scroll->viewport()->width());
+							values.push_back(scroll->viewport()->height());
+							invokeCustomView(rowIndex, path,
+								QStringLiteral("scroll"), values);
+						};
+						QObject::connect(scroll->horizontalScrollBar(),
+							&QScrollBar::valueChanged, scroll,
+							[reportScroll](int) { reportScroll(); });
+						QObject::connect(scroll->verticalScrollBar(),
+							&QScrollBar::valueChanged, scroll,
+							[reportScroll](int) { reportScroll(); });
+					}
 					const auto children = spec.value(QStringLiteral("children")).toArray();
 					if (!children.isEmpty()) {
 						auto childPath = path;
