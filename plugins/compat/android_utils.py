@@ -39,11 +39,7 @@ def run_on_ui_thread(callback, delay=0):
 	elif delay > 2147483647:
 		raise ValueError("UI callback delay must not exceed 2147483647 ms")
 	from desktop_effects import emit_effect
-	from extera_utils.lifecycle import bind_task
-	callback_id = uuid.uuid4().hex
-	managed = bind_task(callback, once=True)
-	with _ui_callbacks_lock:
-		_ui_callbacks[callback_id] = managed
+	callback_id, managed = register_ui_callback(callback)
 	def cancel():
 		with _ui_callbacks_lock:
 			_ui_callbacks.pop(callback_id, None)
@@ -60,6 +56,22 @@ def run_on_ui_thread(callback, delay=0):
 		managed.cancel()
 		raise
 	return managed
+
+
+def register_ui_callback(callback):
+	"""Register a one-shot, plugin-scoped callback for a native UI action."""
+	if not callable(callback):
+		raise TypeError("UI callback must be callable")
+	from extera_utils.lifecycle import bind_task
+	callback_id = uuid.uuid4().hex
+	managed = bind_task(callback, once=True)
+	with _ui_callbacks_lock:
+		_ui_callbacks[callback_id] = managed
+	def cancel():
+		with _ui_callbacks_lock:
+			_ui_callbacks.pop(callback_id, None)
+	managed.set_cancel(cancel)
+	return callback_id, managed
 
 
 def run_on_ui_thread_async(callback, *args, **kwargs):

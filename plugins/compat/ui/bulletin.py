@@ -68,6 +68,33 @@ class BulletinHelper(metaclass=_BulletinMeta):
 		return cls._show(text, "success", 2500)
 
 	@classmethod
+	def show_with_button(cls, text, icon_res_id, button_text, on_click,
+			fragment=None, duration=2500):
+		"""Show a native desktop toast with a one-shot action button."""
+		if not isinstance(text, str):
+			text = str(text)
+		if not text:
+			return False
+		if not isinstance(button_text, str) or not button_text:
+			raise ValueError("button_text must be a non-empty string")
+		if not callable(on_click):
+			raise TypeError("on_click must be callable")
+		if isinstance(duration, bool) or not isinstance(duration, int):
+			raise TypeError("duration must be an integer number of milliseconds")
+		if duration < 0 or duration > 60000:
+			raise ValueError("duration must be between 0 and 60000 milliseconds")
+		from android_utils import register_ui_callback
+		callback_id, callback = register_ui_callback(on_click)
+		try:
+			emit_effect({"type": "bulletin", "text": text, "kind": "info",
+				"duration": duration, "button_text": button_text,
+				"callback_id": callback_id})
+		except BaseException:
+			callback.cancel()
+			raise
+		return True
+
+	@classmethod
 	def show_file_saved_to_gallery(cls, is_video=False, amount=1, fragment=None):
 		if isinstance(amount, bool) or not isinstance(amount, int) or amount < 1:
 			raise ValueError("amount must be a positive integer")

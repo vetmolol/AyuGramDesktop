@@ -1,5 +1,6 @@
 #include "ayu/plugins/plugin_worker.h"
 #include "ayu/plugins/plugin_dialog.h"
+#include "ayu/ui/toasts.h"
 
 #include "api/api_common.h"
 #include "api/api_editing.h"
@@ -29,6 +30,7 @@
 #include "window/window_controller.h"
 #include "window/window_session_controller.h"
 #include "window/window_session_controller_link_info.h"
+#include "styles/style_chat.h"
 #include "styles/style_boxes.h"
 
 #include <QtCore/QJsonDocument>
@@ -92,20 +94,20 @@ std::optional<qint64> SafeJsonInteger(const QJsonValue &value) {
 bool AppendTextEntities(TextWithTags &text, const QJsonArray &entities) {
 	const auto tagFor = [](const QJsonObject &part) {
 		const auto type = part.value(QStringLiteral("type")).toString();
-		if (type == QStringLiteral("bold")) return Ui::InputField::kTagBold;
-		if (type == QStringLiteral("italic")) return Ui::InputField::kTagItalic;
-		if (type == QStringLiteral("underline")) return Ui::InputField::kTagUnderline;
-		if (type == QStringLiteral("strike")) return Ui::InputField::kTagStrikeOut;
-		if (type == QStringLiteral("code")) return Ui::InputField::kTagCode;
+		if (type == QStringLiteral("bold")) return ::Ui::InputField::kTagBold;
+		if (type == QStringLiteral("italic")) return ::Ui::InputField::kTagItalic;
+		if (type == QStringLiteral("underline")) return ::Ui::InputField::kTagUnderline;
+		if (type == QStringLiteral("strike")) return ::Ui::InputField::kTagStrikeOut;
+		if (type == QStringLiteral("code")) return ::Ui::InputField::kTagCode;
 		if (type == QStringLiteral("pre")) {
-			return Ui::InputField::kTagPre
+			return ::Ui::InputField::kTagPre
 				+ part.value(QStringLiteral("language")).toString();
 		}
-		if (type == QStringLiteral("spoiler")) return Ui::InputField::kTagSpoiler;
+		if (type == QStringLiteral("spoiler")) return ::Ui::InputField::kTagSpoiler;
 		if (type == QStringLiteral("blockquote")) {
 			return part.value(QStringLiteral("collapsed")).toBool()
-				? Ui::InputField::kTagBlockquoteCollapsed
-				: Ui::InputField::kTagBlockquote;
+				? ::Ui::InputField::kTagBlockquoteCollapsed
+				: ::Ui::InputField::kTagBlockquote;
 		}
 		if (type == QStringLiteral("text_link")) {
 			return part.value(QStringLiteral("url")).toString();
@@ -114,7 +116,7 @@ bool AppendTextEntities(TextWithTags &text, const QJsonArray &entities) {
 			const auto documentId = SafeJsonInteger(
 				part.value(QStringLiteral("document_id")));
 			return documentId && *documentId > 0
-				? Ui::InputField::kCustomEmojiTagStart
+				? ::Ui::InputField::kCustomEmojiTagStart
 					+ QString::number(*documentId)
 				: QString();
 		}
@@ -147,7 +149,7 @@ bool AppendTextEntities(TextWithTags &text, const QJsonArray &entities) {
 	return true;
 }
 
-void ApplyBulletinEffect(const QJsonObject &effect);
+void ApplyBulletinEffect(Worker *worker, const QJsonObject &effect);
 void ApplyAlertDialogEffect(Worker *worker, const QJsonObject &effect);
 void DismissAlertDialogEffect(const QJsonObject &effect);
 void UpdateAlertProgressEffect(const QJsonObject &effect);
@@ -185,7 +187,7 @@ void ApplyEffects(Worker *worker, const QJsonObject &response) {
 				worker->cancelUiCallback(callbackId.toString());
 			}
 		} else if (type == QStringLiteral("bulletin")) {
-			ApplyBulletinEffect(effect);
+			ApplyBulletinEffect(worker, effect);
 		} else if (type == QStringLiteral("alert_dialog")) {
 			ApplyAlertDialogEffect(worker, effect);
 		} else if (type == QStringLiteral("dismiss_alert_dialog")) {
@@ -880,7 +882,7 @@ void UpdateAlertViewEffect(const QJsonObject &effect) {
 	}
 }
 
-void ApplyBulletinEffect(const QJsonObject &effect) {
+void ApplyBulletinEffect(Worker *worker, const QJsonObject &effect) {
 	const auto text = effect.value(QStringLiteral("text"));
 	const auto duration = effect.value(QStringLiteral("duration"));
 	if (!text.isString() || text.toString().isEmpty()
@@ -889,6 +891,35 @@ void ApplyBulletinEffect(const QJsonObject &effect) {
 	}
 	const auto milliseconds = SafeJsonInteger(duration);
 	if (!milliseconds || *milliseconds < 0 || *milliseconds > 60000) return;
+	const auto buttonText = effect.value(QStringLiteral("button_text"));
+	const auto callbackId = effect.value(QStringLiteral("callback_id"));
+	if (buttonText.isString() && !buttonText.toString().isEmpty()
+		&& callbackId.isString() && !callbackId.toString().isEmpty()
+		&& callbackId.toString().size() <= 64 && worker) {
+		const auto safeWorker = QPointer<Worker>(worker);
+		const auto id = callbackId.toString();
+		Ayu::Ui::ShowToastWithAction(
+			::Ui::Toast::Config{
+				.text = text.toString(),
+				.st = &st::historyPremiumToast,
+				.duration = crl::time(*milliseconds),
+			},
+			buttonText.toString(),
+			[safeWorker, id] {
+				if (safeWorker) {
+					safeWorker->request({
+						{QStringLiteral("op"), QStringLiteral("ui_callback")},
+						{QStringLiteral("callback_id"), id},
+					}, [](QJsonObject response) {
+						if (!response.value(QStringLiteral("ok")).toBool()) {
+							qWarning() << "Plugin bulletin callback failed:"
+								<< response.value(QStringLiteral("error")).toString();
+						}
+					});
+				}
+			});
+		return;
+	}
 	if (const auto window = Core::App().activeWindow()) {
 		window->showToast(text.toString(), crl::time(*milliseconds));
 	}
@@ -3398,12 +3429,12 @@ void ApplySendMediaEffect(const QJsonObject &effect) {
 	}
 	auto list = Storage::PrepareMediaList(QStringList{ path },
 		st::sendMediaPreviewSize, session->user()->isPremium());
-	if (list.error != Ui::PreparedList::Error::None || list.files.empty()) {
+	if (list.error != ::Ui::PreparedList::Error::None || list.files.empty()) {
 		return;
 	}
 	auto &file = list.files.front();
 	if (mediaType == QStringLiteral("document")) {
-		file.type = Ui::PreparedFile::Type::File;
+		file.type = ::Ui::PreparedFile::Type::File;
 	}
 	if (mediaType == QStringLiteral("photo")) {
 		const auto highQuality = effect.value(QStringLiteral("high_quality"));
@@ -3505,14 +3536,14 @@ void ApplyEditMessageEffect(const QJsonObject &effect) {
 	if (hasPath) {
 		auto list = Storage::PrepareMediaList(QStringList{ path },
 			st::sendMediaPreviewSize, session->user()->isPremium());
-		if (list.error != Ui::PreparedList::Error::None || list.files.empty()) return;
+		if (list.error != ::Ui::PreparedList::Error::None || list.files.empty()) return;
 		auto &file = list.files.front();
-		const auto type = (file.type == Ui::PreparedFile::Type::Photo
-			|| file.type == Ui::PreparedFile::Type::Video)
+		const auto type = (file.type == ::Ui::PreparedFile::Type::Photo
+			|| file.type == ::Ui::PreparedFile::Type::Video)
 			? SendMediaType::Photo
 			: SendMediaType::File;
 		if (type == SendMediaType::File) {
-			file.type = Ui::PreparedFile::Type::File;
+			file.type = ::Ui::PreparedFile::Type::File;
 		}
 		file.spoiler = spoilered;
 		const auto thread = not_null<Data::Thread*>(

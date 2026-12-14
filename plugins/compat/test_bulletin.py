@@ -2,6 +2,8 @@ import unittest
 
 from desktop_effects import collect_effects
 from ui.bulletin import BulletinHelper
+from android_utils import dispatch_ui_callback
+from extera_utils import lifecycle
 
 
 class BulletinCompatibilityTests(unittest.TestCase):
@@ -32,6 +34,43 @@ class BulletinCompatibilityTests(unittest.TestCase):
 		self.assertEqual(BulletinHelper.DURATION_SHORT, 1500)
 		self.assertEqual(BulletinHelper.DURATION_LONG, 2750)
 		self.assertEqual(BulletinHelper.DURATION_PROLONG, 5000)
+
+	def test_action_bulletin_dispatches_its_callback_once(self):
+		called = []
+		with collect_effects() as effects:
+			self.assertTrue(BulletinHelper.show_with_button(
+				"Restart required", 42, "Restart", lambda: called.append(True)))
+		self.assertEqual(len(effects), 1)
+		effect = effects[0]
+		self.assertEqual(effect["button_text"], "Restart")
+		self.assertEqual(effect["text"], "Restart required")
+		self.assertEqual(called, [])
+		dispatch_ui_callback(effect["callback_id"])
+		dispatch_ui_callback(effect["callback_id"])
+		self.assertEqual(called, [True])
+
+	def test_action_bulletin_validates_callback_and_duration(self):
+		with self.assertRaises(TypeError):
+			BulletinHelper.show_with_button("Notice", 0, "Open", None)
+		with self.assertRaises(ValueError):
+			BulletinHelper.show_with_button("Notice", 0, "Open", lambda: None,
+				duration=60001)
+
+	def test_action_callback_is_removed_when_plugin_unloads(self):
+		class Plugin:
+			id = "bulletin_action_lifecycle"
+
+		plugin = Plugin()
+		lifecycle.begin(plugin.id, plugin)
+		called = []
+		with lifecycle.plugin_context(plugin.id):
+			with collect_effects() as effects:
+				BulletinHelper.show_with_button(
+					"Restart required", 0, "Restart",
+					lambda: called.append(True))
+		lifecycle.stop(plugin.id)
+		dispatch_ui_callback(effects[0]["callback_id"])
+		self.assertEqual(called, [])
 
 
 if __name__ == "__main__":
