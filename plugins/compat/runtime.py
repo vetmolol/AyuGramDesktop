@@ -1125,25 +1125,28 @@ class PluginRuntime:
                 callback(value)
         return plugin.export_settings()
 
-    def invoke_setting_action(self, plugin_id, row_index):
+    def invoke_setting_action(self, plugin_id, row_index, long_press=False):
         if isinstance(row_index, bool) or not isinstance(row_index, int) or row_index < 0:
             raise ValueError("Plugin settings row index must be a non-negative integer")
+        if type(long_press) is not bool:
+            raise TypeError("Plugin settings long_press must be a boolean")
         plugin = self._plugins[plugin_id][0]
         with _plugin_scope(plugin):
             rows = plugin.create_settings()
         if row_index >= len(rows):
             raise IndexError("Plugin settings row index is out of range")
         row = rows[row_index]
-        callback = getattr(row, "on_click", None)
-        if not isinstance(row, Text) or callback is None:
+        callback = getattr(row, "on_long_click" if long_press else "on_click", None)
+        if callback is None or (not long_press and not isinstance(row, Text)):
             return {"invoked": False}
         if not callable(callback):
-            raise TypeError("Plugin text setting on_click must be callable")
+            raise TypeError("Plugin setting callback must be callable")
         # Android's View cannot cross the desktop bridge. None keeps the SDK's
         # callback arity while plugins that ignore the view remain usable.
         with _plugin_scope(plugin):
-            callback(None)
-        return {"invoked": True}
+            result = callback(None)
+        return {"invoked": True,
+            **({"handled": bool(result)} if long_press else {})}
 
     def invoke_custom_setting_view_action(self, plugin_id, row_index,
             view_path, action, value=None):

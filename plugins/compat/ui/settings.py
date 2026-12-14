@@ -171,6 +171,8 @@ def describe(row: Any) -> dict:
         if not callable(value) and name not in {"item", "view", "factory", "factory_args"}}
     result["type"] = row.type
     result["has_on_click"] = callable(getattr(row, "on_click", None))
+    result["has_on_long_click"] = callable(
+        getattr(row, "on_long_click", None))
     if isinstance(row, Custom):
         if row.view is not None:
             serialize = getattr(row.view, "serialize", None)

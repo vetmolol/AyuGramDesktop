@@ -128,10 +128,11 @@ void Manager::refreshIntentHandlerState() {
 	});
 }
 
-bool Manager::invokeSettingAction(const QString &id, int rowIndex, Callback callback) {
+bool Manager::invokeSettingAction(const QString &id, int rowIndex, bool longPress,
+		Callback callback) {
 	if (rowIndex < 0) return false;
 	return _worker.request({{"op", "invoke_setting_action"}, {"id", id},
-		{"row_index", rowIndex}},
+		{"row_index", rowIndex}, {"long_press", longPress}},
 		[this, callback = std::move(callback)](QJsonObject response) mutable {
 			invalidateHookCache();
 			callback(std::move(response));

@@ -2739,22 +2739,39 @@ class Plugin(BasePlugin):
         path = self.plugin("text_action", '''
 from base_plugin import BasePlugin
 from plugin_settings import set_setting
-from ui.settings import Text
+from ui.settings import Switch, Text
 class Plugin(BasePlugin):
     def create_settings(self):
-        return [Text(text="Plain"), Text(text="Run", on_click=self.clicked)]
+        return [Text(text="Plain"), Text(text="Run", on_click=self.clicked,
+                on_long_click=self.long_clicked),
+            Switch(key="enabled", text="Enabled", default=False,
+                on_long_click=self.long_clicked)]
     def clicked(self, view):
         set_setting(self.id, "clicked", view is None)
+    def long_clicked(self, view):
+        set_setting(self.id, "long_clicked", view is None)
+        return True
 ''')
         self.runtime.load(path)
         rows = self.runtime.settings("text_action")
         self.assertFalse(rows[0]["has_on_click"])
         self.assertTrue(rows[1]["has_on_click"])
+        self.assertFalse(rows[0]["has_on_long_click"])
+        self.assertTrue(rows[1]["has_on_long_click"])
+        self.assertTrue(rows[2]["has_on_long_click"])
         self.assertEqual(self.runtime.invoke_setting_action("text_action", 1), {"invoked": True})
         self.assertTrue(self.runtime._plugins["text_action"][0].get_setting("clicked"))
+        self.assertEqual(self.runtime.invoke_setting_action(
+            "text_action", 1, long_press=True),
+            {"invoked": True, "handled": True})
+        self.assertTrue(self.runtime._plugins["text_action"][0].get_setting(
+            "long_clicked"))
+        self.assertEqual(self.runtime.invoke_setting_action(
+            "text_action", 2, long_press=True),
+            {"invoked": True, "handled": True})
         self.assertEqual(self.runtime.invoke_setting_action("text_action", 0), {"invoked": False})
         with self.assertRaises(IndexError):
-            self.runtime.invoke_setting_action("text_action", 2)
+            self.runtime.invoke_setting_action("text_action", 3)
         with self.assertRaises(ValueError):
             self.runtime.invoke_setting_action("text_action", True)
 

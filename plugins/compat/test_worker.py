@@ -385,13 +385,19 @@ from ui.settings import Text
 __id__ = "action"
 __name__ = "Action"
 class Action(BasePlugin):
-    def create_settings(self): return [Text(text="Run", on_click=self.clicked)]
+    def create_settings(self): return [Text(text="Run", on_click=self.clicked,
+        on_long_click=self.long_clicked)]
     def clicked(self, view): self.set_setting("value", view is None)
+    def long_clicked(self, view):
+        self.set_setting("long_value", view is None)
+        return True
 ''', encoding="utf-8")
             requests = [
                 {"request_id": 1, "op": "load", "path": str(path)},
                 {"request_id": 2, "op": "invoke_setting_action", "id": "action", "row_index": 0},
-                {"request_id": 3, "op": "shutdown"},
+                {"request_id": 3, "op": "invoke_setting_action", "id": "action",
+                    "row_index": 0, "long_press": True},
+                {"request_id": 4, "op": "shutdown"},
             ]
             worker = Path(__file__).with_name("worker.py")
             result = subprocess.run([sys.executable, str(worker)],
@@ -400,6 +406,8 @@ class Action(BasePlugin):
             responses = [json.loads(line) for line in result.stdout.splitlines()]
             self.assertTrue(responses[0]["ok"])
             self.assertEqual(responses[1]["result"], {"invoked": True})
+            self.assertEqual(responses[2]["result"],
+                {"invoked": True, "handled": True})
 
     def test_plugin_lifecycle_settings_and_hook_over_json(self):
         with tempfile.TemporaryDirectory() as directory:

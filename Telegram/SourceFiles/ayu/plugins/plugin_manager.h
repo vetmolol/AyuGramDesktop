@@ -30,7 +30,8 @@ public:
 	bool restore(Callback callback);
 	bool settings(const QString &id, Callback callback);
 	bool setSetting(const QString &id, const QString &key, QJsonValue value, Callback callback);
-	bool invokeSettingAction(const QString &id, int rowIndex, Callback callback);
+	bool invokeSettingAction(const QString &id, int rowIndex, bool longPress,
+		Callback callback);
 	bool invokeCustomSettingViewAction(const QString &id, int rowIndex,
 		QList<int> viewPath, const QString &action, QJsonValue value,
 		Callback callback);

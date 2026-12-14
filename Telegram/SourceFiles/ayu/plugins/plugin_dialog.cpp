@@ -1310,6 +1310,19 @@ private:
 						if (guard) guard->check(result);
 					});
 			};
+			auto installSettingLongClick = [guard, id](QWidget *widget,
+					int rowIndex) {
+				if (!widget) return;
+				widget->setContextMenuPolicy(Qt::CustomContextMenu);
+				QObject::connect(widget, &QWidget::customContextMenuRequested,
+					widget, [guard, id, rowIndex](const QPoint&) {
+						if (!guard) return;
+						Instance()->invokeSettingAction(id, rowIndex, true,
+							[guard](QJsonObject result) {
+								if (guard) guard->check(result);
+							});
+					});
+			};
 			std::function<QWidget*(const QJsonObject&, QList<int>, int&, int, int)> buildCustomView;
 			buildCustomView = [content, invokeCustomView, &buildCustomView](
 					const QJsonObject &spec, QList<int> path, int &count, int depth,
@@ -1484,8 +1497,15 @@ private:
 							if (guard) guard->check(result);
 						});
 					});
+					if (row.value(QStringLiteral("has_on_long_click")).toBool()) {
+						installSettingLongClick(control, int(i));
+					}
 				} else if (type == QStringLiteral("input") || type == QStringLiteral("edit_text")) {
-					layout->addWidget(new QLabel(title + (subtext.isEmpty() ? QString() : "\n" + subtext), content));
+					auto label = new QLabel(title + (subtext.isEmpty() ? QString() : "\n" + subtext), content);
+					layout->addWidget(label);
+					if (row.value(QStringLiteral("has_on_long_click")).toBool()) {
+						installSettingLongClick(label, int(i));
+					}
 					const auto key = row.value(QStringLiteral("key")).toString();
 					auto initial = row.value(QStringLiteral("value")).toString(
 						row.value(QStringLiteral("default")).toString());
@@ -1579,17 +1599,29 @@ private:
 							if (guard) guard->check(result);
 						});
 					});
+					if (row.value(QStringLiteral("has_on_long_click")).toBool()) {
+						installSettingLongClick(control, int(i));
+					}
 				} else if (type == QStringLiteral("text")) {
-					if (row.value(QStringLiteral("has_on_click")).toBool()) {
+					const auto hasClick = row.value(QStringLiteral("has_on_click")).toBool();
+					const auto hasLongClick = row.value(
+						QStringLiteral("has_on_long_click")).toBool();
+					if (hasClick) {
 						auto button = new QPushButton(title, content);
 						layout->addWidget(button);
 						if (!subtext.isEmpty()) layout->addWidget(new QLabel(subtext, content));
 						connect(button, &QPushButton::clicked, window, [guard, id, i] {
 							if (!guard) return;
-							Instance()->invokeSettingAction(id, int(i), [guard](QJsonObject result) {
+							Instance()->invokeSettingAction(id, int(i), false, [guard](QJsonObject result) {
 								if (guard) guard->check(result);
 							});
 						});
+						if (hasLongClick) installSettingLongClick(button, int(i));
+					} else if (hasLongClick) {
+						auto label = new QLabel(title, content);
+						layout->addWidget(label);
+						if (!subtext.isEmpty()) layout->addWidget(new QLabel(subtext, content));
+						installSettingLongClick(label, int(i));
 					} else {
 						layout->addWidget(new QLabel(title + (subtext.isEmpty() ? QString() : "\n" + subtext), content));
 					}
@@ -1599,6 +1631,9 @@ private:
 					if (!customView.isEmpty()) {
 						auto count = 0;
 						if (auto customWidget = buildCustomView(customView, {}, count, 0, int(i))) {
+							if (row.value(QStringLiteral("has_on_long_click")).toBool()) {
+								installSettingLongClick(customWidget, int(i));
+							}
 							if (customKind == QStringLiteral("factory")
 								&& row.value(QStringLiteral("factory_shadow")).toBool()) {
 								auto shadow = new QFrame(content);

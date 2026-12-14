@@ -61,7 +61,8 @@ def dispatch(runtime, request, registry=None):
     if operation == "set_setting":
         return runtime.set_setting(request["id"], request["key"], request["value"])
     if operation == "invoke_setting_action":
-        return runtime.invoke_setting_action(request["id"], request["row_index"])
+        return runtime.invoke_setting_action(request["id"], request["row_index"],
+            request.get("long_press", False))
     if operation == "custom_setting_view_action":
         return runtime.invoke_custom_setting_view_action(request["id"],
             request["row_index"], request.get("view_path", []),
