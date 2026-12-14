@@ -715,6 +715,25 @@ QWidget *BuildAlertView(
 			if (child) scroll->setWidget(child);
 		}
 		widget = scroll;
+	} else if (type == QStringLiteral("horizontal_scroll_view")) {
+		auto scroll = new QScrollArea();
+		scroll->setWidgetResizable(true);
+		scroll->setHorizontalScrollBarPolicy(
+			spec.value(QStringLiteral("horizontal_scrollbar_enabled")).toBool(true)
+				? Qt::ScrollBarAsNeeded : Qt::ScrollBarAlwaysOff);
+		scroll->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+		const auto children = spec.value(QStringLiteral("children")).toArray();
+		if (!children.isEmpty()) {
+			const auto child = BuildAlertView(children.at(0).toObject(),
+				dialogId, worker, views, depth + 1, count);
+			if (child) {
+				scroll->setWidget(child);
+				if (!spec.value(QStringLiteral("fill_viewport")).toBool()) {
+					scroll->setWidgetResizable(false);
+				}
+			}
+		}
+		widget = scroll;
 	} else if (type == QStringLiteral("image_view")) {
 		auto image = new PluginImageLabel();
 		image->setAlignment(Qt::AlignCenter);
@@ -737,6 +756,31 @@ QWidget *BuildAlertView(
 				QStringLiteral("border-radius: %1px;").arg(radius));
 		}
 		widget = image;
+	} else if (type == QStringLiteral("progress_bar")) {
+		auto bar = new QProgressBar();
+		bar->setTextVisible(false);
+		const auto maximum = SafeJsonInteger(
+			spec.value(QStringLiteral("maximum"))).value_or(100);
+		const auto progress = SafeJsonInteger(
+			spec.value(QStringLiteral("progress"))).value_or(0);
+		if (spec.value(QStringLiteral("indeterminate")).toBool(true)
+			|| maximum <= 0 || maximum > INT_MAX) {
+			bar->setRange(0, 0);
+		} else {
+			bar->setRange(0, int(maximum));
+			bar->setValue(int(qBound<qint64>(0, progress, maximum)));
+		}
+		const auto tint = SafeJsonInteger(
+			spec.value(QStringLiteral("indeterminate")).toBool(true)
+				? spec.value(QStringLiteral("indeterminate_tint"))
+				: spec.value(QStringLiteral("progress_tint")));
+		if (tint && *tint >= 0 && *tint <= 0xFFFFFFFFLL) {
+			auto palette = bar->palette();
+			palette.setColor(QPalette::Highlight,
+				QColor::fromRgba(static_cast<QRgb>(*tint)));
+			bar->setPalette(palette);
+		}
+		widget = bar;
 	} else if (type == QStringLiteral("check_box")) {
 		auto checkbox = new QCheckBox(spec.value(QStringLiteral("text")).toString());
 		checkbox->setChecked(spec.value(QStringLiteral("checked")).toBool());
@@ -1191,6 +1235,27 @@ void UpdateAlertViewEffect(const QJsonObject &effect) {
 			const auto blocker = QSignalBlocker(checkbox);
 			checkbox->setChecked(checked.toBool());
 		}
+	}
+	if (auto bar = qobject_cast<QProgressBar*>(view.data())) {
+		if (effect.contains(QStringLiteral("indeterminate"))) {
+			if (effect.value(QStringLiteral("indeterminate")).toBool()) {
+				bar->setRange(0, 0);
+			} else {
+				const auto maximum = SafeJsonInteger(
+					effect.value(QStringLiteral("maximum"))).value_or(
+						bar->maximum());
+				bar->setRange(0, int(qBound<qint64>(1, maximum, INT_MAX)));
+			}
+		}
+		const auto maximum = SafeJsonInteger(
+			effect.value(QStringLiteral("maximum")));
+		if (maximum && *maximum > 0 && *maximum <= INT_MAX) {
+			bar->setRange(0, int(*maximum));
+		}
+		const auto progress = SafeJsonInteger(
+			effect.value(QStringLiteral("progress")));
+		if (progress) bar->setValue(int(qBound<qint64>(0,
+			*progress, bar->maximum())));
 	}
 	const auto hint = effect.value(QStringLiteral("hint"));
 	if (hint.isString()) {

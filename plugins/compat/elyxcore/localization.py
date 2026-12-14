@@ -32,6 +32,11 @@ class Strings:
 			return self.all_strings
 		return self.get(key)
 
+	def __getattr__(self, key):
+		if key.startswith("_"):
+			raise AttributeError(key)
+		return self.get(key)
+
 	def __setitem__(self, key, value):
 		if key == "all_strings":
 			self.all_strings = dict(value)

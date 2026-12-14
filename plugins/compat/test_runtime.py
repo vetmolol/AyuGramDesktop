@@ -983,7 +983,7 @@ class Plugin(BasePlugin):
         path = self.plugin("last_fragment", '''
 from base_plugin import BasePlugin, HookResult
 from client_utils import get_last_fragment
-from org.telegram.ui import LaunchActivity
+from org.telegram.ui import ChatActivity, LaunchActivity
 class Plugin(BasePlugin):
     def on_plugin_load(self): self.add_on_send_message_hook()
     def on_send_message_hook(self, account, params):
@@ -991,6 +991,7 @@ class Plugin(BasePlugin):
         chat = fragment.getCurrentChat()
         self.set_setting("observed", {
             "same_fragment": fragment is LaunchActivity.getSafeLastFragment(),
+            "is_chat_activity": isinstance(fragment, ChatActivity),
             "account": fragment.account,
             "dialog_id": fragment.getDialogId(),
             "topic_id": fragment.getTopicId(),
@@ -999,6 +1000,7 @@ class Plugin(BasePlugin):
             "controller_account": fragment.getMessagesController().account,
             "connection_account": fragment.getConnectionsManager().account,
             "user_id": fragment.getUserConfig().getClientUserId(),
+            "current_user_id": getattr(fragment.getCurrentUser(), "id", None),
         })
         return HookResult()
 ''')
@@ -1007,15 +1009,18 @@ class Plugin(BasePlugin):
         self.runtime.send_message(4, "trigger", {
             "dialog_id": -77, "topic_id": 9,
             "self_user_id": 501,
+            "self_user": {"id": 501, "first_name": "Test"},
             "chat": {"id": 77, "title": "Example", "is_channel": True,
                 "access_hash": 456, "megagroup": True},
         })
         self.assertEqual(self.runtime._plugins["last_fragment"][0]
             .get_setting("observed"), {
-                "same_fragment": True, "account": 4, "dialog_id": -77,
+                "same_fragment": True, "is_chat_activity": True,
+                "account": 4, "dialog_id": -77,
                 "topic_id": 9, "chat_title": "Example",
                 "parent_activity": True, "controller_account": 4,
                 "connection_account": 4, "user_id": 501,
+                "current_user_id": 501,
             })
 
     def test_open_by_username_emits_native_navigation_effect(self):

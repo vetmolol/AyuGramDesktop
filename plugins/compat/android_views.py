@@ -119,6 +119,23 @@ class View:
 		def onLongClick(self, view):
 			raise NotImplementedError
 
+	class OnTouchListener:
+		def onTouch(self, view, event):
+			raise NotImplementedError
+
+	class OnFocusChangeListener:
+		def onFocusChange(self, view, has_focus):
+			raise NotImplementedError
+
+	class OnScrollChangeListener:
+		def onScrollChange(self, view, scroll_x, scroll_y, old_scroll_x, old_scroll_y):
+			raise NotImplementedError
+
+	class OnLayoutChangeListener:
+		def onLayoutChange(self, view, left, top, right, bottom,
+				old_left, old_top, old_right, old_bottom):
+			raise NotImplementedError
+
 	def __init__(self, context=None):
 		self.context = context
 		self.view_id = next(_ids)
@@ -128,6 +145,10 @@ class View:
 		self.layout_params = None
 		self.click_listener = None
 		self.long_click_listener = None
+		self.touch_listener = None
+		self.focus_change_listener = None
+		self.scroll_change_listener = None
+		self.layout_change_listeners = []
 		self.background_color = None
 		self.background_set = False
 		self.background_drawable = None
@@ -253,6 +274,18 @@ class View:
 		self.click_listener = _listener(listener, "onClick") if listener else None
 		self.clickable = self.click_listener is not None
 		self._changed(clickable=self.clickable)
+
+	def setOnTouchListener(self, listener):
+		self.touch_listener = listener
+
+	def setOnFocusChangeListener(self, listener):
+		self.focus_change_listener = listener
+
+	def setOnScrollChangeListener(self, listener):
+		self.scroll_change_listener = listener
+
+	def addOnLayoutChangeListener(self, listener):
+		self.layout_change_listeners.append(listener)
 
 	def setOnLongClickListener(self, listener):
 		self.long_click_listener = (_listener(listener, "onLongClick")
@@ -489,6 +522,109 @@ class ScrollView(FrameLayout):
 		super().addView(child, params)
 
 
+class HorizontalScrollView(ScrollView):
+	_view_type = "horizontal_scroll_view"
+
+	def setHorizontalScrollBarEnabled(self, enabled):
+		self.horizontal_scrollbar_enabled = bool(enabled)
+
+	def setOverScrollMode(self, mode):
+		self.over_scroll_mode = int(mode)
+
+	def _serialize_fields(self):
+		return {**super()._serialize_fields(),
+			"fill_viewport": self.fill_viewport,
+			"horizontal_scrollbar_enabled": getattr(
+				self, "horizontal_scrollbar_enabled", True),
+			"over_scroll_mode": getattr(self, "over_scroll_mode", 0)}
+
+
+class ProgressBar(View):
+	_view_type = "progress_bar"
+	HORIZONTAL = 0
+	VERTICAL = 1
+
+	def __init__(self, context=None, *_args, **_kwargs):
+		super().__init__(context)
+		self.indeterminate = True
+		self.maximum = 100
+		self.progress = 0
+		self.progress_tint = None
+		self.indeterminate_tint = None
+
+	def setIndeterminate(self, value):
+		if type(value) is not bool:
+			raise TypeError("indeterminate must be a boolean")
+		self.indeterminate = value
+		self._changed(indeterminate=value)
+
+	def isIndeterminate(self):
+		return self.indeterminate
+
+	def setMax(self, maximum):
+		if isinstance(maximum, bool) or not isinstance(maximum, int):
+			raise TypeError("progress maximum must be an integer")
+		if maximum < 0:
+			raise ValueError("progress maximum must not be negative")
+		self.maximum = maximum
+		self.progress = min(self.progress, maximum)
+		self._changed(maximum=maximum, progress=self.progress)
+
+	def getMax(self):
+		return self.maximum
+
+	def setProgress(self, progress):
+		if isinstance(progress, bool) or not isinstance(progress, int):
+			raise TypeError("progress must be an integer")
+		self.progress = min(self.maximum, max(0, progress))
+		self._changed(progress=self.progress)
+
+	def getProgress(self):
+		return self.progress
+
+	def incrementProgressBy(self, delta):
+		if isinstance(delta, bool) or not isinstance(delta, int):
+			raise TypeError("progress increment must be an integer")
+		self.setProgress(self.progress + delta)
+
+	def setProgressTintList(self, tint):
+		self.progress_tint = _color(tint.colors[-1]) if getattr(tint, "colors", ()) else None
+		self._changed(progress_tint=self.progress_tint)
+
+	def setIndeterminateTintList(self, tint):
+		self.indeterminate_tint = _color(tint.colors[-1]) if getattr(tint, "colors", ()) else None
+		self._changed(indeterminate_tint=self.indeterminate_tint)
+
+	def _serialize_fields(self):
+		return {**super()._serialize_fields(),
+			"indeterminate": self.indeterminate,
+			"maximum": self.maximum,
+			"progress": self.progress,
+			"progress_tint": self.progress_tint,
+			"indeterminate_tint": self.indeterminate_tint}
+
+
+class VideoView(View):
+	"""Import-compatible Android VideoView placeholder.
+
+	AyuGram Desktop has no Android MediaPlayer surface; fail only if playback is
+	actually requested, with an explicit explanation instead of silently
+	pretending video playback succeeded.
+	"""
+	_view_type = "unsupported_video_view"
+
+	def setVideoPath(self, _path):
+		raise NotImplementedError("Android VideoView playback is unavailable on AyuGram Desktop")
+
+	def setOnPreparedListener(self, _listener):
+		raise NotImplementedError("Android MediaPlayer callbacks are unavailable on AyuGram Desktop")
+
+	def setOnCompletionListener(self, _listener):
+		raise NotImplementedError("Android MediaPlayer callbacks are unavailable on AyuGram Desktop")
+
+	def start(self):
+		raise NotImplementedError("Android VideoView playback is unavailable on AyuGram Desktop")
+
 class BackupImageView(View):
 	_view_type = "image_view"
 
@@ -600,10 +736,36 @@ class TextView(View):
 		self.line_spacing_multiplier = 1.0
 		self.clickable = False
 		self.typeface = None
+		self._text_watchers = []
 
 	def setText(self, text):
-		self.text = str(text)
+		previous = self.text
+		updated = str(text)
+		for watcher in tuple(self._text_watchers):
+			callback = getattr(watcher, "beforeTextChanged", None)
+			if callable(callback):
+				callback(JavaText(previous), 0, len(previous), len(updated))
+		self.text = updated
+		for watcher in tuple(self._text_watchers):
+			callback = getattr(watcher, "onTextChanged", None)
+			if callable(callback):
+				callback(JavaText(updated), 0, len(previous), len(updated))
 		self._changed(text=self.text)
+		for watcher in tuple(self._text_watchers):
+			callback = getattr(watcher, "afterTextChanged", None)
+			if callable(callback):
+				callback(JavaText(updated))
+
+	def addTextChangedListener(self, watcher):
+		if not callable(getattr(watcher, "afterTextChanged", None)):
+			raise TypeError("text watcher must implement afterTextChanged")
+		self._text_watchers.append(watcher)
+
+	def removeTextChangedListener(self, watcher):
+		try:
+			self._text_watchers.remove(watcher)
+		except ValueError:
+			pass
 
 	def getText(self):
 		return JavaText(self.text)

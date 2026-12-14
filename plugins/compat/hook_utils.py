@@ -252,6 +252,10 @@ def dynamic_proxy(interface):
     interfaces represented by shim classes. It cannot implement JVM/Dex
     proxying for Android-only interfaces.
     """
+    # jclass() returns a JavaClassAdapter so callers can use Java-style class
+    # metadata as well as construct the shim.  For Python-backed interfaces
+    # the adapter's target is the actual class Python must inherit from.
+    interface = getattr(interface, "_target", interface)
     if not isinstance(interface, type):
         raise TypeError("dynamic_proxy expects a Python-backed interface type")
 

@@ -146,6 +146,7 @@ class Probe(BasePlugin):
     def on_send_message_hook(self, account, params):
         params.message += "|" + assets.greeting.content_string()
         params.message += "|" + strings("greeting")
+        params.message += "|" + strings.greeting
         params.message += "|" + metainfo["__name__"]
         params.message += "|" + str(settings.get_setting("counter"))
         params.message += "|" + refmap["main"]
@@ -156,7 +157,7 @@ class Probe(BasePlugin):
         try:
             runtime.load(self.archive, dependency_requirements=[])
             self.assertEqual(runtime.send_message(0, "hello")["message"],
-                "hello|asset text|Hello|Elyx Probe|3|src/main.py")
+                "hello|asset text|Hello|Hello|Elyx Probe|3|src/main.py")
         finally:
             runtime.close()
 

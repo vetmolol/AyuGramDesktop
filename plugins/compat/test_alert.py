@@ -4,13 +4,37 @@ import base64
 from io import BytesIO
 from pathlib import Path
 
-from android_views import CheckBox, EditText, ImageView, LinearLayout, ScrollView, TextView, View
+from android_views import (CheckBox, EditText, ImageView, LinearLayout,
+	ProgressBar, ScrollView, TextView, View)
 from desktop_effects import collect_effects
 from runtime import PluginRuntime
 from worker import dispatch
 
 
 class AlertDialogTests(unittest.TestCase):
+	def test_progress_bar_serializes_spinner_values_and_live_changes(self):
+		bar = ProgressBar()
+		self.assertEqual(bar.serialize()["type"], "progress_bar")
+		self.assertTrue(bar.serialize()["indeterminate"])
+		changes = []
+		class Builder:
+			def _view_changed(self, view, values):
+				changes.append((view.view_id, values))
+		bar.serialize(Builder())
+		bar.setIndeterminate(False)
+		bar.setMax(250)
+		bar.setProgress(180)
+		self.assertEqual(bar.serialize()["maximum"], 250)
+		self.assertEqual(bar.serialize()["progress"], 180)
+		self.assertEqual([item[1] for item in changes], [
+			{"indeterminate": False},
+			{"maximum": 250, "progress": 0},
+			{"progress": 180}])
+		with self.assertRaises(TypeError):
+			bar.setProgress(True)
+		with self.assertRaises(ValueError):
+			bar.setMax(-1)
+
 	def test_bitmap_drawable_serializes_as_bounded_png_for_qt_dialog(self):
 		from PIL import Image
 		from android_telegram import _DesktopBitmap

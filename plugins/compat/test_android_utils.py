@@ -16,6 +16,118 @@ from extera_utils import lifecycle
 
 
 class AndroidUtilsTests(unittest.TestCase):
+    def test_packit_text_watcher_and_horizontal_scroller(self):
+        from android_telegram import install_modules
+        install_modules()
+        from android.text import TextWatcher
+        from android.widget import HorizontalScrollView, TextView
+        from java import dynamic_proxy
+        seen = []
+        class Watcher(dynamic_proxy(TextWatcher)):
+            def beforeTextChanged(self, text, start, count, after):
+                seen.append(("before", str(text), start, count, after))
+            def onTextChanged(self, text, start, before, count):
+                seen.append(("change", str(text), start, before, count))
+            def afterTextChanged(self, text):
+                seen.append(("after", str(text)))
+        view = TextView()
+        watcher = Watcher()
+        view.addTextChangedListener(watcher)
+        view.setText("query")
+        self.assertEqual(seen, [
+            ("before", "", 0, 0, 5), ("change", "query", 0, 0, 5),
+            ("after", "query")])
+        view.removeTextChangedListener(watcher)
+        view.setText("ignored")
+        self.assertEqual(len(seen), 3)
+        scroll = HorizontalScrollView()
+        scroll.setFillViewport(True)
+        scroll.setHorizontalScrollBarEnabled(False)
+        self.assertEqual(scroll.serialize()["type"], "horizontal_scroll_view")
+        self.assertFalse(scroll.serialize()["horizontal_scrollbar_enabled"])
+
+    def test_android_animator_callbacks_and_object_property_endpoint(self):
+        from android_telegram import install_modules
+        install_modules()
+        from android.animation import Animator, ObjectAnimator, ValueAnimator
+        from android.widget import TextView
+        from java import dynamic_proxy
+        seen = []
+        class Update(dynamic_proxy(ValueAnimator.AnimatorUpdateListener)):
+            def onAnimationUpdate(self, animator):
+                seen.append(animator.getAnimatedValue())
+        class End(dynamic_proxy(Animator.AnimatorListener)):
+            def onAnimationStart(self, animator, *args):
+                pass
+            def onAnimationEnd(self, animator, *args):
+                seen.append("end")
+            def onAnimationCancel(self, animator, *args):
+                pass
+            def onAnimationRepeat(self, animator, *args):
+                pass
+        view = TextView()
+        ObjectAnimator.ofFloat(view, "alpha", 0.2, 0.75).start()
+        self.assertEqual(view.alpha, 0.75)
+        ValueAnimator.ofInt(0, 4).addUpdateListener(Update()).addListener(End()).start()
+        self.assertEqual(seen, [4, "end"])
+
+    def test_android_process_identity_is_safe_and_termination_is_explicitly_unsupported(self):
+        from android_telegram import install_modules
+        install_modules()
+        from android.os import Process
+        self.assertEqual(Process.myPid(), os.getpid())
+        with self.assertRaisesRegex(NotImplementedError, "process termination"):
+            Process.killProcess(Process.myPid())
+
+    def test_androidx_context_compat_imports_and_rejects_resource_lookup(self):
+        from android_telegram import install_modules
+        install_modules()
+        from androidx.core.content import ContextCompat
+        with self.assertRaisesRegex(NotImplementedError, "resource drawables"):
+            ContextCompat.getDrawable(None, 1)
+
+    def test_telegram_bulletin_factory_uses_desktop_toast_bridge(self):
+        from android_telegram import install_modules
+        install_modules()
+        from desktop_effects import collect_effects
+        from org.telegram.ui.Components import BulletinFactory, EffectsTextView
+        from android.widget import TextView
+        self.assertIs(EffectsTextView, TextView)
+        with collect_effects() as effects:
+            bulletin = BulletinFactory.of(None).createErrorBulletin("failed")
+            self.assertTrue(bulletin.show())
+        self.assertEqual(effects, [{"type": "bulletin", "text": "failed",
+            "kind": "error", "duration": 3500}])
+
+    def test_exteragram_universal_fragment_delegate_contract(self):
+        from android_telegram import install_modules
+        install_modules()
+        from android.view import View
+        from com.exteragram.messenger.plugins.ui.components.templates import UniversalFragment
+        from java import dynamic_proxy
+        class Delegate(dynamic_proxy(UniversalFragment.UniversalFragmentDelegate)):
+            def beforeCreateView(self):
+                return View(None)
+        fragment = UniversalFragment(Delegate())
+        root = fragment.createView(None)
+        self.assertIsInstance(root, View)
+        self.assertIs(fragment.fragmentView, root)
+        fragment.setTitle("PackIt")
+        self.assertEqual(fragment.getTitle(), "PackIt")
+
+    def test_android_view_tree_observer_callback_interfaces_are_resolvable(self):
+        from android_telegram import install_modules
+        install_modules()
+        from android.view import ViewTreeObserver
+        from java import dynamic_proxy, jclass
+        listener_type = jclass(
+            "android.view.ViewTreeObserver$OnGlobalLayoutListener")
+        self.assertIs(listener_type._target, ViewTreeObserver.OnGlobalLayoutListener)
+        class Listener(dynamic_proxy(listener_type)):
+            def onGlobalLayout(self):
+                return "layout"
+        self.assertEqual(Listener().onGlobalLayout(), "layout")
+
     def test_common_android_visual_api_shims(self):
         from android_telegram import install_modules
         install_modules()

@@ -27,8 +27,9 @@ from windows_dns_sd import WindowsDnsSd
 from client_utils import (get_account_context, get_hook_account,
 	get_peer_context, get_selected_account)
 from android_views import (BackupImageView, Button, CheckBox, ColorStateList,
-	CompoundButton, EditText, FrameLayout, Gravity, LinearLayout, ScrollView,
-	ImageView, TextView, Toast, View, ViewGroup)
+	CompoundButton, EditText, FrameLayout, Gravity, HorizontalScrollView,
+	LinearLayout, ScrollView,
+	ImageView, ProgressBar, TextView, Toast, VideoView, View, ViewGroup)
 
 _java_class_names = {}
 
@@ -1697,6 +1698,63 @@ class _DesktopPluginSettingsActivity:
 		self.plugin_id = plugin_id
 
 
+class _DesktopUniversalFragment:
+	"""Importable subset of ExteraGram's delegate-backed fragment contract."""
+
+	class UniversalFragmentDelegate:
+		pass
+
+	def __init__(self, delegate):
+		if delegate is None:
+			raise TypeError("UniversalFragment requires a delegate")
+		self.delegate = delegate
+		self.fragmentView = None
+		self._title = ""
+
+	def createView(self, context):
+		callback = getattr(self.delegate, "beforeCreateView", None)
+		self.fragmentView = callback() if callable(callback) else None
+		return self.fragmentView
+
+	def setTitle(self, title, *_args):
+		self._title = str(title)
+
+	def getTitle(self):
+		return self._title
+
+	def getActionBar(self):
+		return None
+
+	def finishFragment(self, *_args):
+		return None
+
+
+class _DesktopBulletin:
+	def __init__(self, text, kind="info", duration=2500):
+		self.text = str(text)
+		self.kind = kind
+		self.duration = duration
+
+	def show(self):
+		from ui.bulletin import BulletinHelper
+		return BulletinHelper._show(self.text, self.kind, self.duration)
+
+
+class _DesktopBulletinFactory:
+	@staticmethod
+	def of(*_args):
+		return _DesktopBulletinFactory()
+
+	def createSimpleBulletin(self, text, *_args):
+		return _DesktopBulletin(text)
+
+	def createSuccessBulletin(self, text, *_args):
+		return _DesktopBulletin(text, "success")
+
+	def createErrorBulletin(self, text, *_args):
+		return _DesktopBulletin(text, "error", 3500)
+
+
 class DesktopFragment:
 	"""Read-only fragment context for the open desktop peer."""
 	_instances = {}
@@ -1721,6 +1779,9 @@ class DesktopFragment:
 	def getCurrentChat(self):
 		chat = _peer_context_for_account(self.account).get("chat")
 		return SimpleNamespace(**chat) if isinstance(chat, dict) else None
+
+	def getCurrentUser(self):
+		return UserConfig.getInstance(self.account).getCurrentUser()
 
 	def getCurrentEncryptedChat(self):
 		chat = _peer_context_for_account(self.account).get("encrypted_chat")
@@ -3563,6 +3624,29 @@ class _AndroidBuild:
 		SDK_INT = 0
 
 
+class _AndroidProcess:
+	@staticmethod
+	def myPid():
+		return os.getpid()
+
+	@staticmethod
+	def killProcess(_pid):
+		raise NotImplementedError(
+			"Android process termination is unavailable on AyuGram Desktop")
+
+
+class _DesktopContextCompat:
+	@staticmethod
+	def getDrawable(_context, _resource_id):
+		raise NotImplementedError(
+			"Android resource drawables are unavailable on AyuGram Desktop")
+
+	@staticmethod
+	def getColor(_context, _resource_id):
+		raise NotImplementedError(
+			"Android resource colors are unavailable on AyuGram Desktop")
+
+
 class _DesktopLocaleController:
 	@staticmethod
 	def formatShortNumber(number, _rounded=None):
@@ -3915,6 +3999,261 @@ class _DesktopLayoutHelper:
 		params.gravity = int(gravity)
 		params.setMargins(left, top, right, bottom)
 		return params
+
+
+class _ActionBarPopupWindowLayout(LinearLayout):
+	"""Popup content container; actual popup is presented as a Qt dialog."""
+	def setFitItems(self, _fit):
+		return None
+
+
+class _DesktopActionBarPopupWindow:
+	"""Menu popup facade hosted by AyuGram's native custom-view dialog."""
+	ActionBarPopupWindowLayout = _ActionBarPopupWindowLayout
+
+	def __init__(self, content, width=-2, height=-2):
+		from ui.alert import AlertDialogBuilder
+		self._dialog = AlertDialogBuilder(getattr(content, "context", None))
+		self._dialog.set_view(content, height)
+		self._shown = False
+
+	def setOutsideTouchable(self, _enabled):
+		return None
+
+	def setClippingEnabled(self, _enabled):
+		return None
+
+	def setAnimationStyle(self, _style):
+		return None
+
+	def setFocusable(self, _enabled):
+		return None
+
+	def showAtLocation(self, _anchor, _gravity, _x, _y):
+		self._shown = True
+		self._dialog.show()
+
+	def showAsDropDown(self, _anchor, _x=0, _y=0):
+		self._shown = True
+		self._dialog.show()
+
+	def dismiss(self):
+		if self._shown:
+			self._shown = False
+			self._dialog.dismiss()
+
+
+class _RecyclerListViewOnItemClickListener:
+	def onItemClick(self, view, position):
+		raise NotImplementedError
+
+
+class _RecyclerListViewOnItemLongClickListener:
+	def onItemClick(self, view, position):
+		raise NotImplementedError
+
+
+class _ViewTreeGlobalLayoutListener:
+	def onGlobalLayout(self):
+		raise NotImplementedError
+
+
+class _ViewTreeScrollChangedListener:
+	def onScrollChanged(self):
+		raise NotImplementedError
+
+
+class _AndroidTextWatcher:
+	def beforeTextChanged(self, text, start, count, after):
+		raise NotImplementedError
+
+	def onTextChanged(self, text, start, before, count):
+		raise NotImplementedError
+
+	def afterTextChanged(self, editable):
+		raise NotImplementedError
+
+
+class _AnimatorListener:
+	def onAnimationStart(self, animator, *args):
+		raise NotImplementedError
+
+	def onAnimationEnd(self, animator, *args):
+		raise NotImplementedError
+
+	def onAnimationCancel(self, animator, *args):
+		raise NotImplementedError
+
+	def onAnimationRepeat(self, animator, *args):
+		raise NotImplementedError
+
+
+class _AnimatorUpdateListener:
+	def onAnimationUpdate(self, animator):
+		raise NotImplementedError
+
+
+class _DialogOnClickListener:
+	def onClick(self, dialog, which):
+		raise NotImplementedError
+
+
+class _DialogOnCancelListener:
+	def onCancel(self, dialog):
+		raise NotImplementedError
+
+
+class _DialogOnDismissListener:
+	def onDismiss(self, dialog):
+		raise NotImplementedError
+
+
+class _DialogOnShowListener:
+	def onShow(self, dialog):
+		raise NotImplementedError
+
+
+class _DesktopAnimator:
+	"""Deterministic final-state Android animator for desktop UI shims."""
+	AnimatorListener = _AnimatorListener
+	AnimatorUpdateListener = _AnimatorUpdateListener
+
+	def __init__(self, values):
+		self.values = tuple(values)
+		self.duration = 0
+		self.listeners = []
+		self.update_listeners = []
+		self.animated_fraction = 0.0
+		self.animated_value = self.values[-1] if self.values else 0
+
+	@classmethod
+	def ofInt(cls, *values):
+		return cls(tuple(int(value) for value in values))
+
+	@classmethod
+	def ofFloat(cls, *values):
+		return cls(tuple(float(value) for value in values))
+
+	def setDuration(self, duration):
+		self.duration = max(0, int(duration))
+		return self
+
+	def setInterpolator(self, _interpolator):
+		return self
+
+	def addListener(self, listener):
+		self.listeners.append(listener)
+		return self
+
+	def addUpdateListener(self, listener):
+		self.update_listeners.append(listener)
+		return self
+
+	def getAnimatedValue(self):
+		return self.animated_value
+
+	def getAnimatedFraction(self):
+		return self.animated_fraction
+
+	def start(self):
+		self.animated_fraction = 1.0
+		for listener in tuple(self.listeners):
+			callback = getattr(listener, "onAnimationStart", None)
+			if callable(callback): callback(self)
+		for listener in tuple(self.update_listeners):
+			callback = getattr(listener, "onAnimationUpdate", None)
+			if callable(callback): callback(self)
+		for listener in tuple(self.listeners):
+			callback = getattr(listener, "onAnimationEnd", None)
+			if callable(callback): callback(self)
+		return self
+
+
+class _DesktopObjectAnimator(_DesktopAnimator):
+	def __init__(self, target, property_name, values):
+		super().__init__(values)
+		self.target = target
+		self.property_name = str(property_name)
+
+	@classmethod
+	def ofFloat(cls, target, property_name, *values):
+		return cls(target, property_name, tuple(float(value) for value in values))
+
+	@classmethod
+	def ofInt(cls, target, property_name, *values):
+		return cls(target, property_name, tuple(int(value) for value in values))
+
+	def start(self):
+		setter = getattr(self.target, "set" + self.property_name[:1].upper()
+			+ self.property_name[1:], None)
+		if callable(setter):
+			setter(self.animated_value)
+		return super().start()
+
+
+class _DesktopAnimatorSet(_DesktopAnimator):
+	def __init__(self):
+		super().__init__(())
+		self.animations = []
+
+	def playTogether(self, *animations):
+		self.animations = list(animations)
+		return self
+
+	def playSequentially(self, *animations):
+		self.animations = list(animations)
+		return self
+
+	def start(self):
+		for animation in self.animations:
+			animation.start()
+		return super().start()
+
+
+class _DesktopDecelerateInterpolator:
+	def __init__(self, factor=1.0):
+		self.factor = float(factor)
+
+	def getInterpolation(self, value):
+		value = max(0.0, min(1.0, float(value)))
+		return 1.0 - (1.0 - value) ** (2.0 * self.factor)
+
+class _MediaPlayerPreparedListener:
+	def onPrepared(self, player):
+		raise NotImplementedError
+
+
+class _MediaPlayerCompletionListener:
+	def onCompletion(self, player):
+		raise NotImplementedError
+
+
+class _DesktopMediaPlayer:
+	"""Android callback type surface; playback engine is not implemented."""
+	OnPreparedListener = _MediaPlayerPreparedListener
+	OnCompletionListener = _MediaPlayerCompletionListener
+
+	def __new__(cls, *_args, **_kwargs):
+		raise NotImplementedError("Android MediaPlayer is unavailable on AyuGram Desktop")
+
+
+class _DesktopAudioManager:
+	STREAM_MUSIC = 3
+
+	def __new__(cls, *_args, **_kwargs):
+		raise NotImplementedError("Android AudioManager is unavailable on AyuGram Desktop")
+
+
+class _DesktopViewTreeObserver:
+	"""Python callback interface types; native layout observation is unavailable."""
+	OnGlobalLayoutListener = _ViewTreeGlobalLayoutListener
+	OnScrollChangedListener = _ViewTreeScrollChangedListener
+
+
+class _DesktopRecyclerListView:
+	"""Callback interface subset used by Telegram RecyclerListView plugins."""
+	OnItemClickListener = _RecyclerListViewOnItemClickListener
+	OnItemLongClickListener = _RecyclerListViewOnItemLongClickListener
 
 
 class _DesktopUItem:
@@ -6050,13 +6389,18 @@ def install_modules():
 	cells.DialogCell = _DesktopDialogCell
 	cells.ChatMessageCell = _DesktopChatMessageCell
 	ui.Components = components
+	components.RecyclerListView = _DesktopRecyclerListView
 	components.Premium = premium
 	ui.Gifts = gifts
 	actionbar.Theme = _DesktopTheme()
+	actionbar.ActionBarPopupWindow = _DesktopActionBarPopupWindow
 	actionbar.BottomSheet = _DesktopBottomSheet
 	components.LayoutHelper = _DesktopLayoutHelper
 	components.UItem = _DesktopUItem
+	components.EffectsTextView = TextView
+	components.BulletinFactory = _DesktopBulletinFactory
 	components.BackupImageView = BackupImageView
+	components.EditTextBoldCursor = EditText
 	components.RLottieImageView = _DesktopRlottieImageView
 	premium.StarParticlesView = _DesktopStarParticlesView
 	gifts.GiftSheet = type("GiftSheet", (), {})
@@ -6093,6 +6437,10 @@ def install_modules():
 		Callback=_UtilitiesCallback,
 		pluginsQueue=_DesktopPluginsController.pluginsQueue)
 	ui.LaunchActivity = LaunchActivity
+	# Telegram exposes ChatActivity as the current chat fragment. AyuGram's
+	# worker bridge supplies a read-only peer fragment with the same portable
+	# getters, so alias it for plugins that perform isinstance checks.
+	ui.ChatActivity = DesktopFragment
 	tgnet.ConnectionsManager = ConnectionsManager
 	tgnet.TLRPC = SimpleNamespace(
 		Message=_DesktopTLRPCMessage,
@@ -6295,7 +6643,10 @@ def install_modules():
 	android_graphics_drawable = package("android.graphics.drawable")
 	android_media = package("android.media")
 	android_widget = package("android.widget")
+	android_animation = package("android.animation")
 	android_view = package("android.view")
+	android_view_inputmethod = package("android.view.inputmethod")
+	android_view_animation = package("android.view.animation")
 	android_util = package("android.util")
 	android_content = package("android.content")
 	android_content_res = package("android.content.res")
@@ -6306,11 +6657,22 @@ def install_modules():
 	android_net_nsd = package("android.net.nsd")
 	androidx = package("androidx")
 	androidx_core = package("androidx.core")
+	androidx_core_content = package("androidx.core.content")
 	androidx_core_widget = package("androidx.core.widget")
 	android.graphics = android_graphics
 	android.media = android_media
 	android.widget = android_widget
+	android.animation = android_animation
+	android_animation.Animator = _DesktopAnimator
+	android_animation.ValueAnimator = _DesktopAnimator
+	android_animation.ObjectAnimator = _DesktopObjectAnimator
+	android_animation.AnimatorSet = _DesktopAnimatorSet
 	android.view = android_view
+	android_view.inputmethod = android_view_inputmethod
+	android_view.animation = android_view_animation
+	android_view_animation.DecelerateInterpolator = _DesktopDecelerateInterpolator
+	android_view_inputmethod.EditorInfo = SimpleNamespace(
+		IME_ACTION_SEARCH=3, IME_ACTION_DONE=6)
 	android.util = android_util
 	android.content = android_content
 	android_content.res = android_content_res
@@ -6320,23 +6682,34 @@ def install_modules():
 	android.net = android_net
 	android_net.nsd = android_net_nsd
 	androidx.core = androidx_core
+	androidx_core.content = androidx_core_content
 	androidx_core.widget = androidx_core_widget
+	androidx_core_content.ContextCompat = _DesktopContextCompat
 	android_widget.Button = Button
 	android_widget.CheckBox = CheckBox
 	android_widget.CompoundButton = CompoundButton
 	android_widget.EditText = EditText
 	android_widget.FrameLayout = FrameLayout
+	android_widget.HorizontalScrollView = HorizontalScrollView
 	android_widget.ImageView = ImageView
 	android_widget.LinearLayout = LinearLayout
+	android_widget.ProgressBar = ProgressBar
 	android_widget.ScrollView = ScrollView
 	android_widget.TextView = TextView
 	android_widget.Toast = Toast
+	android_widget.VideoView = VideoView
 	android_view.View = View
 	android_view.ViewGroup = ViewGroup
 	android_view.Gravity = Gravity
 	android_view.MotionEvent = _AndroidMotionEvent
+	android_view.ViewTreeObserver = _DesktopViewTreeObserver
 	android_util.TypedValue = _TypedValue
 	android_content_res.ColorStateList = ColorStateList
+	android_content.DialogInterface = SimpleNamespace(
+		OnClickListener=_DialogOnClickListener,
+		OnCancelListener=_DialogOnCancelListener,
+		OnDismissListener=_DialogOnDismissListener,
+		OnShowListener=_DialogOnShowListener)
 	android_text.InputType = SimpleNamespace(
 		TYPE_CLASS_TEXT=1,
 		TYPE_CLASS_NUMBER=2,
@@ -6344,6 +6717,7 @@ def install_modules():
 		TYPE_TEXT_VARIATION_PASSWORD=0x81,
 		TYPE_NUMBER_FLAG_DECIMAL=0x2000,
 	)
+	android_text.TextWatcher = _AndroidTextWatcher
 	android_text.Html = SimpleNamespace(
 		fromHtml=lambda value, *_args: str(value),
 		FROM_HTML_MODE_LEGACY=0,
@@ -6365,8 +6739,11 @@ def install_modules():
 	android_text_style.URLSpan = _AndroidTextStyle.URLSpan
 	android_text_style.StyleSpan = _AndroidTextStyle.StyleSpan
 	android_os.Build = _AndroidBuild
+	android_os.Process = _AndroidProcess
 	androidx_core_widget.NestedScrollView = ScrollView
 	android_media.ExifInterface = _DesktopExifInterface
+	android_media.MediaPlayer = _DesktopMediaPlayer
+	android_media.AudioManager = _DesktopAudioManager
 	android_net.Uri = _DesktopUri
 	android_net_nsd.NsdManager = NsdManager
 	android_net_nsd.NsdServiceInfo = NsdServiceInfo
@@ -6382,6 +6759,8 @@ def install_modules():
 	exteragram_plugins_ui = package("com.exteragram.messenger.plugins.ui")
 	exteragram_plugins_ui_components = package(
 		"com.exteragram.messenger.plugins.ui.components")
+	exteragram_plugins_ui_templates = package(
+		"com.exteragram.messenger.plugins.ui.components.templates")
 	exteragram_models = package("com.exteragram.messenger.plugins.models")
 	elyxcore = package("elyxcore")
 	elyxcore.__path__ = [str(Path(__file__).resolve().parent / "elyxcore")]
@@ -6392,6 +6771,8 @@ def install_modules():
 	exteragram_messenger.plugins = exteragram_plugins
 	exteragram_plugins.ui = exteragram_plugins_ui
 	exteragram_plugins_ui.components = exteragram_plugins_ui_components
+	exteragram_plugins_ui_components.templates = exteragram_plugins_ui_templates
+	exteragram_plugins_ui_templates.UniversalFragment = _DesktopUniversalFragment
 	exteragram_plugins.models = exteragram_models
 	exteragram_plugins.Plugin = _DesktopPlugin
 	exteragram_plugins.PluginsController = _DesktopPluginsController
@@ -6437,11 +6818,13 @@ def install_modules():
 		"android.widget", "android.view", "android.util", "android.content",
 		"android.content.res", "android.text", "android.text.style",
 		"android.text.method", "androidx", "androidx.core",
+		"androidx.core.content",
 		"androidx.core.widget",
 		"android.net", "android.net.nsd", "com", "com.exteragram", "com.exteragram.messenger",
 		"com.exteragram.messenger.plugins",
 		"com.exteragram.messenger.plugins.ui",
 		"com.exteragram.messenger.plugins.ui.components",
+		"com.exteragram.messenger.plugins.ui.components.templates",
 		"com.exteragram.messenger.plugins.models", "org.telegram.ui.Gifts",
 		"org.telegram.ui.Components", "org.telegram.messenger.browser",
 		"org.telegram.ui.Components.Premium",

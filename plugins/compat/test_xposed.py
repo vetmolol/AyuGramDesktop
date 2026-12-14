@@ -73,6 +73,20 @@ class Plugin(BasePlugin):
             encoding="utf-8")
         self.assertEqual(self.runtime.open_file(ordinary), {"handled": False})
 
+    def test_packit_recycler_list_listener_interface_is_python_implementable(self):
+        plugin = self._plugin('''
+from base_plugin import BasePlugin
+from java import dynamic_proxy
+from org.telegram.ui.Components import RecyclerListView
+class Plugin(BasePlugin):
+    def on_plugin_load(self):
+        class Listener(dynamic_proxy(RecyclerListView.OnItemClickListener)):
+            def onItemClick(self, view, position):
+                return position
+        self.listener = Listener()
+''')
+        self.assertEqual(plugin.listener.onItemClick(None, 7), 7)
+
     def test_partial_hook_plugin_survives_android_only_targets(self):
         plugin = self._plugin('''
 from base_plugin import BasePlugin
