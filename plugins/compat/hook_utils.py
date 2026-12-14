@@ -126,7 +126,12 @@ def get_method(clazz, name, *parameter_types):
             parameters = parameters[1:]
         if len(parameters) != len(parameter_types):
             return None
-    return MethodReference(owner, name, tuple(parameter_types))
+    signature = getattr(owner, "__java_method_signatures__", {}).get(name)
+    if signature is None:
+        return MethodReference(owner, name, tuple(parameter_types))
+    return MethodReference(owner, name, tuple(parameter_types),
+        signature["return"], tuple(signature["parameters"]),
+        signature.get("declaring_class"))
 
 
 def get_constructor(clazz, *parameter_types):

@@ -1239,6 +1239,18 @@ class PluginRuntime:
         return {"invoked": True, "result": result}
 
     def open_file(self, path, place="unknown", context=None):
+        # exteraGram plugins commonly hook AndroidUtilities.openForView rather
+        # than registering an extension handler (Packit uses this for .afp).
+        # Route through that hook before the normal AyuGram file handlers.
+        from android_telegram import AndroidUtilities, _DesktopFile
+        import mimetypes
+        path = os.fspath(path)
+        handled_by_hook = AndroidUtilities.openForView(
+            _DesktopFile(path), Path(path).name,
+            mimetypes.guess_type(path)[0] or "application/octet-stream",
+            None, None, False)
+        if handled_by_hook is False:
+            return {"handled": True, "source": "openForView"}
         from file_utils import dispatch_file_open
         return dispatch_file_open(path, place, context,
             (plugin for plugin, _module in self._plugins.values()))

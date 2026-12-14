@@ -34,6 +34,9 @@ class MethodReference:
     owner: type
     name: str
     parameter_types: tuple = ()
+    java_return_type: str = "void"
+    java_parameter_names: tuple = ()
+    java_declaring_class: str = None
 
     def invoke(self, receiver, *args):
         target = getattr(self.owner if receiver is None else receiver, self.name)
@@ -49,7 +52,38 @@ class MethodReference:
         return None
 
     def getParameterCount(self):
-        return len(self.parameter_types)
+        return len(self.java_parameter_names or self.parameter_types)
+
+    def getParameterTypes(self):
+        if not self.java_parameter_names:
+            return self.parameter_types
+        from hook_utils import java_class
+        result = []
+        for name in self.java_parameter_names:
+            resolved = java_class(name)
+            if resolved is None:
+                from android_telegram import _JavaClassReflection
+                resolved = _JavaClassReflection(object, name)
+            result.append(resolved)
+        return tuple(result)
+
+    def getReturnType(self):
+        from hook_utils import java_class
+        resolved = java_class(self.java_return_type)
+        if resolved is None:
+            from android_telegram import _JavaClassReflection
+            resolved = _JavaClassReflection(object, self.java_return_type)
+        return resolved
+
+    def __repr__(self):
+        if not self.java_declaring_class:
+            return object.__repr__(self)
+        descriptor = inspect.getattr_static(self.owner, self.name, None)
+        modifiers = "public static" if isinstance(descriptor, staticmethod) else "public"
+        parameters = self.java_parameter_names or tuple(
+            getattr(item, "getName", lambda: str(item))() for item in self.parameter_types)
+        return (f"<java.lang.reflect.Method '{modifiers} {self.java_return_type} "
+            f"{self.java_declaring_class}.{self.name}({','.join(parameters)})'>")
 
     def getModifiers(self):
         descriptor = inspect.getattr_static(self.owner, self.name, None)

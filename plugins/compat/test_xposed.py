@@ -28,6 +28,51 @@ __version__ = "1"
         self.runtime.load(path)
         return self.runtime._plugins["xposed_test"][0]
 
+    def test_packit_reflection_finds_and_hooks_android_open_for_view(self):
+        from hook_utils import find_class
+
+        plugin = self._plugin('''
+from base_plugin import BasePlugin, MethodHook
+from hook_utils import find_class
+class PackitFileHook(MethodHook):
+    def before_hooked_method(self, param):
+        if param.args[1].lower().endswith(".afp"):
+            self.plugin.file_path = param.args[0].getAbsolutePath()
+            self.plugin.mime_type = param.args[2]
+            param.setResult(False)
+class Plugin(BasePlugin):
+    def on_plugin_load(self):
+        cls = find_class("org.telegram.messenger.AndroidUtilities").getClass()
+        self.methods = cls.getDeclaredMethods()
+        self.method = [method for method in self.methods
+            if repr(method) == (
+                "<java.lang.reflect.Method 'public static boolean "
+                "org.telegram.messenger.AndroidUtilities.openForView"
+                "(java.io.File,java.lang.String,java.lang.String,"
+                "android.app.Activity,org.telegram.ui.ActionBar.Theme$ResourcesProvider,"
+                "boolean)'>")][0]
+        hook = PackitFileHook()
+        hook.plugin = self
+        self.handle = self.hook_method(self.method, hook)
+''')
+        self.assertIsNotNone(plugin.handle)
+        self.assertEqual(plugin.method.getReturnType().getName(), "boolean")
+        self.assertEqual([item.getName() for item in plugin.method.getParameterTypes()], [
+            "java.io.File", "java.lang.String", "java.lang.String",
+            "android.app.Activity",
+            "org.telegram.ui.ActionBar.Theme$ResourcesProvider", "boolean"])
+        target = Path(self.temp.name) / "archive.afp"
+        target.write_bytes(b"not a real archive")
+        result = self.runtime.open_file(target)
+        self.assertEqual(result, {"handled": True, "source": "openForView"})
+        self.assertEqual(plugin.file_path, str(target.resolve()))
+        self.assertEqual(plugin.mime_type, "application/octet-stream")
+
+        ordinary = Path(self.temp.name) / "ordinary.txt"
+        ordinary.write_text("still goes through the normal file handler",
+            encoding="utf-8")
+        self.assertEqual(self.runtime.open_file(ordinary), {"handled": False})
+
     def test_partial_hook_plugin_survives_android_only_targets(self):
         plugin = self._plugin('''
 from base_plugin import BasePlugin

@@ -2716,6 +2716,18 @@ class _JavaClassReflection:
 			raise LookupError(f"No desktop shim method {self.getName()}.{name}")
 		return method
 
+	def getDeclaredMethods(self):
+		from hook_utils import get_method
+		if not isinstance(self.target, type):
+			return []
+		methods = []
+		for name, descriptor in vars(self.target).items():
+			if isinstance(descriptor, (staticmethod, classmethod)) or inspect.isfunction(descriptor):
+				method = get_method(self.target, name)
+				if method is not None:
+					methods.append(method)
+		return methods
+
 	def getMethod(self, name, *parameter_types):
 		from hook_utils import get_method
 		if not isinstance(self.target, type) or not isinstance(name, str) or name.startswith("_"):
@@ -4252,6 +4264,21 @@ class _DesktopPlugin:
 
 class AndroidUtilities:
 	_callbacks = {}
+	__java_method_signatures__ = {
+		"openForView": {
+			"return": "boolean",
+			"parameters": (
+				"java.io.File", "java.lang.String", "java.lang.String",
+				"android.app.Activity",
+				"org.telegram.ui.ActionBar.Theme$ResourcesProvider", "boolean"),
+			"declaring_class": "org.telegram.messenger.AndroidUtilities",
+		}
+	}
+
+	@staticmethod
+	def openForView(file, filename, mime_type, activity, resources_provider, force):
+		"""Android file-open entry point used by hooks such as Packit's AFP handler."""
+		return True
 
 	@staticmethod
 	def _run(runnable):
