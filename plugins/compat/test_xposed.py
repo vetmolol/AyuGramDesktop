@@ -184,6 +184,31 @@ class PartialHooksDemo(BasePlugin):
         self.assertEqual(_DesktopLocaleController.formatUserStatus(
             0, {"first_name": "Test"}, [], [], []), "◷ last seen recently")
 
+    def test_unmodified_upstream_partial_hooks_demo_plugin(self):
+        path = (Path(__file__).parent / "fixtures"
+            / "partial_hooks_demo.plugin")
+        result = self.runtime.load(path)
+        self.assertEqual(result.metadata["id"], "partial_hooks_demo")
+        plugin = self.runtime._plugins["partial_hooks_demo"][0]
+        self.assertEqual(len(plugin._partial_hook_handles), 4)
+
+        from hook_utils import find_class
+        from android_telegram import _DesktopLocaleController
+        user = SimpleNamespace(first_name="Alice Example", last_name="",
+            deleted=False)
+        self.assertEqual(find_class(
+            "org.telegram.ui.Cells.DialogCell").buildLayout(user),
+            "✦ Alice Example")
+        views = self.runtime.dispatch_event_hook("ui_transform",
+            "message_views", 1, {"peer_id": 9, "message_id": 42,
+                "views": 13})
+        self.assertEqual(views["views"], 130)
+        self.assertEqual(_DesktopLocaleController.formatShortNumber(12_000),
+            "12к")
+        self.assertEqual(_DesktopLocaleController.formatUserStatus(
+            0, {"first_name": "Test"}, [], [], []),
+            "◷ last seen recently")
+
     @unittest.skipUnless(importlib.util.find_spec("PIL"),
         "Pillow is required for the Android Bitmap desktop adapter")
     def test_android_bitmap_desktop_adapter_rotates_and_strips_exif(self):
