@@ -587,6 +587,16 @@ def send_request(request, callback, *, account=None):
 			raise ValueError("channels.getFullChannel requires channel")
 		params = {"channel_id": int(channel.channel_id),
 			"access_hash": str(int(channel.access_hash))}
+	elif request.method == "channels.joinChannel":
+		channel = getattr(request, "channel", None)
+		channel_id = getattr(channel, "channel_id", None)
+		access_hash = getattr(channel, "access_hash", None)
+		if (isinstance(channel_id, bool) or not isinstance(channel_id, int)
+				or channel_id <= 0 or isinstance(access_hash, bool)
+				or not isinstance(access_hash, int)
+				or not -9223372036854775808 <= access_hash <= 9223372036854775807):
+			raise ValueError("channels.joinChannel requires a valid InputChannel")
+		params = {"channel_id": channel_id, "access_hash": str(access_hash)}
 	elif request.method == "messages.getFullChat":
 		chat_id = request.chat_id
 		if isinstance(chat_id, bool) or not isinstance(chat_id, int) or chat_id <= 0:

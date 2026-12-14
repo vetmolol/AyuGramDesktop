@@ -1663,6 +1663,37 @@ void ApplyRpcRequestEffect(Worker *worker, const QJsonObject &effect) {
 		}).fail([complete](const MTP::Error &error) {
 			complete({}, error.type());
 		}).send();
+	} else if (method == QStringLiteral("channels.joinChannel")) {
+		const auto channelId = SafeJsonInteger(
+			params.value(QStringLiteral("channel_id")));
+		bool hashValid = false;
+		const auto accessHash = params.value(QStringLiteral("access_hash"))
+			.toString().toLongLong(&hashValid);
+		if (!channelId || *channelId <= 0 || !hashValid) {
+			complete({}, QStringLiteral("CHANNEL_INVALID"));
+			return;
+		}
+		using JoinFlag = MTPchannels_JoinChannel::Flag;
+		session->api().request(MTPchannels_JoinChannel(
+			MTP_flags(JoinFlag(0)),
+			MTP_inputChannel(MTP_long(*channelId), MTP_long(accessHash))
+		)).done([complete, session](const MTPmessages_ChatInviteJoinResult &result) {
+			result.match([session](const MTPDmessages_chatInviteJoinResultOk &data) {
+				session->api().applyUpdates(data.vupdates());
+			}, [](const MTPDmessages_chatInviteJoinResultWebView &) {
+			});
+			mtpBuffer serialized;
+			result.write(serialized);
+			if (serialized.isEmpty()) {
+				complete({}, QStringLiteral("EMPTY_RESPONSE"));
+				return;
+			}
+			const auto *from = serialized.constData();
+			complete(QJsonObject{{QStringLiteral("__tl_dump__"),
+				MTP::details::DumpToText(from, from + serialized.size())}});
+		}).fail([complete](const MTP::Error &error) {
+			complete({}, error.type());
+		}).send();
 	} else if (method == QStringLiteral("messages.getFullChat")) {
 		const auto id = SafeJsonInteger(params.value(QStringLiteral("chat_id")));
 		if (!id || *id <= 0) {

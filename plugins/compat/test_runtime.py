@@ -2649,6 +2649,30 @@ class Plugin(BasePlugin):
         self.assertEqual(self.runtime._plugins["raw_send_message"][0]
             .get_setting("result"), ("updates", "updateNewMessage", None))
 
+    def test_raw_join_channel_request_supports_packit_constructor(self):
+        from desktop_effects import collect_effects
+        path = self.plugin("raw_join_channel", '''
+from base_plugin import BasePlugin, HookResult
+from client_utils import send_request
+from org.telegram.tgnet import TLRPC
+class Plugin(BasePlugin):
+    def on_plugin_load(self): self.add_on_send_message_hook()
+    def on_send_message_hook(self, account, params):
+        request = TLRPC.TL_channels_joinChannel()
+        channel = TLRPC.TL_inputChannel()
+        channel.channel_id = 123456
+        channel.access_hash = 987654321
+        request.channel = channel
+        send_request(request, lambda response, error: None)
+        return HookResult()
+''')
+        self.runtime.load(path)
+        with collect_effects() as effects:
+            self.runtime.send_message(5, "check", {})
+        self.assertEqual(effects[0]["method"], "channels.joinChannel")
+        self.assertEqual(effects[0]["params"], {
+            "channel_id": 123456, "access_hash": "987654321"})
+
     def test_forward_messages_request_and_callback(self):
         from desktop_effects import collect_effects
         from worker import dispatch

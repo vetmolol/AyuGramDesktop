@@ -1457,7 +1457,7 @@ class AccountInstance:
 
 
 class InputChannel:
-	def __init__(self, channel_id, access_hash):
+	def __init__(self, channel_id=0, access_hash=0):
 		self.channel_id = channel_id
 		self.access_hash = int(access_hash)
 
@@ -1808,6 +1808,10 @@ class TLRequest(TLObject):
 
 class _GetFullChannel(TLRequest):
 	method = "channels.getFullChannel"
+
+
+class _JoinChannel(TLRequest):
+	method = "channels.joinChannel"
 
 
 class _GetFullChat(TLRequest):
@@ -6136,6 +6140,7 @@ def install_modules():
 		TL_channels_deleteMessages=_DeleteChannelMessages,
 		TL_channels_getParticipant=_GetChannelParticipant,
 		TL_channels_getParticipants=_GetChannelParticipants,
+		TL_channels_joinChannel=_JoinChannel,
 		TL_contact=TLContact,
 		TL_channelParticipantsRecent=_channel_participants_filter("recent"),
 		TL_channelParticipantsAdmins=_channel_participants_filter("admins"),
