@@ -119,6 +119,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include <QtGui/QFontMetrics>
 #include <QtGui/QLinearGradient>
 #include <QtGui/QMouseEvent>
+#include <QtGui/QStyleHints>
 #include <QtGui/QPainter>
 #include <QtGui/QPaintEvent>
 #include <QtGui/QPainterPath>
@@ -401,9 +402,9 @@ protected:
 				left += pillWidth + kSpacing;
 				continue;
 			}
-			const auto path = QPainterPath();
+			auto path = QPainterPath();
 			path.addRoundedRect(QRectF(rect), kPillHeight / 2., kPillHeight / 2.);
-			const auto gradient = QLinearGradient(rect.topLeft(), rect.bottomLeft());
+			auto gradient = QLinearGradient(rect.topLeft(), rect.bottomLeft());
 			gradient.setColorAt(0., pill.top);
 			gradient.setColorAt(1., pill.bottom);
 			p.fillPath(path, gradient);
@@ -524,11 +525,11 @@ private:
 	}
 
 	static QColor Color(const QJsonValue &value) {
-		if (!value.isDouble()) return st::dialogsBg;
+		if (!value.isDouble()) return st::dialogsBg->c;
 		const auto raw = value.toDouble();
 		if (!std::isfinite(raw) || std::floor(raw) != raw
 			|| raw < -2147483648. || raw > 4294967295.) {
-			return st::dialogsBg;
+			return st::dialogsBg->c;
 		}
 		return QColor::fromRgba(static_cast<QRgb>(
 			static_cast<quint32>(static_cast<qint64>(raw))));

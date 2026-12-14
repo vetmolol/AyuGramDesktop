@@ -1322,7 +1322,8 @@ void UpdateAlertViewEffect(const QJsonObject &effect) {
 				const auto maximum = SafeJsonInteger(
 					effect.value(QStringLiteral("maximum"))).value_or(
 						bar->maximum());
-				bar->setRange(0, int(qBound<qint64>(1, maximum, INT_MAX)));
+				bar->setRange(0, int(qBound<qint64>(
+					qint64(1), maximum, qint64(INT_MAX))));
 			}
 		}
 		const auto maximum = SafeJsonInteger(
@@ -1332,8 +1333,8 @@ void UpdateAlertViewEffect(const QJsonObject &effect) {
 		}
 		const auto progress = SafeJsonInteger(
 			effect.value(QStringLiteral("progress")));
-		if (progress) bar->setValue(int(qBound<qint64>(0,
-			*progress, bar->maximum())));
+		if (progress) bar->setValue(int(qBound<qint64>(
+			qint64(0), *progress, qint64(bar->maximum()))));
 	}
 	const auto hint = effect.value(QStringLiteral("hint"));
 	if (hint.isString()) {
