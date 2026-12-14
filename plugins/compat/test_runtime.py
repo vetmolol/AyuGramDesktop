@@ -2605,6 +2605,11 @@ class Plugin(BasePlugin):
         request.reply_to = TLRPC.TL_inputReplyToMessage()
         request.reply_to.reply_to_msg_id = 40
         request.reply_to.top_msg_id = 30
+        request.reply_markup = TLRPC.TL_replyInlineMarkup()
+        row = TLRPC.TL_keyboardInlineButtonRow()
+        row.buttons.add(TLRPC.TL_keyboardInlineButton(
+            "Open", TLRPC.TL_inlineButtonTypeUrl("https://example.test")))
+        request.reply_markup.rows.add(row)
         send_request(request, self.on_result)
         return HookResult()
     def on_result(self, response, error):
@@ -2619,6 +2624,9 @@ class Plugin(BasePlugin):
             "peer": {"kind": "channel", "id": 77, "access_hash": "123456"},
             "message": "sent by raw TL", "random_id": "123456789",
             "entities": [{"type": "bold", "offset": 0, "length": 4}],
+            "reply_markup": {"kind": "inline", "rows": [[{
+                "text": "Open", "kind": "url",
+                "url": "https://example.test"}]]},
             "reply_to_msg_id": 40, "top_msg_id": 30})
         dump = '''{ updates
   updates: [ vector<0x00000000> (1)

@@ -1042,6 +1042,9 @@ def send_request(request, callback, *, account=None):
 		params = {"peer": {"kind": peer_kind, "id": peer_id,
 			"access_hash": str(getattr(peer, "access_hash", 0))},
 			"message": message, "random_id": str(random_id)}
+		reply_markup = getattr(request, "reply_markup", None)
+		if reply_markup is not None:
+			params["reply_markup"] = _rpc_reply_markup(reply_markup)
 		entities = []
 		for entity in getattr(request, "entities", ()):
 			kind = getattr(entity, "kind", None)
