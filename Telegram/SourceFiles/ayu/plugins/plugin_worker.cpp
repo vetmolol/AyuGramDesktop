@@ -1045,6 +1045,8 @@ QWidget *BuildAlertView(
 
 } // namespace
 
+} // namespace
+
 QWidget *BuildPluginPillView(
 		const QJsonObject &spec,
 		Worker *worker,
@@ -1059,6 +1061,8 @@ QWidget *BuildPluginPillView(
 	if (root) root->setParent(parent);
 	return root;
 }
+
+namespace {
 
 void ApplyAlertDialogEffect(Worker *worker, const QJsonObject &effect) {
 	const auto dialogIdValue = SafeJsonInteger(
