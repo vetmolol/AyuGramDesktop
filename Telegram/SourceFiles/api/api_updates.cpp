@@ -1461,7 +1461,9 @@ void Updates::applyUpdateNoPtsCheck(const MTPUpdate &update) {
 		const auto &d = update.c_updateReadMessagesContents();
 		const auto readDate = d.vdate().value_or_empty();
 		auto unknownReadIds = base::flat_set<MsgId>();
+		auto pluginReadIds = QJsonArray();
 		for (const auto &msgId : d.vmessages().v) {
+			pluginReadIds.push_back(msgId.v);
 			if (const auto item = _session->data().nonChannelMessage(msgId.v)) {
 				if (item->isUnreadMedia() || item->isUnreadMention()) {
 					item->markMediaAndMentionRead();
@@ -1481,6 +1483,10 @@ void Updates::applyUpdateNoPtsCheck(const MTPUpdate &update) {
 			}
 		}
 		session().api().unreadThings().mediaAndMentionsRead(unknownReadIds);
+		Ayu::Plugins::DispatchNotificationEvent(
+			QStringLiteral("messagesReadContent"),
+			account,
+			QJsonArray { pluginReadIds });
 	} break;
 
 	case mtpc_updateReadHistoryInbox: {
@@ -1930,7 +1936,9 @@ void Updates::feedUpdate(const MTPUpdate &update) {
 			return;
 		}
 		auto unknownReadIds = base::flat_set<MsgId>();
+		auto pluginReadIds = QJsonArray();
 		for (const auto &msgId : d.vmessages().v) {
+			pluginReadIds.push_back(msgId.v);
 			if (auto item = session().data().message(channel->id, msgId.v)) {
 				if (item->isUnreadMedia() || item->isUnreadMention()) {
 					item->markMediaAndMentionRead();
@@ -1945,6 +1953,10 @@ void Updates::feedUpdate(const MTPUpdate &update) {
 		session().api().unreadThings().mediaAndMentionsRead(
 			unknownReadIds,
 			channel);
+		Ayu::Plugins::DispatchNotificationEvent(
+			QStringLiteral("messagesReadContent"),
+			PluginAccountIndex(_session),
+			QJsonArray { pluginReadIds });
 	} break;
 
 	// Edited messages.

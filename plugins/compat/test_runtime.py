@@ -868,6 +868,30 @@ class Plugin(BasePlugin):
         self.assertEqual(plugin.get_setting("event"), [
             8, 4, [[42, 43], 77, False]])
 
+    def test_messages_read_content_notification_preserves_android_id_list(self):
+        from android_telegram import NotificationCenter
+
+        path = self.plugin("messages_read_content_notification", '''
+from base_plugin import BasePlugin
+from org.telegram.messenger import NotificationCenter, NotificationCenterDelegate
+class Delegate(NotificationCenterDelegate):
+    def __init__(self, plugin): self.plugin = plugin
+    def didReceivedNotification(self, notification_id, account, *args):
+        self.plugin.set_setting("event", [notification_id, account, list(args)])
+class Plugin(BasePlugin):
+    def on_plugin_load(self):
+        self.delegate = Delegate(self)
+        NotificationCenter.getInstance(4).addObserver(
+            self.delegate, NotificationCenter.messagesReadContent)
+''')
+        self.runtime.load(path)
+        delivered = self.runtime.dispatch_notification(
+            "messagesReadContent", account=4, args=[[42, 43]])
+        self.assertEqual(delivered, 1)
+        plugin = self.runtime._plugins["messages_read_content_notification"][0]
+        self.assertEqual(plugin.get_setting("event"), [
+            NotificationCenter._id("messagesReadContent"), 4, [[42, 43]]])
+
     def test_connections_manager_direct_send_request_uses_desktop_bridge(self):
         from desktop_effects import collect_effects
         from worker import dispatch
