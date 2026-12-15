@@ -67,12 +67,37 @@ class ClientUtilsTests(unittest.TestCase):
         self.assertFalse(preferences.getBoolean("badgeNumberMuted", True))
         self.assertTrue(preferences.getBoolean("not-supported", True))
         self.assertEqual(preferences.getAll(), {"badgeNumberMuted": False})
+        changed = []
+
+        class Listener:
+            def onSharedPreferenceChanged(self, source, key):
+                changed.append((source, key))
+
+        listener = Listener()
+        preferences.registerOnSharedPreferenceChangeListener(listener)
         with collect_effects() as effects:
             self.assertTrue(preferences.edit().putBoolean(
                 "badgeNumberMuted", True).commit())
+            self.assertTrue(preferences.edit().clear().putBoolean(
+                "badgeNumberMuted", False).commit())
+            self.assertTrue(preferences.edit().clear().commit())
         self.assertTrue(preferences.getBoolean("badgeNumberMuted"))
-        self.assertEqual(effects, [{"type": "notification_setting",
-            "key": "badgeNumberMuted", "value": True}])
+        self.assertEqual(effects, [
+            {"type": "notification_setting", "key": "badgeNumberMuted",
+                "value": True},
+            {"type": "notification_setting", "key": "badgeNumberMuted",
+                "value": False},
+            {"type": "notification_setting", "key": "badgeNumberMuted",
+                "value": True},
+        ])
+        self.assertEqual(changed, [(preferences, "badgeNumberMuted")] * 3)
+        preferences.unregisterOnSharedPreferenceChangeListener(listener)
+        set_account_context(19, {"notification_settings": {
+            "badgeNumberMuted": True}})
+        self.assertTrue(preferences.getBoolean("badgeNumberMuted", False))
+        set_account_context(19, {"notification_settings": {
+            "badgeNumberMuted": False}})
+        self.assertFalse(preferences.getBoolean("badgeNumberMuted", True))
         with self.assertRaises(NotImplementedError):
             preferences.edit().putBoolean("unknown", True).commit()
 

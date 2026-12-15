@@ -1482,6 +1482,8 @@ class _DesktopNotificationsSettings:
 	def __init__(self, account):
 		self.account = account
 		self._overrides = {}
+		self._listeners = set()
+		self._last_host_badge_number_muted = None
 
 	@classmethod
 	def getInstance(cls, account=None):
@@ -1494,6 +1496,15 @@ class _DesktopNotificationsSettings:
 		settings = _peer_context_for_account(self.account).get(
 			"notification_settings", {})
 		values = dict(settings) if isinstance(settings, dict) else {}
+		host_value = values.get("badgeNumberMuted")
+		if isinstance(host_value, bool):
+			pending = self._overrides.get("badgeNumberMuted")
+			if "badgeNumberMuted" in self._overrides and (
+				host_value == pending
+				or (self._last_host_badge_number_muted is not None
+					and host_value != self._last_host_badge_number_muted)):
+				self._overrides.pop("badgeNumberMuted", None)
+			self._last_host_badge_number_muted = host_value
 		values.update(self._overrides)
 		return values
 
@@ -1551,16 +1562,22 @@ class _DesktopNotificationsSettings:
 	def edit(self):
 		return _DesktopNotificationsSettingsEditor(self)
 
+	def registerOnSharedPreferenceChangeListener(self, listener):
+		if listener is None:
+			raise TypeError("listener must not be None")
+		self._listeners.add(listener)
+
+	def unregisterOnSharedPreferenceChangeListener(self, listener):
+		self._listeners.discard(listener)
+
 	def _commit(self, changes, clear):
-		if clear and changes:
-			raise NotImplementedError(
-				"Clearing Android notification preferences is not supported")
 		if any(key != "badgeNumberMuted" for key in changes):
-			unsupported = sorted(key for key in changes if key != "badgeNumberMuted")
+			unsupported = sorted(
+				key for key in changes if key != "badgeNumberMuted")
 			raise NotImplementedError(
 				f"Desktop notification preference {unsupported[0]!r} is not mapped")
 		if clear:
-			value = True
+			value = changes.get("badgeNumberMuted", True)
 		elif "badgeNumberMuted" in changes:
 			value = changes["badgeNumberMuted"]
 			if value is _PREFERENCE_REMOVED:
@@ -1569,6 +1586,12 @@ class _DesktopNotificationsSettings:
 				raise TypeError("badgeNumberMuted must be a boolean")
 		else:
 			return True
+		if value is _PREFERENCE_REMOVED:
+			value = True
+		if not isinstance(value, bool):
+			raise TypeError("badgeNumberMuted must be a boolean")
+		if self.getBoolean("badgeNumberMuted", True) == value:
+			return True
 		from desktop_effects import emit_effect
 		emit_effect({
 			"type": "notification_setting",
@@ -1576,6 +1599,10 @@ class _DesktopNotificationsSettings:
 			"value": value,
 		})
 		self._overrides["badgeNumberMuted"] = value
+		for listener in tuple(self._listeners):
+			callback = getattr(listener, "onSharedPreferenceChanged", None)
+			if callable(callback):
+				callback(self, "badgeNumberMuted")
 		return True
 
 
