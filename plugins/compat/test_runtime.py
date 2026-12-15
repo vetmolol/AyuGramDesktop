@@ -1058,6 +1058,7 @@ class Plugin(BasePlugin):
         path = self.plugin("chat_member_count_bridge", '''
 from base_plugin import BasePlugin, HookResult, HookStrategy
 from client_utils import RequestCallback, get_client, get_messages_controller, send_request
+from android_utils import run_on_ui_thread
 from org.telegram.messenger import ChatObject
 from org.telegram.tgnet import TLRPC
 from ui.bulletin import BulletinHelper
@@ -1076,8 +1077,11 @@ class Plugin(BasePlugin):
             send_request(request, self.on_result)
         return HookResult(strategy=HookStrategy.CANCEL)
     def on_result(self, response, error):
-        if error is not None: BulletinHelper.show_error(error.text)
-        else: BulletinHelper.show_info(str(response.full_chat.participants_count))
+        if error is not None:
+            run_on_ui_thread(lambda: BulletinHelper.show_error(error.text))
+        else:
+            count = response.full_chat.participants_count
+            run_on_ui_thread(lambda: BulletinHelper.show_info(str(count)))
 ''')
         self.runtime.load(path)
         peer_context = {"dialog_id": -77, "chat": {"id": 77,
@@ -1097,7 +1101,12 @@ class Plugin(BasePlugin):
                 "request_id": request_id, "response": {"full_chat": {
                     "participants_count": 1234}}})
         self.assertEqual(delivered, {"delivered": True})
-        self.assertEqual(callback_effects, [{"type": "bulletin",
+        self.assertEqual(len(callback_effects), 1)
+        self.assertEqual(callback_effects[0]["type"], "schedule_ui_callback")
+        with collect_effects() as ui_effects:
+            self.assertTrue(dispatch(self.runtime, {"op": "ui_callback",
+                "callback_id": callback_effects[0]["callback_id"]}))
+        self.assertEqual(ui_effects, [{"type": "bulletin",
             "text": "1234", "kind": "info", "duration": 2500}])
         basic_context = {"dialog_id": -88, "chat": {"id": 88,
             "title": "Test group", "is_channel": False,
@@ -1111,7 +1120,10 @@ class Plugin(BasePlugin):
                 "request_id": basic_effects[0]["request_id"],
                 "response": {"full_chat": {"participants_count": 8,
                     "participants_available": True}}})
-        self.assertEqual(basic_callback_effects, [{"type": "bulletin",
+        with collect_effects() as basic_ui_effects:
+            self.assertTrue(dispatch(self.runtime, {"op": "ui_callback",
+                "callback_id": basic_callback_effects[0]["callback_id"]}))
+        self.assertEqual(basic_ui_effects, [{"type": "bulletin",
             "text": "8", "kind": "info", "duration": 2500}])
 
     def test_chat_member_count_plugin_reads_java_style_participant_vector(self):
