@@ -652,6 +652,11 @@ class PluginRuntime:
                 args[1] = _MutableVector(
                     DesktopMessage(item) if isinstance(item, dict) else item
                     for item in messages)
+        elif name in {"messageReceivedByServer", "messageReceivedByServer2"} \
+                and len(args) >= 3:
+            args = list(args)
+            if isinstance(args[2], dict):
+                args[2] = DesktopMessage(args[2])
         return NotificationCenter.dispatch(name, account, args, global_center)
 
     def dispatch_connection_state(self, account, state):

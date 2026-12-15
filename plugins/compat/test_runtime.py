@@ -3452,6 +3452,40 @@ class Plugin(BasePlugin):
         self.assertEqual(plugin.received, [
             (-123, 1, 88, 1800000000, -123, 9, False, 77, 12)])
 
+    def test_sent_message_notification_wraps_desktop_message(self):
+        path = self.plugin("sent_message_notification", '''
+from base_plugin import BasePlugin
+from android_telegram import NotificationCenter
+class Plugin(BasePlugin):
+    def on_plugin_load(self):
+        self.received = []
+        self.center = NotificationCenter.getInstance(3)
+        self.observer = self.center.createObserversGroup(self)
+        self.observer.add(NotificationCenter._id("messageReceivedByServer"))
+        self.observer.add(NotificationCenter._id("messageReceivedByServer2"))
+    def didReceivedNotification(self, notification_id, account, *args):
+        self.received.append((account, args[0], args[1], args[2].getId(),
+            args[2].getDialogId(), args[3], args[4], args[5], args[6]))
+''')
+        self.runtime.load(path)
+        args = [
+            -88,
+            91,
+            {"id": 91, "dialog_id": -123, "text": "sent", "out": True},
+            -123,
+            17,
+            0,
+            False,
+        ]
+        delivered = sum(self.runtime.dispatch_notification(name, 3, args)
+            for name in ("messageReceivedByServer", "messageReceivedByServer2"))
+        plugin = self.runtime._plugins["sent_message_notification"][0]
+        self.assertEqual(delivered, 2)
+        self.assertEqual(plugin.received, [
+            (3, -88, 91, 91, -123, -123, 17, 0, False),
+            (3, -88, 91, 91, -123, -123, 17, 0, False),
+        ])
+
     def test_menu_condition_filters_callbacks_safely(self):
         path = self.plugin("conditional_menu", '''
 from base_plugin import BasePlugin, MenuItemData, MenuItemType

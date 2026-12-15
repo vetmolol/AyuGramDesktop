@@ -132,6 +132,11 @@ QSet<Main::Session*> &ObservedContactSessions() {
 	return sessions;
 }
 
+QSet<Main::Session*> &ObservedMessageIdSessions() {
+	static auto sessions = QSet<Main::Session*>();
+	return sessions;
+}
+
 qint64 PluginDialogId(PeerId peer) {
 	if (peerIsUser(peer)) return qint64(peerToUser(peer).bare);
 	if (peerIsChat(peer)) return -qint64(peerToChat(peer).bare);
@@ -354,6 +359,51 @@ void ObserveContactsLoaded(Main::Session &session, int account) {
 			qWarning() << "Could not queue contacts-loaded notification" << account;
 		}
 	}, session.lifetime());
+}
+
+void ObserveMessageIdChanges(Main::Session &session, int account) {
+	if (ObservedMessageIdSessions().contains(&session)) return;
+	ObservedMessageIdSessions().insert(&session);
+	session.lifetime().add([raw = &session] {
+		ObservedMessageIdSessions().remove(raw);
+	});
+	session.data().itemIdChanged() | rpl::on_next(
+		[account, &session](const auto &change) {
+			if (!IsClientMsgId(change.oldId)) return;
+			const auto manager = Instance();
+			if (!manager->active()) return;
+			const auto item = session.data().message(change.newId);
+			if (!item) return;
+			const auto message = QJsonValue(
+				MessageEventData(not_null<HistoryItem*>(item)));
+			const auto dialogId = PluginDialogId(change.newId.peer);
+			const auto groupedId = qint64(item->groupId().value);
+			const auto scheduled = item->isScheduled();
+			const auto args = QJsonArray {
+				change.oldId.bare,
+				change.newId.msg.bare,
+				message,
+				dialogId,
+				groupedId,
+				0,
+				scheduled,
+			};
+			for (const auto &name : {
+					QStringLiteral("messageReceivedByServer"),
+					QStringLiteral("messageReceivedByServer2") }) {
+				if (!manager->notificationEvent(name, account, args, false,
+						[name, account](QJsonObject response) {
+						if (!response.value(QStringLiteral("ok")).toBool()) {
+							qWarning() << "Could not dispatch" << name
+								<< "notification for account" << account << ":"
+								<< response.value(QStringLiteral("error")).toString();
+						}
+						})) {
+					qWarning() << "Could not queue" << name
+						<< "notification for account" << account;
+				}
+			}
+		}, session.lifetime());
 }
 
 void LogAppEventResult(const QString &event, const QJsonObject &response) {
@@ -851,6 +901,7 @@ void UpdateAccountContext(Main::Session &session) {
 	if (accountIndex < 0) return;
 	ObserveNewMessages(session, accountIndex);
 	ObserveContactsLoaded(session, accountIndex);
+	ObserveMessageIdChanges(session, accountIndex);
 	const auto manager = Instance();
 	if (!manager->active()) return;
 	if (!manager->accountContextChanged(accountIndex,
