@@ -43,6 +43,14 @@ class ClientUtilsTests(unittest.TestCase):
                 {"peer": 55, "message": "bound client"})
         self.assertEqual(client_effects[0]["account"], 7)
 
+    def test_account_client_exposes_account_bound_media_data_controller(self):
+        from client_utils import get_media_data_controller
+
+        client = get_client(6)
+        controller = client.get_media_data_controller()
+        self.assertIs(controller, get_media_data_controller(6))
+        self.assertEqual(controller.account, 6)
+
     def test_request_callback_logs_plugin_exceptions_without_escaping(self):
         from unittest.mock import patch
         def fail(_response, _error):

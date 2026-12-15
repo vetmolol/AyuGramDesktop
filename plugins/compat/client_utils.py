@@ -1332,6 +1332,9 @@ class AccountClient:
 	def get_contacts_controller(self):
 		return get_contacts_controller(self.account)
 
+	def get_media_data_controller(self):
+		return get_media_data_controller(self.account)
+
 	def get_send_messages_helper(self):
 		return get_send_messages_helper(self.account)
 

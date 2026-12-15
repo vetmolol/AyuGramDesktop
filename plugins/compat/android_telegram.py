@@ -4677,9 +4677,12 @@ class _DesktopCustomSettingFactory:
 class _DesktopMediaDataController:
 	_instances = {}
 
+	def __init__(self, account=0):
+		self.account = account
+
 	@classmethod
 	def getInstance(cls, account=0):
-		return cls._instances.setdefault(account, cls())
+		return cls._instances.setdefault(account, cls(account))
 
 	@staticmethod
 	def setPlaceholderImageByIndex(view, sticker_set_name, sticker_index, size):
