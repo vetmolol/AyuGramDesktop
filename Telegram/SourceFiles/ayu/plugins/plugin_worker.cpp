@@ -500,6 +500,16 @@ void ApplyEffects(Worker *worker, const QJsonObject &response) {
 			if (const auto clipboard = QGuiApplication::clipboard()) {
 				clipboard->setText(effect.value(QStringLiteral("text")).toString());
 			}
+		} else if (type == QStringLiteral("notification_setting")) {
+			const auto key = effect.value(QStringLiteral("key"));
+			const auto value = effect.value(QStringLiteral("value"));
+			if (key.toString() == QStringLiteral("badgeNumberMuted")
+				&& key.isString()
+				&& value.isBool()
+				&& Core::App().settings().includeMutedCounter() != value.toBool()) {
+				Core::App().settings().setIncludeMutedCounter(value.toBool());
+				Core::App().saveSettingsDelayed();
+			}
 		} else if (type == QStringLiteral("schedule_ui_callback")) {
 			const auto callbackId = effect.value(QStringLiteral("callback_id"));
 			const auto delay = SafeJsonInteger(effect.value(QStringLiteral("delay_ms")));

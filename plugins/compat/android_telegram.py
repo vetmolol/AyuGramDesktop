@@ -1475,12 +1475,13 @@ class AccountInstance:
 
 
 class _DesktopNotificationsSettings:
-	"""Read-only Android notification preference view for Desktop settings."""
+	"""Android notification preferences backed by Desktop settings."""
 
 	_instances = {}
 
 	def __init__(self, account):
 		self.account = account
+		self._overrides = {}
 
 	@classmethod
 	def getInstance(cls, account=None):
@@ -1492,7 +1493,9 @@ class _DesktopNotificationsSettings:
 	def _values(self):
 		settings = _peer_context_for_account(self.account).get(
 			"notification_settings", {})
-		return settings if isinstance(settings, dict) else {}
+		values = dict(settings) if isinstance(settings, dict) else {}
+		values.update(self._overrides)
+		return values
 
 	def getAll(self):
 		return dict(self._values())
@@ -1546,8 +1549,34 @@ class _DesktopNotificationsSettings:
 		return set(value) if isinstance(value, set) else value
 
 	def edit(self):
-		raise NotImplementedError(
-			"Android notification preferences are read-only on AyuGram Desktop")
+		return _DesktopNotificationsSettingsEditor(self)
+
+	def _commit(self, changes, clear):
+		if clear and changes:
+			raise NotImplementedError(
+				"Clearing Android notification preferences is not supported")
+		if any(key != "badgeNumberMuted" for key in changes):
+			unsupported = sorted(key for key in changes if key != "badgeNumberMuted")
+			raise NotImplementedError(
+				f"Desktop notification preference {unsupported[0]!r} is not mapped")
+		if clear:
+			value = True
+		elif "badgeNumberMuted" in changes:
+			value = changes["badgeNumberMuted"]
+			if value is _PREFERENCE_REMOVED:
+				value = True
+			if not isinstance(value, bool):
+				raise TypeError("badgeNumberMuted must be a boolean")
+		else:
+			return True
+		from desktop_effects import emit_effect
+		emit_effect({
+			"type": "notification_setting",
+			"key": "badgeNumberMuted",
+			"value": value,
+		})
+		self._overrides["badgeNumberMuted"] = value
+		return True
 
 
 class InputChannel:
@@ -4214,6 +4243,19 @@ class _DesktopSharedPreferencesEditor:
 	def clear(self):
 		self._clear = True
 		return self
+
+	def commit(self):
+		return self._preferences._commit(self._changes, self._clear)
+
+	def apply(self):
+		self.commit()
+
+
+class _DesktopNotificationsSettingsEditor(_DesktopSharedPreferencesEditor):
+	def __init__(self, preferences):
+		self._preferences = preferences
+		self._changes = {}
+		self._clear = False
 
 	def commit(self):
 		return self._preferences._commit(self._changes, self._clear)

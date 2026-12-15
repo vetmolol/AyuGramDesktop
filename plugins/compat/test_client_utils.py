@@ -67,8 +67,14 @@ class ClientUtilsTests(unittest.TestCase):
         self.assertFalse(preferences.getBoolean("badgeNumberMuted", True))
         self.assertTrue(preferences.getBoolean("not-supported", True))
         self.assertEqual(preferences.getAll(), {"badgeNumberMuted": False})
+        with collect_effects() as effects:
+            self.assertTrue(preferences.edit().putBoolean(
+                "badgeNumberMuted", True).commit())
+        self.assertTrue(preferences.getBoolean("badgeNumberMuted"))
+        self.assertEqual(effects, [{"type": "notification_setting",
+            "key": "badgeNumberMuted", "value": True}])
         with self.assertRaises(NotImplementedError):
-            preferences.edit()
+            preferences.edit().putBoolean("unknown", True).commit()
 
     def test_account_client_file_loader_exposes_local_file_helpers(self):
         from types import SimpleNamespace
