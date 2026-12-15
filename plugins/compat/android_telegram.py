@@ -1454,6 +1454,9 @@ class AccountInstance:
 	def getContactsController(self):
 		return ContactsController.getInstance(self.account)
 
+	def getMediaDataController(self):
+		return MediaDataController.getInstance(self.account)
+
 	def getConnectionsManager(self):
 		return ConnectionsManager.getInstance(self.account)
 

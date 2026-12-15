@@ -45,10 +45,13 @@ class ClientUtilsTests(unittest.TestCase):
 
     def test_account_client_exposes_account_bound_media_data_controller(self):
         from client_utils import get_media_data_controller
+        from client_utils import get_account_instance
 
         client = get_client(6)
         controller = client.get_media_data_controller()
         self.assertIs(controller, get_media_data_controller(6))
+        self.assertIs(controller,
+            get_account_instance(6).getMediaDataController())
         self.assertEqual(controller.account, 6)
 
     def test_account_client_file_loader_exposes_local_file_helpers(self):
