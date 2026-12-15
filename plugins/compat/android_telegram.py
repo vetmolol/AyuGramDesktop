@@ -1470,6 +1470,9 @@ class AccountInstance:
 	def getFileLoader(self):
 		return FileLoader.getInstance(self.account)
 
+	def getDownloadController(self):
+		return _DesktopDownloadController.getInstance(self.account)
+
 	def getNotificationsSettings(self):
 		return _DesktopNotificationsSettings.getInstance(self.account)
 
@@ -4962,6 +4965,70 @@ class FileLoader:
 	def cancelLoadFile(self, *_args, **_kwargs):
 		raise NotImplementedError(
 			"File downloads need the native AyuGram downloader bridge")
+
+
+class _DesktopDownloadController:
+	"""Read-only DownloadController subset backed by Desktop auto-download rules."""
+
+	AUTODOWNLOAD_TYPE_PHOTO = 1
+	AUTODOWNLOAD_TYPE_AUDIO = 2
+	AUTODOWNLOAD_TYPE_VIDEO = 4
+	AUTODOWNLOAD_TYPE_DOCUMENT = 8
+
+	_instances = {}
+	_TYPES = {
+		AUTODOWNLOAD_TYPE_PHOTO: "photo",
+		AUTODOWNLOAD_TYPE_AUDIO: "audio",
+		AUTODOWNLOAD_TYPE_VIDEO: "video",
+		AUTODOWNLOAD_TYPE_DOCUMENT: "document",
+	}
+
+	def __init__(self, account):
+		self.account = account
+
+	@classmethod
+	def getInstance(cls, account=None):
+		if account is None:
+			account = get_selected_account()
+		_validate_account(account, "DownloadController")
+		return cls._instances.setdefault(account, cls(account))
+
+	def _settings(self):
+		context = _peer_context_for_account(self.account)
+		rows = context.get("auto_download_settings", [])
+		source = context.get("auto_download_source", 0)
+		if not isinstance(rows, (list, tuple)):
+			return {}
+		if (isinstance(source, bool) or not isinstance(source, int)
+			or source < 0 or source >= len(rows)):
+			return {}
+		row = rows[source]
+		return row if isinstance(row, dict) else {}
+
+	def getCurrentDownloadMask(self):
+		row = self._settings()
+		mask = 0
+		for flag, key in self._TYPES.items():
+			limit = row.get(key, 0)
+			if (isinstance(limit, int) and not isinstance(limit, bool)
+				and limit > 0):
+				mask |= flag
+		return mask
+
+	def canDownloadMedia(self, media_type, size):
+		if (isinstance(media_type, bool) or not isinstance(media_type, int)
+			or isinstance(size, bool) or not isinstance(size, (int, float))):
+			raise TypeError("media type and size must be numeric")
+		if not isinstance(size, int) and not size.is_integer():
+			return False
+		if size < 0:
+			return False
+		key = self._TYPES.get(media_type)
+		if key is None:
+			return False
+		limit = self._settings().get(key, 0)
+		return (isinstance(limit, int) and not isinstance(limit, bool)
+			and limit > 0 and size <= limit)
 
 
 class _DesktopMediaDataController:

@@ -71,6 +71,33 @@ class ClientUtilsTests(unittest.TestCase):
         with self.assertRaises(NotImplementedError):
             _ = controller.inChatSoundEnabled
 
+    def test_download_controller_uses_account_peer_autodownload_limits(self):
+        from client_utils import (get_account_instance,
+            get_download_controller, set_account_context)
+        set_account_context(23, {"auto_download_source": 2,
+            "auto_download_settings": [
+                {"photo": 1024, "video": 2048, "audio": 0,
+                    "document": 0},
+                {"photo": 4096, "video": 8192, "audio": 1024,
+                    "document": 2048},
+                {"photo": 100, "video": 200, "audio": 300,
+                    "document": 400},
+            ]})
+        controller = get_client(23).get_download_controller()
+        self.assertIs(controller, get_download_controller(23))
+        self.assertIs(controller,
+            get_account_instance(23).getDownloadController())
+        self.assertEqual(controller.account, 23)
+        self.assertEqual(controller.getCurrentDownloadMask(), 15)
+        self.assertTrue(controller.canDownloadMedia(
+            controller.AUTODOWNLOAD_TYPE_PHOTO, 100))
+        self.assertFalse(controller.canDownloadMedia(
+            controller.AUTODOWNLOAD_TYPE_PHOTO, 101))
+        self.assertFalse(controller.canDownloadMedia(
+            controller.AUTODOWNLOAD_TYPE_VIDEO, 201))
+        with self.assertRaises(TypeError):
+            controller.canDownloadMedia(True, 10)
+
     def test_notifications_settings_reads_current_desktop_muted_badge_setting(self):
         from client_utils import get_notifications_settings, set_account_context
 

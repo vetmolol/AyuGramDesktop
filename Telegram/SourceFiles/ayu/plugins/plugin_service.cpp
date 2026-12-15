@@ -9,6 +9,7 @@
 #include "data/data_peer_id.h"
 #include "data/data_chat.h"
 #include "data/data_chat_participant_status.h"
+#include "data/data_auto_download.h"
 #include "data/data_emoji_statuses.h"
 #include "data/data_forum_topic.h"
 #include "data/data_media_types.h"
@@ -22,6 +23,7 @@
 #include "history/history_item_components.h"
 #include "apiwrap.h"
 #include "main/main_session.h"
+#include "main/main_session_settings.h"
 #include "main/main_account.h"
 #include "main/main_domain.h"
 #include "storage/storage_media_prepare.h"
@@ -459,6 +461,58 @@ void AddUserProfileContext(QJsonObject &result, const UserData *user) {
 
 QJsonObject BuildPeerContext(Main::Session &session, PeerData *peer) {
 	auto result = QJsonObject();
+	const auto &autoDownload = session.settings().autoDownload();
+	const auto sources = QJsonArray{
+		QJsonObject{
+			{"photo", qint64(autoDownload.bytesLimit(
+				Data::AutoDownload::Source::User,
+				Data::AutoDownload::Type::Photo))},
+			{"video", qint64(autoDownload.bytesLimit(
+				Data::AutoDownload::Source::User,
+				Data::AutoDownload::Type::AutoPlayVideo))},
+			{"audio", qint64(autoDownload.bytesLimit(
+				Data::AutoDownload::Source::User,
+				Data::AutoDownload::Type::VoiceMessage))},
+			{"document", qint64(autoDownload.bytesLimit(
+				Data::AutoDownload::Source::User,
+				Data::AutoDownload::Type::File))},
+		},
+		QJsonObject{
+			{"photo", qint64(autoDownload.bytesLimit(
+				Data::AutoDownload::Source::Group,
+				Data::AutoDownload::Type::Photo))},
+			{"video", qint64(autoDownload.bytesLimit(
+				Data::AutoDownload::Source::Group,
+				Data::AutoDownload::Type::AutoPlayVideo))},
+			{"audio", qint64(autoDownload.bytesLimit(
+				Data::AutoDownload::Source::Group,
+				Data::AutoDownload::Type::VoiceMessage))},
+			{"document", qint64(autoDownload.bytesLimit(
+				Data::AutoDownload::Source::Group,
+				Data::AutoDownload::Type::File))},
+		},
+		QJsonObject{
+			{"photo", qint64(autoDownload.bytesLimit(
+				Data::AutoDownload::Source::Channel,
+				Data::AutoDownload::Type::Photo))},
+			{"video", qint64(autoDownload.bytesLimit(
+				Data::AutoDownload::Source::Channel,
+				Data::AutoDownload::Type::AutoPlayVideo))},
+			{"audio", qint64(autoDownload.bytesLimit(
+				Data::AutoDownload::Source::Channel,
+				Data::AutoDownload::Type::VoiceMessage))},
+			{"document", qint64(autoDownload.bytesLimit(
+				Data::AutoDownload::Source::Channel,
+				Data::AutoDownload::Type::File))},
+		},
+	};
+	result.insert(QStringLiteral("auto_download_settings"), sources);
+	result.insert(QStringLiteral("auto_download_source"), peer
+		? peer->isUser() ? int(Data::AutoDownload::Source::User)
+		: peer->isChat() || peer->isMegagroup()
+			? int(Data::AutoDownload::Source::Group)
+			: int(Data::AutoDownload::Source::Channel)
+		: int(Data::AutoDownload::Source::User));
 	result.insert(QStringLiteral("notification_settings"), QJsonObject{
 		{"badgeNumberMuted", Core::App().settings().includeMutedCounter()},
 		{"badgeNumberMessages", Core::App().settings().countUnreadMessages()},
