@@ -98,6 +98,27 @@ class ClientUtilsTests(unittest.TestCase):
         with self.assertRaises(TypeError):
             controller.canDownloadMedia(True, 10)
 
+        set_account_context(24, {"auto_download_source": 1,
+            "auto_download_peer_override": 1,
+            "auto_download_settings": [{},
+                {"photo": 0, "video": 0, "audio": 1024, "document": 0},
+                {}]})
+        override_controller = get_download_controller(24)
+        self.assertEqual(override_controller.getCurrentDownloadMask(), 13)
+        self.assertTrue(override_controller.canDownloadMedia(
+            override_controller.AUTODOWNLOAD_TYPE_PHOTO, 12 * 1024 * 1024))
+        self.assertFalse(override_controller.canDownloadMedia(
+            override_controller.AUTODOWNLOAD_TYPE_PHOTO,
+            12 * 1024 * 1024 + 1))
+        set_account_context(24, {"auto_download_source": 1,
+            "auto_download_peer_override": 2,
+            "auto_download_settings": [{},
+                {"photo": 100, "video": 200, "audio": 300,
+                    "document": 400}, {}]})
+        self.assertEqual(override_controller.getCurrentDownloadMask(), 0)
+        self.assertFalse(override_controller.canDownloadMedia(
+            override_controller.AUTODOWNLOAD_TYPE_PHOTO, 10))
+
     def test_notifications_settings_reads_current_desktop_muted_badge_setting(self):
         from client_utils import get_notifications_settings, set_account_context
 

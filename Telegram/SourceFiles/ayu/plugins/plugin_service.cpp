@@ -513,6 +513,9 @@ QJsonObject BuildPeerContext(Main::Session &session, PeerData *peer) {
 			? int(Data::AutoDownload::Source::Group)
 			: int(Data::AutoDownload::Source::Channel)
 		: int(Data::AutoDownload::Source::User));
+	result.insert(QStringLiteral("auto_download_peer_override"), peer
+		? int(autoDownload.peerOverride(peer->id))
+		: int(Data::AutoDownload::Override::Default));
 	result.insert(QStringLiteral("notification_settings"), QJsonObject{
 		{"badgeNumberMuted", Core::App().settings().includeMutedCounter()},
 		{"badgeNumberMessages", Core::App().settings().countUnreadMessages()},

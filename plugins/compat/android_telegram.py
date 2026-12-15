@@ -5003,7 +5003,22 @@ class _DesktopDownloadController:
 			or source < 0 or source >= len(rows)):
 			return {}
 		row = rows[source]
-		return row if isinstance(row, dict) else {}
+		if not isinstance(row, dict):
+			return {}
+		override = context.get("auto_download_peer_override", 0)
+		if isinstance(override, bool) or not isinstance(override, int):
+			override = 0
+		if override == 2:
+			return {key: 0 for key in self._TYPES.values()}
+		if override == 1:
+			return {
+				"photo": row.get("photo") or 12 * 1024 * 1024,
+				"video": row.get("video") or 50 * 1024 * 1024,
+				"audio": 0,
+				"document": row.get("document") or (
+					0 if source == 2 else 12 * 1024 * 1024),
+			}
+		return row
 
 	def getCurrentDownloadMask(self):
 		row = self._settings()
