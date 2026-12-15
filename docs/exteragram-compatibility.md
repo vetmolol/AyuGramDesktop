@@ -95,7 +95,12 @@ Status below is tied to current source evidence, not metadata inspection alone.
   3x2 orientation and removing EXIF. The worker transport test also verifies
   the media-path hook round trip. Its `Browser.openUrl` hook also registers and
   removes `utm_source` from an external URL using the desktop browser bridge.
-  Pillow is required for photo decoding and re-encoding. The native source
+  The same pinned source also completed `PluginRuntime.load()` in a fresh
+  Python process with its cache redirected to a temporary directory: seven
+  event hooks, eight method hooks, four menu actions, and 17 settings rows
+  registered, then unloaded cleanly. This checks the actual loader lifecycle,
+  not Qt rendering or live Telegram interactions. Pillow is required for
+  photo decoding and re-encoding. The native source
   integration is not yet verified in an AyuGram build; media replacement/edit
   flows, other prepared-media entry points, and Android dialog UI remain
   unavailable.
