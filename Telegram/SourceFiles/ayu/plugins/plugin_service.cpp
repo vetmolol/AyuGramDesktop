@@ -127,6 +127,11 @@ QSet<Main::Session*> &ObservedMessageSessions() {
 	return sessions;
 }
 
+QSet<Main::Session*> &ObservedContactSessions() {
+	static auto sessions = QSet<Main::Session*>();
+	return sessions;
+}
+
 qint64 PluginDialogId(PeerId peer) {
 	if (peerIsUser(peer)) return qint64(peerToUser(peer).bare);
 	if (peerIsChat(peer)) return -qint64(peerToChat(peer).bare);
@@ -325,6 +330,28 @@ void ObserveNewMessages(Main::Session &session, int account) {
 				}
 			})) {
 			qWarning() << "Could not queue new-message notification" << account;
+		}
+	}, session.lifetime());
+}
+
+void ObserveContactsLoaded(Main::Session &session, int account) {
+	if (ObservedContactSessions().contains(&session)) return;
+	ObservedContactSessions().insert(&session);
+	session.lifetime().add([raw = &session] {
+		ObservedContactSessions().remove(raw);
+	});
+	session.data().contactsLoaded().changes(
+	) | rpl::filter(rpl::mappers::_1) | rpl::on_next([account] {
+		const auto manager = Instance();
+		if (!manager->active()) return;
+		if (!manager->notificationEvent(QStringLiteral("contactsDidLoad"),
+				account, {}, false, [](QJsonObject response) {
+				if (!response.value(QStringLiteral("ok")).toBool()) {
+					qWarning() << "Could not dispatch contacts-loaded notification:"
+						<< response.value(QStringLiteral("error")).toString();
+				}
+			})) {
+			qWarning() << "Could not queue contacts-loaded notification" << account;
 		}
 	}, session.lifetime());
 }
@@ -823,6 +850,7 @@ void UpdateAccountContext(Main::Session &session) {
 	}
 	if (accountIndex < 0) return;
 	ObserveNewMessages(session, accountIndex);
+	ObserveContactsLoaded(session, accountIndex);
 	const auto manager = Instance();
 	if (!manager->active()) return;
 	if (!manager->accountContextChanged(accountIndex,
