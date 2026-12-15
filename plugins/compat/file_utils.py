@@ -11,6 +11,17 @@ _data_root = Path(os.environ.get("AYUGRAM_PLUGIN_DATA_DIR",
 	Path.home() / ".ayugram" / "plugins"))
 
 
+class staticproperty:
+	"""Descriptor matching exteraGram's zero-argument static properties."""
+
+	def __init__(self, getter):
+		self._getter = getter.__get__(None, object) if isinstance(
+			getter, staticmethod) else getter
+
+	def __get__(self, instance, owner=None):
+		return self._getter()
+
+
 def configure(data_root):
 	"""Set AyuGram's persistent plugin-data root (host initialization only)."""
 	global _data_root

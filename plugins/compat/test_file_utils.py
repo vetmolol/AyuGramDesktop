@@ -7,6 +7,22 @@ from runtime import PluginRuntime, _plugin_scope
 
 
 class FileUtilsTests(unittest.TestCase):
+	def test_staticproperty_matches_exteragram_descriptor(self):
+		class Values:
+			@file_utils.staticproperty
+			@staticmethod
+			def STATIC():
+				return 42
+
+			@file_utils.staticproperty
+			def DYNAMIC():
+				return 43
+
+		self.assertEqual(Values.STATIC, 42)
+		self.assertEqual(Values().STATIC, 42)
+		self.assertEqual(Values.DYNAMIC, 43)
+		self.assertEqual(Values().DYNAMIC, 43)
+
 	def setUp(self):
 		self.temp = tempfile.TemporaryDirectory()
 		file_utils.configure(self.temp.name)
