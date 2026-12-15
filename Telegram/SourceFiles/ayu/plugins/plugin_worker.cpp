@@ -22,6 +22,8 @@
 #include "main/main_domain.h"
 #include "main/main_session.h"
 #include "mtproto/details/mtproto_dump_to_text.h"
+#include "media/audio/media_audio.h"
+#include "media/player/media_player_instance.h"
 #include "storage/localimageloader.h"
 #include "storage/localstorage.h"
 #include "storage/storage_media_prepare.h"
@@ -490,6 +492,42 @@ void ApplyProfileBadgeSetEffect(const QJsonObject &effect);
 void ApplyProfileBadgeRemoveEffect(const QJsonObject &effect);
 void ApplyProfileBadgeClearPluginEffect(const QJsonObject &effect);
 
+void ApplyMediaControllerEffect(const QJsonObject &effect) {
+	const auto operation = effect.value(QStringLiteral("operation")).toString();
+	const auto typeValue = SafeJsonInteger(effect.value(QStringLiteral("media_type")));
+	if (!typeValue || *typeValue < int(AudioMsgId::Type::Voice)
+		|| *typeValue > int(AudioMsgId::Type::Video)) {
+		return;
+	}
+	const auto type = AudioMsgId::Type(*typeValue);
+	const auto player = Media::Player::instance();
+	if (operation == QStringLiteral("play")) {
+		player->play(type);
+	} else if (operation == QStringLiteral("pause")) {
+		player->pause(type);
+	} else if (operation == QStringLiteral("toggle")) {
+		player->playPause(type);
+	} else if (operation == QStringLiteral("stop")) {
+		player->stop(type);
+	} else if (operation == QStringLiteral("next")) {
+		player->next(type);
+	} else if (operation == QStringLiteral("previous")) {
+		player->previous(type);
+	} else if (operation == QStringLiteral("seek")) {
+		const auto progress = effect.value(QStringLiteral("progress"));
+		if (progress.isDouble() && std::isfinite(progress.toDouble())
+			&& progress.toDouble() >= 0. && progress.toDouble() <= 1.) {
+			player->finishSeeking(type, progress.toDouble());
+		}
+	} else if (operation == QStringLiteral("speed")) {
+		const auto speed = effect.value(QStringLiteral("speed"));
+		if (speed.isDouble() && std::isfinite(speed.toDouble())
+			&& speed.toDouble() >= .25 && speed.toDouble() <= 4.) {
+			player->setPlaybackSpeed(speed.toDouble());
+		}
+	}
+}
+
 void ApplyEffects(Worker *worker, const QJsonObject &response) {
 	for (const auto &effectValue : response.value(
 		QStringLiteral("effects")).toArray()) {
@@ -516,6 +554,8 @@ void ApplyEffects(Worker *worker, const QJsonObject &response) {
 				Core::App().settings().setCountUnreadMessages(value.toBool());
 				Core::App().saveSettingsDelayed();
 			}
+		} else if (type == QStringLiteral("media_controller")) {
+			ApplyMediaControllerEffect(effect);
 		} else if (type == QStringLiteral("schedule_ui_callback")) {
 			const auto callbackId = effect.value(QStringLiteral("callback_id"));
 			const auto delay = SafeJsonInteger(effect.value(QStringLiteral("delay_ms")));

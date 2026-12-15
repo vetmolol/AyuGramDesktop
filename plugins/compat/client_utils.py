@@ -1531,6 +1531,12 @@ def get_notifications_controller(account=None):
 	return _DesktopNotificationsController.getInstance(account)
 
 
+def get_media_controller():
+	"""Return the global desktop media player compatibility adapter."""
+	from android_telegram import _DesktopMediaController
+	return _DesktopMediaController.getInstance()
+
+
 def send_text(peer, text, *, account=None, parse_mode=None, **kwargs):
 	"""Send text using the same parameter contract as exteraGram's helper."""
 	params = {"peer": peer, "message": text}
@@ -1835,7 +1841,6 @@ def __getattr__(name):
 	if name in {"send_request",
 		"get_messages_controller", "get_media_data_controller",
 		"get_location_controller",
-		"get_messages_storage", "get_secret_chat_helper",
-		"get_media_controller"}:
+		"get_messages_storage", "get_secret_chat_helper"}:
 		return _unsupported(name)
 	raise AttributeError(f"module 'client_utils' has no attribute {name!r}")

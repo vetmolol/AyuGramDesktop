@@ -54,6 +54,48 @@ class ClientUtilsTests(unittest.TestCase):
             get_account_instance(6).getMediaDataController())
         self.assertEqual(controller.account, 6)
 
+    def test_global_media_controller_maps_active_desktop_track(self):
+        from unittest.mock import patch
+        from android_telegram import _DesktopPlayingMessage
+        from client_utils import get_media_controller
+
+        controller = get_media_controller()
+        self.assertIs(controller, get_media_controller())
+        with patch("android_telegram.get_peer_context", return_value={
+                "media_playback": {"peer_id": -42, "message_id": 91,
+                    "type": 2, "playing": False, "paused": True,
+                    "position_ms": 4500, "duration_ms": 9000}}):
+            message = controller.getPlayingMessageObject()
+            self.assertIsInstance(message, _DesktopPlayingMessage)
+            self.assertTrue(message.isMusic())
+            self.assertTrue(controller.isPlayingMessage(message))
+            self.assertTrue(controller.isMessagePaused(message))
+            with collect_effects() as effects:
+                self.assertTrue(controller.playMessage(message))
+                self.assertTrue(controller.seekToProgress(message, .5))
+                self.assertTrue(controller.setPlaybackSpeed(1.5))
+            self.assertEqual(effects, [
+                {"type": "media_controller", "operation": "play",
+                    "media_type": 2},
+                {"type": "media_controller", "operation": "seek",
+                    "media_type": 2, "progress": .5},
+                {"type": "media_controller", "operation": "speed",
+                    "media_type": 2, "speed": 1.5}])
+
+    def test_global_media_controller_rejects_other_message_and_bad_seek(self):
+        from unittest.mock import patch
+        from android_telegram import _DesktopMediaController
+
+        controller = _DesktopMediaController.getInstance()
+        with patch("android_telegram.get_peer_context", return_value={
+                "media_playback": {"peer_id": -42, "message_id": 91,
+                    "type": 1, "playing": True, "paused": False}}):
+            other = self.MessageProxy()
+            other.getId = lambda: 92
+            self.assertFalse(controller.pauseMessage(other))
+            with self.assertRaises(ValueError):
+                controller.seekToProgress(other, 1.1)
+
     def test_notifications_controller_maps_supported_badge_flags(self):
         from client_utils import (get_account_instance,
             get_notifications_controller, set_account_context)

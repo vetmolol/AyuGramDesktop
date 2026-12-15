@@ -26,6 +26,8 @@
 #include "main/main_session_settings.h"
 #include "main/main_account.h"
 #include "main/main_domain.h"
+#include "media/audio/media_audio.h"
+#include "media/player/media_player_instance.h"
 #include "storage/storage_media_prepare.h"
 #include "ui/chat/attach/attach_prepare.h"
 #include "window/window_controller.h"
@@ -461,6 +463,30 @@ void AddUserProfileContext(QJsonObject &result, const UserData *user) {
 
 QJsonObject BuildPeerContext(Main::Session &session, PeerData *peer) {
 	auto result = QJsonObject();
+	const auto player = Media::Player::instance();
+	const auto activeType = player->getActiveType();
+	const auto playback = player->getState(activeType);
+	if (playback.id) {
+		const auto contextId = playback.id.contextId();
+		auto dialogId = qint64(0);
+		if (contextId.peer.is<UserId>()) {
+			dialogId = qint64(peerToUser(contextId.peer).bare);
+		} else if (contextId.peer.is<ChatId>()) {
+			dialogId = -qint64(peerToChat(contextId.peer).bare);
+		} else if (contextId.peer.is<ChannelId>()) {
+			dialogId = -qint64(peerToChannel(contextId.peer).bare);
+		}
+		result.insert(QStringLiteral("media_playback"), QJsonObject{
+			{"peer_id", double(dialogId)},
+			{"message_id", double(contextId.msg.bare)},
+			{"type", int(playback.id.type())},
+			{"state", int(playback.state)},
+			{"playing", player->isPlaying(activeType)},
+			{"paused", Media::Player::IsPaused(playback.state)},
+			{"position_ms", double(playback.position)},
+			{"duration_ms", double(playback.length)},
+		});
+	}
 	const auto &autoDownload = session.settings().autoDownload();
 	const auto sources = QJsonArray{
 		QJsonObject{

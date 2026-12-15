@@ -5046,6 +5046,134 @@ class _DesktopDownloadController:
 			and limit > 0 and size <= limit)
 
 
+class _DesktopPlayingMessage:
+	"""Small MessageObject-shaped handle for the track active in Desktop."""
+
+	def __init__(self, playback):
+		self.id = playback["message_id"]
+		self.dialog_id = playback["peer_id"]
+		self.type = playback["type"]
+		position = max(0, playback.get("position_ms", 0))
+		duration = max(0, playback.get("duration_ms", 0))
+		self.audioProgress = position / duration if duration else 0.
+		self.audioProgressSec = int(position / 1000)
+		self.audioPlayerDuration = int(duration / 1000)
+		self.messageOwner = SimpleNamespace(
+			id=self.id, dialog_id=self.dialog_id)
+
+	def getId(self):
+		return self.id
+
+	def getDialogId(self):
+		return self.dialog_id
+
+	def getDuration(self):
+		return self.audioPlayerDuration
+
+	def isVoice(self):
+		return self.type == 1
+
+	def isMusic(self):
+		return self.type == 2
+
+	def isVideo(self):
+		return self.type == 3
+
+
+class _DesktopMediaController:
+	"""Global media controls mapped to Desktop's active streamed track."""
+
+	_instance = None
+
+	@classmethod
+	def getInstance(cls, *_args):
+		if cls._instance is None:
+			cls._instance = cls()
+		return cls._instance
+
+	@staticmethod
+	def _playback():
+		context = get_peer_context()
+		if not isinstance(context.get("media_playback"), dict):
+			try:
+				context = get_account_context(get_selected_account())
+			except RuntimeError:
+				return {}
+		playback = context.get("media_playback", {})
+		if not isinstance(playback, dict):
+			return {}
+		return playback
+
+	@classmethod
+	def _matches(cls, message):
+		playback = cls._playback()
+		if not playback or message is None:
+			return False
+		try:
+			message_id = message.getId()
+			peer_id = message.getDialogId()
+		except (AttributeError, TypeError, KeyError):
+			return False
+		return (not isinstance(message_id, bool)
+			and not isinstance(peer_id, bool)
+			and message_id == playback.get("message_id")
+			and peer_id == playback.get("peer_id"))
+
+	def getPlayingMessageObject(self):
+		playback = self._playback()
+		if not playback.get("playing") and not playback.get("paused"):
+			return None
+		if not playback.get("message_id") or not playback.get("peer_id"):
+			return None
+		return _DesktopPlayingMessage(playback)
+
+	def getCurrentPosition(self):
+		return max(0, self._playback().get("position_ms", 0))
+
+	def getDuration(self):
+		return max(0, self._playback().get("duration_ms", 0))
+
+	def isPlayingMessage(self, message):
+		return self._matches(message) and bool(
+			self._playback().get("playing") or self._playback().get("paused"))
+
+	def isMessagePaused(self, message=None):
+		playback = self._playback()
+		return bool(playback.get("paused") and (
+			message is None or self._matches(message)))
+
+	def _control(self, operation, message=None, **values):
+		playback = self._playback()
+		if not playback or not (playback.get("playing") or playback.get("paused")):
+			return False
+		if message is not None and not self._matches(message):
+			return False
+		from desktop_effects import emit_effect
+		effect = {"type": "media_controller", "operation": operation,
+			"media_type": playback.get("type")}
+		effect.update(values)
+		emit_effect(effect)
+		return True
+
+	def playMessage(self, message=None):
+		return self._control("play", message)
+
+	def pauseMessage(self, message=None):
+		return self._control("pause", message)
+
+	def seekToProgress(self, message, progress):
+		if (isinstance(progress, bool) or not isinstance(progress, (int, float))
+			or not math.isfinite(progress) or progress < 0 or progress > 1):
+			raise ValueError("progress must be a finite number from 0 to 1")
+		return self._control("seek", message, progress=float(progress))
+
+	def setPlaybackSpeed(self, speed):
+		if (isinstance(speed, bool) or not isinstance(speed, (int, float))
+			or not math.isfinite(speed) or speed < .25 or speed > 4):
+			raise ValueError("playback speed must be from 0.25 to 4")
+		return self._control("speed", speed=float(speed))
+
+
 class _DesktopMediaDataController:
 	_instances = {}
 
@@ -7207,6 +7335,7 @@ def install_modules():
 	messenger.NotificationCenter = NotificationCenter
 	messenger.SharedConfig = SharedConfig
 	messenger.MessagesController = MessagesController
+	messenger.MediaController = _DesktopMediaController
 	messenger.AndroidUtilities = AndroidUtilities
 	messenger.LocaleController = _DesktopLocaleController
 	messenger.ImageLocation = _DesktopImageLocation
