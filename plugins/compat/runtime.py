@@ -1699,12 +1699,12 @@ class PluginRuntime:
                     "org.telegram.messenger.MessageObject")
                 if target is None or message_object_class is None:
                     raise RuntimeError("Desktop message-view hook target is unavailable")
-                message_object = message_object_class({
-                    "id": int(payload.get("message_id", 0)),
-                })
-                message_object.messageOwner = _DesktopTLRPCMessage(views)
                 target_owner = getattr(target, "_target", target)
                 with account_scope(account):
+                    message_object = message_object_class({
+                        "id": int(payload.get("message_id", 0)),
+                    })
+                    message_object.messageOwner = _DesktopTLRPCMessage(views)
                     result = target.measureTime(message_object)
                 transformed = result if isinstance(result, int) \
                     and not isinstance(result, bool) \

@@ -1186,6 +1186,7 @@ class Plugin(BasePlugin):
             "ready", "module-ready"])
 
     def test_telegram_messageobject_and_utilities_imports(self):
+        self.runtime.set_selected_account(0)
         plugin = self._plugin('''
 from base_plugin import BasePlugin
 from org.telegram.messenger import MessageObject, R, Utilities
