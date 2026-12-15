@@ -54,6 +54,23 @@ class ClientUtilsTests(unittest.TestCase):
             get_account_instance(6).getMediaDataController())
         self.assertEqual(controller.account, 6)
 
+    def test_notifications_controller_maps_supported_badge_flags(self):
+        from client_utils import (get_account_instance,
+            get_notifications_controller, set_account_context)
+        set_account_context(18, {"notification_settings": {
+            "badgeNumberMuted": False, "badgeNumberMessages": False}})
+        controller = get_client(18).get_notifications_controller()
+        self.assertIs(controller, get_notifications_controller(18))
+        self.assertIs(controller,
+            get_account_instance(18).getNotificationsController())
+        self.assertEqual(controller.account, 18)
+        self.assertFalse(controller.showBadgeMuted)
+        self.assertFalse(controller.showBadgeMessages)
+        with self.assertRaises(NotImplementedError):
+            _ = controller.showBadgeNumber
+        with self.assertRaises(NotImplementedError):
+            _ = controller.inChatSoundEnabled
+
     def test_notifications_settings_reads_current_desktop_muted_badge_setting(self):
         from client_utils import get_notifications_settings, set_account_context
 
@@ -81,16 +98,21 @@ class ClientUtilsTests(unittest.TestCase):
             self.assertTrue(preferences.edit().clear().putBoolean(
                 "badgeNumberMuted", False).commit())
             self.assertTrue(preferences.edit().clear().commit())
-        self.assertTrue(preferences.getBoolean("badgeNumberMuted"))
+        self.assertFalse(preferences.getBoolean("badgeNumberMuted"))
         self.assertEqual(effects, [
             {"type": "notification_setting", "key": "badgeNumberMuted",
                 "value": True},
             {"type": "notification_setting", "key": "badgeNumberMuted",
                 "value": False},
-            {"type": "notification_setting", "key": "badgeNumberMuted",
-                "value": True},
         ])
-        self.assertEqual(changed, [(preferences, "badgeNumberMuted")] * 3)
+        self.assertEqual(changed, [(preferences, "badgeNumberMuted")] * 2)
+        with collect_effects() as message_effects:
+            self.assertTrue(preferences.edit().putBoolean(
+                "badgeNumberMessages", False).commit())
+        self.assertEqual(message_effects, [{
+            "type": "notification_setting", "key": "badgeNumberMessages",
+            "value": False,
+        }])
         preferences.unregisterOnSharedPreferenceChangeListener(listener)
         set_account_context(19, {"notification_settings": {
             "badgeNumberMuted": True}})

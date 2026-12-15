@@ -509,6 +509,12 @@ void ApplyEffects(Worker *worker, const QJsonObject &response) {
 				&& Core::App().settings().includeMutedCounter() != value.toBool()) {
 				Core::App().settings().setIncludeMutedCounter(value.toBool());
 				Core::App().saveSettingsDelayed();
+			} else if (key.toString() == QStringLiteral("badgeNumberMessages")
+				&& key.isString()
+				&& value.isBool()
+				&& Core::App().settings().countUnreadMessages() != value.toBool()) {
+				Core::App().settings().setCountUnreadMessages(value.toBool());
+				Core::App().saveSettingsDelayed();
 			}
 		} else if (type == QStringLiteral("schedule_ui_callback")) {
 			const auto callbackId = effect.value(QStringLiteral("callback_id"));

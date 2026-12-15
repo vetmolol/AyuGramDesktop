@@ -461,6 +461,7 @@ QJsonObject BuildPeerContext(Main::Session &session, PeerData *peer) {
 	auto result = QJsonObject();
 	result.insert(QStringLiteral("notification_settings"), QJsonObject{
 		{"badgeNumberMuted", Core::App().settings().includeMutedCounter()},
+		{"badgeNumberMessages", Core::App().settings().countUnreadMessages()},
 	});
 	if (peer) {
 		auto dialogId = qint64(0);

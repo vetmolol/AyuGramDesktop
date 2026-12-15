@@ -1473,6 +1473,49 @@ class AccountInstance:
 	def getNotificationsSettings(self):
 		return _DesktopNotificationsSettings.getInstance(self.account)
 
+	def getNotificationsController(self):
+		return _DesktopNotificationsController.getInstance(self.account)
+
+
+class _DesktopNotificationsController:
+	"""Account-scoped subset of Telegram's notification controller."""
+
+	_instances = {}
+
+	def __init__(self, account):
+		self.account = account
+
+	@classmethod
+	def getInstance(cls, account=None):
+		if account is None:
+			account = get_selected_account()
+		_validate_account(account, "NotificationsController")
+		return cls._instances.setdefault(account, cls(account))
+
+	@property
+	def showBadgeMuted(self):
+		return self.accountInstance.getNotificationsSettings().getBoolean(
+			"badgeNumberMuted", False)
+
+	@property
+	def showBadgeMessages(self):
+		return self.accountInstance.getNotificationsSettings().getBoolean(
+			"badgeNumberMessages", True)
+
+	@property
+	def accountInstance(self):
+		return AccountInstance.getInstance(self.account)
+
+	@property
+	def showBadgeNumber(self):
+		raise NotImplementedError(
+			"Desktop has no Android app-icon badge toggle")
+
+	@property
+	def inChatSoundEnabled(self):
+		raise NotImplementedError(
+			"Desktop has no Android in-chat sound toggle")
+
 
 class _DesktopNotificationsSettings:
 	"""Android notification preferences backed by Desktop settings."""
@@ -1571,38 +1614,36 @@ class _DesktopNotificationsSettings:
 		self._listeners.discard(listener)
 
 	def _commit(self, changes, clear):
-		if any(key != "badgeNumberMuted" for key in changes):
-			unsupported = sorted(
-				key for key in changes if key != "badgeNumberMuted")
+		defaults = {"badgeNumberMuted": False, "badgeNumberMessages": True}
+		if any(key not in defaults for key in changes):
+			unsupported = sorted(key for key in changes if key not in defaults)
 			raise NotImplementedError(
 				f"Desktop notification preference {unsupported[0]!r} is not mapped")
 		if clear:
-			value = changes.get("badgeNumberMuted", True)
-		elif "badgeNumberMuted" in changes:
-			value = changes["badgeNumberMuted"]
-			if value is _PREFERENCE_REMOVED:
-				value = True
-			if not isinstance(value, bool):
-				raise TypeError("badgeNumberMuted must be a boolean")
+			updates = {key: changes.get(key, default)
+				for key, default in defaults.items()}
 		else:
+			updates = {key: value for key, value in changes.items()}
+		if not clear and not updates:
 			return True
-		if value is _PREFERENCE_REMOVED:
-			value = True
-		if not isinstance(value, bool):
-			raise TypeError("badgeNumberMuted must be a boolean")
-		if self.getBoolean("badgeNumberMuted", True) == value:
-			return True
-		from desktop_effects import emit_effect
-		emit_effect({
-			"type": "notification_setting",
-			"key": "badgeNumberMuted",
-			"value": value,
-		})
-		self._overrides["badgeNumberMuted"] = value
-		for listener in tuple(self._listeners):
-			callback = getattr(listener, "onSharedPreferenceChanged", None)
-			if callable(callback):
-				callback(self, "badgeNumberMuted")
+		for key, value in updates.items():
+			if value is _PREFERENCE_REMOVED:
+				value = defaults[key]
+				updates[key] = value
+			if not isinstance(value, bool):
+				raise TypeError(f"{key} must be a boolean")
+		for key, value in updates.items():
+			if self.getBoolean(key, defaults[key]) == value:
+				continue
+			from desktop_effects import emit_effect
+			emit_effect({"type": "notification_setting", "key": key,
+				"value": value})
+			self._overrides[key] = value
+			for listener in tuple(self._listeners):
+				callback = getattr(listener,
+					"onSharedPreferenceChanged", None)
+				if callable(callback):
+					callback(self, key)
 		return True
 
 
