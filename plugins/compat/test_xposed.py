@@ -857,7 +857,9 @@ class Plugin(BasePlugin):
             "chat": {"id": 12, "title": "sample", "access_hash": 42},
             "user": {"id": 13, "username": "sample_user"},
             "self_user": {"id": 501, "username": "current_account"},
-            "dialog": {"id": 12, "title": "sample dialog"},
+            "dialog": {"id": 12, "peer_id": 12, "title": "sample dialog",
+                "top_message": 78, "last_message_date": 1720000000,
+                "unread_count": 3, "unread_mark": True},
             "self_user_id": 501.0,
         }
         with _plugin_scope(plugin, account=4), peer_scope(context):
@@ -872,6 +874,12 @@ class Plugin(BasePlugin):
             for invalid_dialog_id in (0, True, "13", None):
                 self.assertIsNone(controller.getUserOrChat(invalid_dialog_id))
             self.assertEqual(controller.getDialog(12).title, "sample dialog")
+            dialog = controller.getDialog(12)
+            self.assertEqual(dialog.peer_id, 12)
+            self.assertEqual(dialog.top_message, 78)
+            self.assertEqual(dialog.last_message_date, 1720000000)
+            self.assertEqual(dialog.unread_count, 3)
+            self.assertTrue(dialog.unread_mark)
             config = UserConfig.getInstance(4)
             self.assertEqual(config.getClientUserId(), 501)
             self.assertEqual(config.getCurrentUser().username, "current_account")

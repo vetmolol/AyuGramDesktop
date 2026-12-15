@@ -12,6 +12,7 @@
 #include "data/data_auto_download.h"
 #include "data/data_emoji_statuses.h"
 #include "data/data_forum_topic.h"
+#include "data/data_histories.h"
 #include "data/data_media_types.h"
 #include "data/data_photo.h"
 #include "data/data_document.h"
@@ -688,6 +689,21 @@ QJsonObject BuildPeerContext(Main::Session &session, PeerData *peer) {
 			result.insert(QStringLiteral("chat"), chatContext);
 		}
 		result.insert(QStringLiteral("dialog_id"), double(dialogId));
+		if (const auto history = session.data().histories().find(peer->id)) {
+			auto dialog = QJsonObject{
+				{QStringLiteral("id"), double(dialogId)},
+				{QStringLiteral("peer_id"), double(dialogId)},
+				{QStringLiteral("unread_count"), history->unreadCount()},
+				{QStringLiteral("unread_mark"), history->unreadMark()},
+			};
+			if (const auto last = history->lastMessage()) {
+				dialog.insert(QStringLiteral("top_message"),
+					qint64(last->fullId().msg.bare));
+				dialog.insert(QStringLiteral("last_message_date"),
+					qint64(last->date()));
+			}
+			result.insert(QStringLiteral("dialog"), dialog);
+		}
 	}
 	const auto self = session.user();
 	result.insert(QStringLiteral("self_user_id"),
