@@ -356,10 +356,13 @@ def _dispatch(key, this_object, args, invoke_original):
         try:
             if not _matches(record.before_filters, param):
                 continue
-            if record.replacement:
-                param.setResult(record.hook.replace_hooked_method(param))
-            else:
-                record.hook.before_hooked_method(param)
+            from client_utils import get_hook_account
+            from runtime import _plugin_scope
+            with _plugin_scope(record.plugin, get_hook_account()):
+                if record.replacement:
+                    param.setResult(record.hook.replace_hooked_method(param))
+                else:
+                    record.hook.before_hooked_method(param)
         except Exception:
             _log_callback_error(record, "before")
     if not param._return_early:
@@ -374,7 +377,10 @@ def _dispatch(key, this_object, args, invoke_original):
             continue
         try:
             if _matches(record.after_filters, param):
-                record.hook.after_hooked_method(param)
+                from client_utils import get_hook_account
+                from runtime import _plugin_scope
+                with _plugin_scope(record.plugin, get_hook_account()):
+                    record.hook.after_hooked_method(param)
         except Exception:
             _log_callback_error(record, "after")
     if param._throwable is not None:

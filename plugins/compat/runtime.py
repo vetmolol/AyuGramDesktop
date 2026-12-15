@@ -1534,6 +1534,20 @@ class PluginRuntime:
         from intents import IntentsManager
         return IntentsManager.dispatch(url)
 
+    def dispatch_chat_transition(self, account, context):
+        if isinstance(account, bool) or not isinstance(account, int) or account < 0:
+            raise ValueError("Chat transition account must be a non-negative integer")
+        if not isinstance(context, dict):
+            raise TypeError("Chat transition context must be an object")
+        context = dict(context)
+        context["account"] = account
+        from android_telegram import DesktopFragment
+        from client_utils import account_scope, peer_scope
+        fragment = DesktopFragment.getInstance(account)
+        with account_scope(account), peer_scope(context, account):
+            fragment.onTransitionAnimationEnd(True, False)
+        return {"dispatched": True}
+
     def send_message(self, account: int, text: str, peer_context=None):
         if not isinstance(text, str):
             raise TypeError("Outgoing message must be text")

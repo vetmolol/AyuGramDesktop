@@ -88,6 +88,30 @@ class Plugin(BasePlugin):
 ''')
         self.assertEqual(plugin.listener.onItemClick(None, 7), 7)
 
+    def test_chat_activity_transition_hooks_receive_account_scoped_peer(self):
+        plugin = self._plugin('''
+from base_plugin import BasePlugin, MethodHook
+from hook_utils import find_class
+from client_utils import get_last_fragment, get_hook_account
+class TransitionHook(MethodHook):
+    def after_hooked_method(self, param):
+        self.plugin.seen = (
+            param.thisObject.getDialogId(), get_last_fragment().getDialogId(),
+            get_hook_account())
+class Plugin(BasePlugin):
+    def on_plugin_load(self):
+        target = find_class("org.telegram.ui.ChatActivity")
+        hook = TransitionHook()
+        hook.plugin = self
+        self.handle = self.hook_all_methods(
+            target, "onTransitionAnimationEnd", hook)[0]
+''')
+        self.assertIsNotNone(plugin.handle)
+        self.assertEqual(self.runtime.dispatch_chat_transition(3, {
+            "dialog_id": -12345, "peer_kind": "channel"}), {
+                "dispatched": True})
+        self.assertEqual(plugin.seen, (-12345, -12345, 3))
+
     def test_partial_hook_plugin_survives_android_only_targets(self):
         plugin = self._plugin('''
 from base_plugin import BasePlugin

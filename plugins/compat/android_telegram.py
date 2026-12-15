@@ -2116,6 +2116,9 @@ class DesktopFragment:
 		value = _peer_context_for_account(self.account).get("dialog_id", 0)
 		return value if isinstance(value, int) and not isinstance(value, bool) else 0
 
+	def onTransitionAnimationEnd(self, is_open, backward):
+		return None
+
 	def getTopicId(self):
 		context = _peer_context_for_account(self.account)
 		value = context.get("topic_id", context.get("thread_id", 0))

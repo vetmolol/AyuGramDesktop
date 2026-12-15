@@ -47,6 +47,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 // AyuGram includes
 #include "ayu/ayu_settings.h"
 #include "ayu/ayu_state.h"
+#include "ayu/plugins/plugin_service.h"
 #include "data/data_story.h"
 
 
@@ -218,8 +219,10 @@ void Controller::showAccount(
 			_sessionController->activeChatChanges(
 			) | rpl::on_next([=] {
 				_widget.updateTitle();
+				Ayu::Plugins::DispatchActiveChatTransition(this);
 			}, _sessionController->lifetime());
 			_widget.updateTitle();
+			Ayu::Plugins::DispatchActiveChatTransition(this);
 
 			if (session->promoSuggestions().setupEmailState()
 				!= Data::SetupEmailState::None) {

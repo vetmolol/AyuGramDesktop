@@ -9,6 +9,45 @@ from pathlib import Path
 
 
 class WorkerTests(unittest.TestCase):
+    def test_chat_transition_dispatches_xposed_hooks_with_peer_context(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "chat_transition.plugin"
+            path.write_text('''
+from base_plugin import BasePlugin, MethodHook
+from hook_utils import find_class
+from ui.bulletin import BulletinHelper
+__id__ = "chat_transition"
+__name__ = "Chat transition"
+class TransitionHook(MethodHook):
+    def after_hooked_method(self, param):
+        BulletinHelper.show_info(str(param.thisObject.getDialogId()))
+class ChatTransition(BasePlugin):
+    def on_plugin_load(self):
+        hook = TransitionHook()
+        hook.plugin = self
+        self.handles = self.hook_all_methods(
+            find_class("org.telegram.ui.ChatActivity"),
+            "onTransitionAnimationEnd", hook)
+''', encoding="utf-8")
+            requests = [
+                {"request_id": 1, "op": "set_selected_account", "account": 4},
+                {"request_id": 2, "op": "load", "path": str(path)},
+                {"request_id": 3, "op": "chat_transition", "account": 4,
+                    "context": {"account": 4, "dialog_id": -12345,
+                        "peer_kind": "channel", "topic_id": 9}},
+                {"request_id": 4, "op": "shutdown"},
+            ]
+            worker = Path(__file__).with_name("worker.py")
+            result = subprocess.run([sys.executable, str(worker)],
+                input="".join(json.dumps(item) + "\n" for item in requests),
+                text=True, capture_output=True, timeout=10, check=True)
+            responses = [json.loads(line) for line in result.stdout.splitlines()]
+            self.assertTrue(all(response["ok"] for response in responses), responses)
+            self.assertEqual(responses[2]["result"], {"dispatched": True})
+            self.assertEqual(responses[2]["effects"], [{
+                "type": "bulletin", "text": "-12345", "kind": "info",
+                "duration": 2500}])
+
     def test_request_result_keeps_worker_and_rpc_ids_separate(self):
         from unittest.mock import patch
         from worker import dispatch

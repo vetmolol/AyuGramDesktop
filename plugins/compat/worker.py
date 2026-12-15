@@ -141,6 +141,9 @@ def dispatch(runtime, request, registry=None):
         return runtime.has_intent_handlers()
     if operation == "dispatch_intent":
         return runtime.dispatch_intent(request["url"])
+    if operation == "chat_transition":
+        return runtime.dispatch_chat_transition(request["account"],
+            request.get("context", {}))
     if operation == "plugin_hook":
         return runtime.dispatch_event_hook(
             request["kind"], request["event_name"], request["account"],

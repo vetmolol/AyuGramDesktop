@@ -13,6 +13,10 @@ namespace Main {
 class Session;
 } // namespace Main
 
+namespace Window {
+class Controller;
+} // namespace Window
+
 namespace Ui {
 struct PreparedList;
 }
@@ -39,6 +43,7 @@ QJsonObject BuildAccountContext(Main::Session &session);
 // Build context for plugin actions invoked from the active desktop window.
 QJsonObject BuildActivePeerContext();
 void UpdateAccountContext(Main::Session &session);
+void DispatchActiveChatTransition(Window::Controller *window);
 void ClearAccountContext(int account);
 // Starts the process if needed. `started` tells the caller to request restore.
 bool EnsureStarted(const QString &workingDirectory, bool *started = nullptr);

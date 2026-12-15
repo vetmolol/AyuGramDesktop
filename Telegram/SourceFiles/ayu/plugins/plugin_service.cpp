@@ -836,6 +836,35 @@ void UpdateAccountContext(Main::Session &session) {
 	}
 }
 
+void DispatchActiveChatTransition(Window::Controller *window) {
+	if (!window || Core::App().activeWindow() != window) return;
+	const auto manager = Instance();
+	if (!manager->active()) return;
+	auto context = BuildActivePeerContext();
+	if (context.isEmpty()) {
+		for (const auto &entry : Core::App().domain().accounts()) {
+			if (entry.account.get() == &window->account()) {
+				context = QJsonObject {
+					{QStringLiteral("account"), entry.index},
+					{QStringLiteral("dialog_id"), 0},
+				};
+				break;
+			}
+		}
+	}
+	const auto account = context.value(QStringLiteral("account")).toInt(-1);
+	if (account < 0) return;
+	if (!manager->chatTransition(account, std::move(context),
+			[](QJsonObject response) {
+			if (!response.value(QStringLiteral("ok")).toBool()) {
+				qWarning() << "Could not dispatch plugin chat transition:"
+					<< response.value(QStringLiteral("error")).toString();
+			}
+		})) {
+		qWarning() << "Could not queue plugin chat transition" << account;
+	}
+}
+
 void TrackMediaPlaybackContext() {
 	if (MediaPlaybackObserved()) return;
 	MediaPlaybackObserved() = true;
