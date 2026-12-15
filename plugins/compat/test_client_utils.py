@@ -54,6 +54,22 @@ class ClientUtilsTests(unittest.TestCase):
             get_account_instance(6).getMediaDataController())
         self.assertEqual(controller.account, 6)
 
+    def test_notifications_settings_reads_current_desktop_muted_badge_setting(self):
+        from client_utils import get_notifications_settings, set_account_context
+
+        set_account_context(19, {"notification_settings": {
+            "badgeNumberMuted": False}})
+        preferences = get_client(19).get_notifications_settings()
+        self.assertIs(preferences, get_notifications_settings(19))
+        self.assertIs(preferences,
+            get_account_instance(19).getNotificationsSettings())
+        self.assertTrue(preferences.contains("badgeNumberMuted"))
+        self.assertFalse(preferences.getBoolean("badgeNumberMuted", True))
+        self.assertTrue(preferences.getBoolean("not-supported", True))
+        self.assertEqual(preferences.getAll(), {"badgeNumberMuted": False})
+        with self.assertRaises(NotImplementedError):
+            preferences.edit()
+
     def test_account_client_file_loader_exposes_local_file_helpers(self):
         from types import SimpleNamespace
         from client_utils import get_file_loader

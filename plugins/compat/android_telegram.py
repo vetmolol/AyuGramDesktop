@@ -1470,6 +1470,85 @@ class AccountInstance:
 	def getFileLoader(self):
 		return FileLoader.getInstance(self.account)
 
+	def getNotificationsSettings(self):
+		return _DesktopNotificationsSettings.getInstance(self.account)
+
+
+class _DesktopNotificationsSettings:
+	"""Read-only Android notification preference view for Desktop settings."""
+
+	_instances = {}
+
+	def __init__(self, account):
+		self.account = account
+
+	@classmethod
+	def getInstance(cls, account=None):
+		if account is None:
+			account = get_selected_account()
+		_validate_account(account, "NotificationsSettings")
+		return cls._instances.setdefault(account, cls(account))
+
+	def _values(self):
+		settings = _peer_context_for_account(self.account).get(
+			"notification_settings", {})
+		return settings if isinstance(settings, dict) else {}
+
+	def getAll(self):
+		return dict(self._values())
+
+	def contains(self, key):
+		if not isinstance(key, str):
+			raise TypeError("preference key must be a string")
+		return key in self._values()
+
+	def getBoolean(self, key, default=False):
+		if not isinstance(key, str):
+			raise TypeError("preference key must be a string")
+		if not isinstance(default, bool):
+			raise TypeError("boolean preference default must be a boolean")
+		values = self._values()
+		if key not in values:
+			return default
+		value = values[key]
+		if not isinstance(value, bool):
+			raise TypeError(f"preference {key!r} is not a boolean")
+		return value
+
+	def getInt(self, key, default=0):
+		return self._get_typed(key, default, int, reject_bool=True)
+
+	def getLong(self, key, default=0):
+		return self.getInt(key, default)
+
+	def getFloat(self, key, default=0.0):
+		return self._get_typed(key, default, (int, float), reject_bool=True)
+
+	def getString(self, key, default=None):
+		return self._get_typed(key, default, str)
+
+	def getStringSet(self, key, default=None):
+		value = self._get_typed(key, default, (set, frozenset))
+		return None if value is None else set(value)
+
+	def _get_typed(self, key, default, expected, reject_bool=False):
+		if not isinstance(key, str):
+			raise TypeError("preference key must be a string")
+		values = self._values()
+		if key not in values:
+			return default
+		value = values[key]
+		valid = isinstance(value, expected) and not (
+			reject_bool and isinstance(value, bool))
+		if not valid:
+			name = expected.__name__ if isinstance(expected, type) else "the requested type"
+			raise TypeError(f"preference {key!r} is not {name}")
+		return set(value) if isinstance(value, set) else value
+
+	def edit(self):
+		raise NotImplementedError(
+			"Android notification preferences are read-only on AyuGram Desktop")
+
 
 class InputChannel:
 	def __init__(self, channel_id=0, access_hash=0):

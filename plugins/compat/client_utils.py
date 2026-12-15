@@ -1350,6 +1350,9 @@ class AccountClient:
 	def get_notification_center(self):
 		return get_notification_center(self.account)
 
+	def get_notifications_settings(self):
+		return get_notifications_settings(self.account)
+
 	def send_request(self, request, callback):
 		return send_request(request, callback, account=self.account)
 
@@ -1490,6 +1493,16 @@ def get_notification_center(account=None):
 			account = get_selected_account()
 	from android_telegram import NotificationCenter
 	return NotificationCenter.getInstance(account)
+
+
+def get_notifications_settings(account=None):
+	if account is None:
+		account = get_hook_account()
+	if account is None:
+		account = get_selected_account()
+	_validate_account(account)
+	from android_telegram import _DesktopNotificationsSettings
+	return _DesktopNotificationsSettings.getInstance(account)
 
 
 def send_text(peer, text, *, account=None, parse_mode=None, **kwargs):
@@ -1797,6 +1810,6 @@ def __getattr__(name):
 		"get_messages_controller", "get_media_data_controller",
 		"get_location_controller", "get_notifications_controller",
 		"get_messages_storage", "get_secret_chat_helper",
-		"get_download_controller", "get_notifications_settings", "get_media_controller"}:
+		"get_download_controller", "get_media_controller"}:
 		return _unsupported(name)
 	raise AttributeError(f"module 'client_utils' has no attribute {name!r}")
