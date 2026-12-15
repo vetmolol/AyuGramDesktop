@@ -2841,7 +2841,24 @@ void Updates::feedUpdate(const MTPUpdate &update) {
 					d.vbroadcast_post()->v)) {
 				post->setCommentsInboxReadTill(readTillId);
 			}
+			Ayu::Plugins::DispatchNotificationEvent(
+				QStringLiteral("commentsRead"),
+				PluginAccountIndex(_session),
+				QJsonArray {
+					qint64(broadcastId->v),
+					d.vbroadcast_post()->v,
+					readTillId,
+				});
 		}
+		Ayu::Plugins::DispatchNotificationEvent(
+			QStringLiteral("threadMessagesRead"),
+			PluginAccountIndex(_session),
+			QJsonArray {
+				-qint64(d.vchannel_id().v),
+				d.vtop_msg_id().v,
+				readTillId,
+				0,
+			});
 	} break;
 
 	case mtpc_updateReadChannelDiscussionOutbox: {
@@ -2851,6 +2868,15 @@ void Updates::feedUpdate(const MTPUpdate &update) {
 			d.vtop_msg_id().v);
 		const auto readTillId = d.vread_max_id().v;
 		session().data().updateRepliesReadTill({ id, readTillId, true });
+		Ayu::Plugins::DispatchNotificationEvent(
+			QStringLiteral("threadMessagesRead"),
+			PluginAccountIndex(_session),
+			QJsonArray {
+				-qint64(d.vchannel_id().v),
+				d.vtop_msg_id().v,
+				0,
+				readTillId,
+			});
 	} break;
 
 	case mtpc_updateReadMonoForumInbox: {
@@ -2864,6 +2890,15 @@ void Updates::feedUpdate(const MTPUpdate &update) {
 			readTillId,
 			false,
 		});
+		Ayu::Plugins::DispatchNotificationEvent(
+			QStringLiteral("monoForumMessagesRead"),
+			PluginAccountIndex(_session),
+			QJsonArray {
+				-qint64(d.vchannel_id().v),
+				PluginDialogId(sublistPeerId),
+				readTillId,
+				0,
+			});
 	} break;
 
 	case mtpc_updateReadMonoForumOutbox: {
@@ -2877,6 +2912,15 @@ void Updates::feedUpdate(const MTPUpdate &update) {
 			readTillId,
 			true,
 		});
+		Ayu::Plugins::DispatchNotificationEvent(
+			QStringLiteral("monoForumMessagesRead"),
+			PluginAccountIndex(_session),
+			QJsonArray {
+				-qint64(d.vchannel_id().v),
+				PluginDialogId(sublistPeerId),
+				0,
+				readTillId,
+			});
 	} break;
 
 	case mtpc_updateChannelAvailableMessages: {

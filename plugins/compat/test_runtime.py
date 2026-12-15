@@ -920,6 +920,43 @@ class Plugin(BasePlugin):
             NotificationCenter._id("messagesRead"), 4, 42, 43, 1,
             [(-123, 42)]])
 
+    def test_thread_comment_and_monoforum_read_notifications_keep_sdk_arguments(self):
+        from android_telegram import NotificationCenter
+
+        path = self.plugin("thread_read_notifications", '''
+from base_plugin import BasePlugin
+from org.telegram.messenger import NotificationCenter
+class Plugin(BasePlugin):
+    def on_plugin_load(self):
+        self.events = []
+        self.center = NotificationCenter.getInstance(4)
+        self.observers = self.center.createObserversGroup(self)
+        for name in ("threadMessagesRead", "monoForumMessagesRead", "commentsRead"):
+            self.observers.add(NotificationCenter._id(name))
+    def didReceivedNotification(self, notification_id, account, args):
+        self.events.append((notification_id, account, tuple(args)))
+''')
+        self.runtime.load(path)
+        self.runtime.dispatch_notification(
+            "threadMessagesRead", 4, [-100, 7, 42, 0])
+        self.runtime.dispatch_notification(
+            "threadMessagesRead", 4, [-100, 7, 0, 43])
+        self.runtime.dispatch_notification(
+            "monoForumMessagesRead", 4, [-100, 123, 44, 0])
+        self.runtime.dispatch_notification(
+            "commentsRead", 4, [200, 30, 45])
+        plugin = self.runtime._plugins["thread_read_notifications"][0]
+        self.assertEqual(plugin.events, [
+            (NotificationCenter._id("threadMessagesRead"), 4,
+                (-100, 7, 42, 0)),
+            (NotificationCenter._id("threadMessagesRead"), 4,
+                (-100, 7, 0, 43)),
+            (NotificationCenter._id("monoForumMessagesRead"), 4,
+                (-100, 123, 44, 0)),
+            (NotificationCenter._id("commentsRead"), 4,
+                (200, 30, 45)),
+        ])
+
     def test_connections_manager_direct_send_request_uses_desktop_bridge(self):
         from desktop_effects import collect_effects
         from worker import dispatch
