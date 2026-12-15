@@ -3486,6 +3486,26 @@ class Plugin(BasePlugin):
             (3, -88, 91, 91, -123, -123, 17, 0, False),
         ])
 
+    def test_dialogs_need_reload_notification_keeps_account_scope(self):
+        path = self.plugin("dialogs_need_reload_notification", '''
+from base_plugin import BasePlugin
+from android_telegram import NotificationCenter
+class Plugin(BasePlugin):
+    def on_plugin_load(self):
+        self.received = []
+        self.center = NotificationCenter.getInstance(4)
+        self.observer = self.center.createObserversGroup(self)
+        self.observer.add(NotificationCenter.dialogsNeedReload)
+    def didReceivedNotification(self, notification_id, account, *args):
+        self.received.append((account, args))
+''')
+        self.runtime.load(path)
+        delivered = self.runtime.dispatch_notification(
+            "dialogsNeedReload", 4, [])
+        plugin = self.runtime._plugins["dialogs_need_reload_notification"][0]
+        self.assertEqual(delivered, 1)
+        self.assertEqual(plugin.received, [(4, ())])
+
     def test_menu_condition_filters_callbacks_safely(self):
         path = self.plugin("conditional_menu", '''
 from base_plugin import BasePlugin, MenuItemData, MenuItemType
