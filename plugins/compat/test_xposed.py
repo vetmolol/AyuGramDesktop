@@ -846,16 +846,20 @@ class Plugin(BasePlugin):
 
     def test_android_messages_controller_and_client_helper_share_account_instance(self):
         from client_utils import (get_account_instance, get_messages_controller,
-            get_user_config, peer_scope)
-        from org.telegram.messenger import AccountInstance, MessagesController, UserConfig
+            get_messages_storage, get_user_config, peer_scope)
+        from org.telegram.messenger import (AccountInstance, MessagesController,
+            MessagesStorage, UserConfig)
         plugin = self._plugin('''
 from base_plugin import BasePlugin
 class Plugin(BasePlugin):
     pass
 ''')
         context = {
-            "chat": {"id": 12, "title": "sample", "access_hash": 42},
-            "user": {"id": 13, "username": "sample_user"},
+            "chat": {"id": 12, "title": "sample", "access_hash": 42,
+                "full_loaded": True, "about": "chat info",
+                "participants_count": 8},
+            "user": {"id": 13, "username": "sample_user",
+                "full_loaded": True, "about": "user info"},
             "self_user": {"id": 501, "username": "current_account"},
             "dialog": {"id": 12, "peer_id": 12, "title": "sample dialog",
                 "top_message": 78, "last_message_date": 1720000000,
@@ -869,6 +873,20 @@ class Plugin(BasePlugin):
             self.assertEqual(controller.account, 4)
             self.assertEqual(controller.getChat(12).access_hash, 42)
             self.assertEqual(controller.getUser(13).username, "sample_user")
+            storage = get_messages_storage(4)
+            self.assertIsInstance(storage, MessagesStorage)
+            self.assertIs(storage, get_account_instance(4).getMessagesStorage())
+            self.assertIs(storage, plugin.client(4).get_messages_storage())
+            self.assertEqual(storage.getUserSync(13).username, "sample_user")
+            self.assertEqual(storage.getChatSync(12).title, "sample")
+            self.assertEqual([user.id for user in storage.getUsers([13, 999])],
+                [13])
+            self.assertEqual([chat.id for chat in storage.getChats([12, 999])],
+                [12])
+            self.assertEqual(storage.loadUserInfos([13])[0].about, "user info")
+            self.assertEqual(storage.loadChatInfo(12).about, "chat info")
+            with self.assertRaisesRegex(NotImplementedError, "SQLite database"):
+                _ = storage.database
             self.assertEqual(controller.getUserOrChat(13).username, "sample_user")
             self.assertEqual(controller.getUserOrChat(-12).access_hash, 42)
             for invalid_dialog_id in (0, True, "13", None):

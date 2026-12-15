@@ -1448,6 +1448,9 @@ class AccountInstance:
 	def getMessagesController(self):
 		return MessagesController.getInstance(self.account)
 
+	def getMessagesStorage(self):
+		return _DesktopMessagesStorage.getInstance(self.account)
+
 	def getUserConfig(self):
 		return UserConfig.getInstance(self.account)
 
@@ -1874,6 +1877,51 @@ class MessagesController:
 		emit_effect({"type": "open_username", "account": self.account,
 			"username": username, "open_type": type})
 		return True
+
+
+class _DesktopMessagesStorage:
+	"""Account-scoped reads from Telegram data already loaded by Desktop."""
+
+	_instances = {}
+
+	def __init__(self, account):
+		self.account = account
+		self._messages = MessagesController.getInstance(account)
+
+	@classmethod
+	def getInstance(cls, account=None):
+		if account is None:
+			account = get_selected_account()
+		_validate_account(account, "MessagesStorage")
+		return cls._instances.setdefault(account, cls(account))
+
+	def getUserSync(self, user_id):
+		return self._messages.getUser(user_id)
+
+	def getChatSync(self, chat_id):
+		return self._messages.getChat(chat_id)
+
+	def getUsers(self, user_ids):
+		return [user for user_id in user_ids
+			if (user := self.getUserSync(user_id)) is not None]
+
+	def getChats(self, chat_ids):
+		return [chat for chat_id in chat_ids
+			if (chat := self.getChatSync(chat_id)) is not None]
+
+	def loadUserInfos(self, user_ids):
+		return [info for user_id in user_ids
+			if (info := self._messages.getUserFull(user_id)) is not None]
+
+	def loadChatInfo(self, chat_id, *args, **kwargs):
+		return self._messages.getChatFull(chat_id)
+
+	def __getattr__(self, name):
+		if name.startswith("__"):
+			raise AttributeError(name)
+		raise NotImplementedError(
+			f"MessagesStorage.{name} needs Android's SQLite database or storage queue, which Desktop does not expose"
+		)
 
 
 class _DesktopPluginSettingsActivity:
@@ -7338,6 +7386,7 @@ def install_modules():
 	messenger.NotificationCenter = NotificationCenter
 	messenger.SharedConfig = SharedConfig
 	messenger.MessagesController = MessagesController
+	messenger.MessagesStorage = _DesktopMessagesStorage
 	messenger.MediaController = _DesktopMediaController
 	messenger.AndroidUtilities = AndroidUtilities
 	messenger.LocaleController = _DesktopLocaleController
