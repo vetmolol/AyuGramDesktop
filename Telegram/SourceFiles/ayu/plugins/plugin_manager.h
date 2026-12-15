@@ -63,6 +63,7 @@ public:
 		QJsonArray args, bool global, Callback callback);
 	bool connectionStateChanged(int account, int state, Callback callback);
 	bool accountContextChanged(int account, QJsonObject context, Callback callback);
+	bool mediaPlaybackContextChanged(int account, QJsonObject context, Callback callback);
 	QString displayPeerName(int account, qint64 peerId, const QString &name,
 		std::function<void()> changed);
 	int displayMessageViews(int account, qint64 peerId, qint64 messageId,

@@ -17,6 +17,9 @@ def dispatch(runtime, request, registry=None):
         return runtime.set_selected_account(request.get("account"))
     if operation == "set_account_context":
         return runtime.set_account_context(request["account"], request["context"])
+    if operation == "set_media_playback_context":
+        return runtime.set_media_playback_context(
+            request["account"], request["context"])
     if operation == "ui_callback":
         from android_utils import dispatch_ui_callback
         return dispatch_ui_callback(request["callback_id"])

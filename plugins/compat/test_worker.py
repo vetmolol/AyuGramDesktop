@@ -136,6 +136,54 @@ class AccountContext(BasePlugin):
                 "type": "bulletin", "text": "my_account:94:True",
                 "kind": "info", "duration": 2500}])
 
+    def test_live_media_context_updates_without_replacing_account_snapshot(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "media_context.plugin"
+            path.write_text('''
+from base_plugin import BasePlugin
+from client_utils import get_media_controller
+from org.telegram.messenger import MediaController
+from ui.bulletin import BulletinHelper
+__id__ = "media_context"
+__name__ = "Media context"
+class MediaContext(BasePlugin):
+    def on_plugin_load(self):
+        controller = get_media_controller()
+        message = controller.getPlayingMessageObject()
+        BulletinHelper.show_info(
+            f"{message.getDialogId()}:{message.getId()}:"
+            f"{controller.getCurrentPosition()}:{controller.getDuration()}")
+        MediaController.getInstance().playMessage(message)
+''', encoding="utf-8")
+            requests = [
+                {"request_id": 1, "op": "set_selected_account", "account": 5},
+                {"request_id": 2, "op": "set_account_context", "account": 5,
+                    "context": {"self_user_id": 500,
+                        "media_playback": {"peer_id": -42, "message_id": 91,
+                            "type": 2, "playing": True, "paused": False,
+                            "position_ms": 100, "duration_ms": 9000},
+                        "contacts_loaded": True,
+                        "contacts": [{"user_id": 94, "mutual": True}]}},
+                {"request_id": 3, "op": "set_media_playback_context", "account": 5,
+                    "context": {"peer_id": -42, "message_id": 91,
+                        "type": 2, "playing": False, "paused": True,
+                        "position_ms": 4500, "duration_ms": 9000}},
+                {"request_id": 4, "op": "load", "path": str(path)},
+                {"request_id": 5, "op": "shutdown"},
+            ]
+            worker = Path(__file__).with_name("worker.py")
+            result = subprocess.run([sys.executable, str(worker)],
+                input="".join(json.dumps(item) + "\n" for item in requests),
+                text=True, capture_output=True, timeout=10, check=True)
+            responses = [json.loads(line) for line in result.stdout.splitlines()]
+            self.assertTrue(all(response["ok"] for response in responses), responses)
+            self.assertEqual(responses[2]["result"], True)
+            self.assertEqual(responses[3]["effects"], [{
+                "type": "bulletin", "text": "-42:91:4500:9000",
+                "kind": "info", "duration": 2500}, {
+                "type": "media_controller", "operation": "play",
+                "media_type": 2}])
+
     def test_global_notification_round_trips_through_worker(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "account_event.plugin"

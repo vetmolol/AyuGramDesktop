@@ -556,6 +556,13 @@ bool Manager::accountContextChanged(int account, QJsonObject context,
 		std::move(callback), 5000);
 }
 
+bool Manager::mediaPlaybackContextChanged(int account, QJsonObject context,
+		Callback callback) {
+	return _worker.request({{"op", "set_media_playback_context"},
+		{"account", account}, {"context", std::move(context)}},
+		std::move(callback), 5000);
+}
+
 void Manager::stop() {
 	invalidateHookCache();
 	_hasIntentHandlers = false;

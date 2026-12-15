@@ -5093,16 +5093,19 @@ class _DesktopMediaController:
 
 	@staticmethod
 	def _playback():
-		context = get_peer_context()
-		if not isinstance(context.get("media_playback"), dict):
+		peer_context = get_peer_context()
+		account = peer_context.get("_ayu_account")
+		if isinstance(account, bool) or not isinstance(account, int):
 			try:
-				context = get_account_context(get_selected_account())
+				account = get_selected_account()
 			except RuntimeError:
-				return {}
-		playback = context.get("media_playback", {})
-		if not isinstance(playback, dict):
-			return {}
-		return playback
+				account = None
+		if account is not None:
+			live = get_account_context(account).get("media_playback")
+			if isinstance(live, dict):
+				return live
+		playback = peer_context.get("media_playback", {})
+		return playback if isinstance(playback, dict) else {}
 
 	@classmethod
 	def _matches(cls, message):

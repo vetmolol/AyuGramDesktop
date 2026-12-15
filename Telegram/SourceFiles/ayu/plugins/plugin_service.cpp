@@ -81,6 +81,21 @@ bool &LifecycleTracked() {
 	return tracked;
 }
 
+rpl::lifetime &MediaPlaybackLifetime() {
+	static auto lifetime = rpl::lifetime();
+	return lifetime;
+}
+
+bool &MediaPlaybackObserved() {
+	static auto observed = false;
+	return observed;
+}
+
+bool &MediaPlaybackUpdateQueued() {
+	static auto queued = false;
+	return queued;
+}
+
 int &SelectedAccount() {
 	static auto account = -1;
 	return account;
@@ -461,31 +476,37 @@ void AddUserProfileContext(QJsonObject &result, const UserData *user) {
 			: 0));
 }
 
-QJsonObject BuildPeerContext(Main::Session &session, PeerData *peer) {
+QJsonObject BuildMediaPlaybackContext() {
 	auto result = QJsonObject();
 	const auto player = Media::Player::instance();
 	const auto activeType = player->getActiveType();
 	const auto playback = player->getState(activeType);
-	if (playback.id) {
-		const auto contextId = playback.id.contextId();
-		auto dialogId = qint64(0);
-		if (contextId.peer.is<UserId>()) {
-			dialogId = qint64(peerToUser(contextId.peer).bare);
-		} else if (contextId.peer.is<ChatId>()) {
-			dialogId = -qint64(peerToChat(contextId.peer).bare);
-		} else if (contextId.peer.is<ChannelId>()) {
-			dialogId = -qint64(peerToChannel(contextId.peer).bare);
-		}
-		result.insert(QStringLiteral("media_playback"), QJsonObject{
-			{"peer_id", double(dialogId)},
-			{"message_id", double(contextId.msg.bare)},
-			{"type", int(playback.id.type())},
-			{"state", int(playback.state)},
-			{"playing", player->isPlaying(activeType)},
-			{"paused", Media::Player::IsPaused(playback.state)},
-			{"position_ms", double(playback.position)},
-			{"duration_ms", double(playback.length)},
-		});
+	if (!playback.id) return result;
+	const auto contextId = playback.id.contextId();
+	auto dialogId = qint64(0);
+	if (contextId.peer.is<UserId>()) {
+		dialogId = qint64(peerToUser(contextId.peer).bare);
+	} else if (contextId.peer.is<ChatId>()) {
+		dialogId = -qint64(peerToChat(contextId.peer).bare);
+	} else if (contextId.peer.is<ChannelId>()) {
+		dialogId = -qint64(peerToChannel(contextId.peer).bare);
+	}
+	result.insert(QStringLiteral("peer_id"), double(dialogId));
+	result.insert(QStringLiteral("message_id"), double(contextId.msg.bare));
+	result.insert(QStringLiteral("type"), int(playback.id.type()));
+	result.insert(QStringLiteral("state"), int(playback.state));
+	result.insert(QStringLiteral("playing"), player->isPlaying(activeType));
+	result.insert(QStringLiteral("paused"), Media::Player::IsPaused(playback.state));
+	result.insert(QStringLiteral("position_ms"), double(playback.position));
+	result.insert(QStringLiteral("duration_ms"), double(playback.length));
+	return result;
+}
+
+QJsonObject BuildPeerContext(Main::Session &session, PeerData *peer) {
+	auto result = QJsonObject();
+	const auto playback = BuildMediaPlaybackContext();
+	if (!playback.isEmpty()) {
+		result.insert(QStringLiteral("media_playback"), playback);
 	}
 	const auto &autoDownload = session.settings().autoDownload();
 	const auto sources = QJsonArray{
@@ -799,6 +820,35 @@ void UpdateAccountContext(Main::Session &session) {
 	}
 }
 
+void TrackMediaPlaybackContext() {
+	if (MediaPlaybackObserved()) return;
+	MediaPlaybackObserved() = true;
+	Media::Player::instance()->updatedNotifier() | rpl::on_next(
+		[](const Media::Player::TrackState &) {
+			if (MediaPlaybackUpdateQueued()) return;
+			MediaPlaybackUpdateQueued() = true;
+			QTimer::singleShot(250, QCoreApplication::instance(), [] {
+				MediaPlaybackUpdateQueued() = false;
+				const auto manager = Instance();
+				if (!manager->active()) return;
+				const auto playback = BuildMediaPlaybackContext();
+				for (const auto &entry : Core::App().domain().accounts()) {
+					if (!entry.account->sessionExists()) continue;
+					if (!manager->mediaPlaybackContextChanged(
+							entry.index, playback, [](QJsonObject response) {
+								if (!response.value(QStringLiteral("ok")).toBool()) {
+									qWarning() << "Could not update plugin playback context:"
+										<< response.value(QStringLiteral("error")).toString();
+								}
+							})) {
+						qWarning() << "Could not queue plugin playback context"
+							<< entry.index;
+					}
+				}
+			});
+		}, MediaPlaybackLifetime());
+}
+
 void ClearAccountContext(int account) {
 	if (account < 0) return;
 	const auto manager = Instance();
@@ -816,6 +866,7 @@ void ClearAccountContext(int account) {
 bool EnsureStarted(const QString &workingDirectory, bool *started) {
 	if (started) *started = false;
 	TrackApplicationLifecycle();
+	TrackMediaPlaybackContext();
 	const auto manager = Instance();
 	if (!manager->active()) {
 		const auto python = Python311();

@@ -119,6 +119,20 @@ def set_account_context(account, context):
 	return True
 
 
+def set_media_playback_context(account, playback):
+	"""Refresh only the media snapshot without replacing account data."""
+	account = _validate_account(account)
+	if not isinstance(playback, dict):
+		raise TypeError("media playback context must be a dictionary")
+	stored = dict(_account_contexts.get(account, {}))
+	if playback:
+		stored["media_playback"] = dict(playback)
+	else:
+		stored.pop("media_playback", None)
+	_account_contexts[account] = stored
+	return True
+
+
 def get_account_context(account):
 	_validate_account(account)
 	return _account_contexts.get(account, {})

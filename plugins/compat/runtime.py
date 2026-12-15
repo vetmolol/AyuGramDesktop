@@ -638,6 +638,10 @@ class PluginRuntime:
         SharedConfig._load_context(context)
         return result
 
+    def set_media_playback_context(self, account, context):
+        from client_utils import set_media_playback_context
+        return set_media_playback_context(account, context)
+
     def dispatch_notification(self, name, account=None, args=(), global_center=False):
         from android_telegram import NotificationCenter
         if name == "didReceiveNewMessages" and len(args) >= 2:
