@@ -3474,6 +3474,32 @@ class Plugin(BasePlugin):
         self.assertEqual(plugin.received, [
             (-123, 1, 88, 1800000000, -123, 9, False, 77, 12)])
 
+    def test_replace_messages_objects_notification_wraps_desktop_message(self):
+        path = self.plugin("replace_messages_notification", '''
+from base_plugin import BasePlugin
+from android_telegram import NotificationCenter
+class Plugin(BasePlugin):
+    def on_plugin_load(self):
+        self.received = []
+        self.center = NotificationCenter.getInstance(3)
+        self.observer = self.center.createObserversGroup(self)
+        self.observer.add(NotificationCenter._id("replaceMessagesObjects"))
+    def didReceivedNotification(self, notification_id, account, args):
+        messages = args[1]
+        message = messages.get(0)
+        self.received.append((args[0], messages.size(), message.getId(),
+            message.getDialogId(), message.messageOwner.message, args[2]))
+''')
+        self.runtime.load(path)
+        self.runtime.dispatch_notification("replaceMessagesObjects", 3, [
+            -123,
+            [{"id": 88, "dialog_id": -123, "text": "edited", "out": False}],
+            False,
+        ])
+        plugin = self.runtime._plugins["replace_messages_notification"][0]
+        self.assertEqual(plugin.received, [
+            (-123, 1, 88, -123, "edited", False)])
+
     def test_sent_message_notification_wraps_desktop_message(self):
         path = self.plugin("sent_message_notification", '''
 from base_plugin import BasePlugin

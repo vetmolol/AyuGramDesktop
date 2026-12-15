@@ -652,6 +652,14 @@ class PluginRuntime:
                 args[1] = _MutableVector(
                     DesktopMessage(item) if isinstance(item, dict) else item
                     for item in messages)
+        elif name == "replaceMessagesObjects" and len(args) >= 2:
+            args = list(args)
+            messages = args[1]
+            if isinstance(messages, (tuple, list)):
+                from android_telegram import _MutableVector
+                args[1] = _MutableVector(
+                    DesktopMessage(item) if isinstance(item, dict) else item
+                    for item in messages)
         elif name in {"messageReceivedByServer", "messageReceivedByServer2"} \
                 and len(args) >= 3:
             args = list(args)

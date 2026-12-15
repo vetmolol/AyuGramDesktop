@@ -611,6 +611,19 @@ void DispatchNotificationEvent(
 	}
 }
 
+void DispatchMessageEdited(int account, HistoryItem *item) {
+	if (account < 0 || !item) return;
+	const auto peerId = item->history()->peer->id;
+	DispatchNotificationEvent(
+		QStringLiteral("replaceMessagesObjects"),
+		account,
+		QJsonArray {
+			PluginDialogId(peerId),
+			QJsonArray { MessageEventData(not_null<HistoryItem*>(item)) },
+			false,
+		});
+}
+
 void AddUserProfileContext(QJsonObject &result, const UserData *user) {
 	const auto status = user->emojiStatusId();
 	result.insert(QStringLiteral("color_id"), int(user->colorIndex()));

@@ -7,6 +7,7 @@
 #include <functional>
 
 class PeerData;
+class HistoryItem;
 class QObject;
 class QWidget;
 namespace Main {
@@ -54,6 +55,8 @@ void NotifySelectedAccountChanged(int account);
 // Dispatch an account-scoped exteraGram NotificationCenter event.
 void DispatchNotificationEvent(const QString &name, int account,
 	QJsonArray args);
+// Dispatch an edited message with the Android-compatible message vector shape.
+void DispatchMessageEdited(int account, HistoryItem *item);
 // Update the worker's account-bound connection state and notify observers.
 void DispatchConnectionState(int account, int state);
 // Restores existing enabled plugins at app startup without creating a registry.
