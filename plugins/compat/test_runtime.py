@@ -1881,6 +1881,43 @@ class Plugin(BasePlugin):
         self.assertEqual(self.runtime._plugins["read_message_contents"][0]
             .get_setting("result"), (120, 2, None))
 
+    def test_channel_read_message_contents_request_and_response_round_trip(self):
+        from desktop_effects import collect_effects
+        from worker import dispatch
+        path = self.plugin("channel_read_message_contents", '''
+from base_plugin import BasePlugin, HookResult
+from client_utils import send_request
+from java.lang import Integer, Long
+from org.telegram.tgnet import TLRPC
+class Plugin(BasePlugin):
+    def on_plugin_load(self): self.add_on_send_message_hook()
+    def on_send_message_hook(self, account, params):
+        request = TLRPC.TL_channels_readMessageContents()
+        request.channel = TLRPC.TL_inputChannel(Long(77), Long(123456))
+        request.id.add(Integer(42))
+        request.id.add(Integer(43))
+        send_request(request, self.on_result)
+        return HookResult()
+    def on_result(self, response, error):
+        self.set_setting("result", (response.pts, response.pts_count,
+            getattr(error, "text", None)))
+''')
+        self.runtime.load(path)
+        with collect_effects() as effects:
+            self.runtime.send_message(5, "check", {})
+        self.assertEqual(len(effects), 1)
+        self.assertEqual(effects[0]["method"], "channels.readMessageContents")
+        self.assertEqual(effects[0]["account"], 5)
+        self.assertEqual(effects[0]["params"], {
+            "channel": {"id": 77, "access_hash": "123456"},
+            "id": [42, 43]})
+        with collect_effects():
+            dispatch(self.runtime, {"op": "request_result",
+                "request_id": effects[0]["request_id"],
+                "response": {"pts": 120, "pts_count": 2}})
+        self.assertEqual(self.runtime._plugins["channel_read_message_contents"][0]
+            .get_setting("result"), (120, 2, None))
+
     def test_get_messages_decodes_tl_response_for_request_callback(self):
         from desktop_effects import collect_effects
         from worker import dispatch
