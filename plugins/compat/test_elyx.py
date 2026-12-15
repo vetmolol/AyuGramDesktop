@@ -1,5 +1,4 @@
 import json
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import os
 import py_compile
 import tempfile
@@ -7,6 +6,7 @@ import threading
 import unittest
 import zipfile
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 from metadata import _parse_elyx_data, inspect_source
@@ -263,34 +263,36 @@ class Probe(BasePlugin):
                 Asset.from_path(external).to_svg_bitmap(16, 16)
 
     def test_public_elyx_temporary_url_asset_download_is_plugin_scoped(self):
+        from email.message import Message
+        from io import BytesIO
+        from urllib.error import HTTPError
+        from urllib.parse import urlsplit
+
         payload = b"downloaded Elyx asset"
 
-        class Handler(BaseHTTPRequestHandler):
-            def do_GET(self):
-                if self.path == "/large":
-                    self.send_response(200)
-                    self.send_header("Content-Length", str(20 * 1024 * 1024 + 1))
-                    self.end_headers()
-                    return
-                if self.path == "/redirect-file":
-                    self.send_response(302)
-                    self.send_header("Location", "file:///windows/win.ini")
-                    self.end_headers()
-                    return
-                if self.path != "/asset.bin":
-                    self.send_error(404)
-                    return
-                self.send_response(200)
-                self.send_header("Content-Length", str(len(payload)))
-                self.end_headers()
-                self.wfile.write(payload)
+        class Response(BytesIO):
+            def __init__(self, url, data, length):
+                super().__init__(data)
+                self.url = url
+                self.headers = Message()
+                self.headers["Content-Length"] = str(length)
 
-            def log_message(self, *_args):
-                pass
+            def geturl(self):
+                return self.url
 
-        server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
-        thread = threading.Thread(target=server.serve_forever, daemon=True)
-        thread.start()
+        class Opener:
+            def open(self, request, timeout):
+                path = urlsplit(request.full_url).path
+                if path == "/redirect-file":
+                    raise HTTPError(request.full_url, 302, "Found", {}, None)
+                if path == "/large":
+                    return Response(request.full_url, b"",
+                        20 * 1024 * 1024 + 1)
+                if path == "/asset.bin":
+                    return Response(request.full_url, payload, len(payload))
+                raise AssertionError("unexpected asset URL: " + request.full_url)
+
+        server = SimpleNamespace(server_port=12345)
         runtime = PluginRuntime()
         cache = self.root / "plugin-cache"
         self.write_archive({
@@ -330,7 +332,8 @@ class Probe(BasePlugin):
             from android_telegram import install_modules
             install_modules()
             runtime.load(self.archive, dependency_requirements=[])
-            with patch("file_utils.get_cache_dir", return_value=str(cache)):
+            with patch("file_utils.get_cache_dir", return_value=str(cache)), \
+                    patch("elyxcore.assets.build_opener", return_value=Opener()):
                 result = runtime.send_message(0, "hello")
             self.assertEqual(result["message"],
                 "hello|downloaded Elyx asset|elyx_probe")
@@ -338,9 +341,6 @@ class Probe(BasePlugin):
             self.assertEqual(path.read_bytes(), payload)
         finally:
             runtime.close()
-            server.shutdown()
-            server.server_close()
-            thread.join(timeout=2)
 
     def test_public_elyx_callback_helpers_and_safe_mvel_subset(self):
         from android_telegram import install_modules
