@@ -53,6 +53,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/data_group_call.h"
 #include "data/data_histories.h"
 #include "data/data_message_reactions.h"
+#include "data/data_peer_id.h"
 #include "data/data_saved_messages.h"
 #include "data/data_saved_sublist.h"
 #include "data/data_send_action.h"
@@ -88,6 +89,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "window/window_session_controller.h"
 
 #include <QtCore/QJsonArray>
+#include <QtCore/QJsonObject>
 
 // AyuGram includes
 #include "ayu/ayu_settings.h"
@@ -102,6 +104,28 @@ namespace {
 		if (account && account->maybeSession() == session) return index;
 	}
 	return -1;
+}
+
+[[nodiscard]] qint64 PluginDialogId(PeerId peer) {
+	if (peerIsUser(peer)) return qint64(peerToUser(peer).bare);
+	if (peerIsChat(peer)) return -qint64(peerToChat(peer).bare);
+	return -qint64(peerToChannel(peer).bare);
+}
+
+void DispatchMessageRead(
+		int account,
+		PeerId peer,
+		MsgId maxId,
+		bool outbox) {
+	auto inbox = QJsonObject();
+	auto outgoing = QJsonObject();
+	(outbox ? outgoing : inbox).insert(
+		QString::number(PluginDialogId(peer)),
+		maxId.bare);
+	Ayu::Plugins::DispatchNotificationEvent(
+		QStringLiteral("messagesRead"),
+		account,
+		QJsonArray { inbox, outgoing });
 }
 
 [[nodiscard]] QString PluginTlDump(const mtpBuffer &serialized) {
@@ -1508,6 +1532,7 @@ void Updates::applyUpdateNoPtsCheck(const MTPUpdate &update) {
 					d.vstill_unread_count().v);
 			}
 		}
+		DispatchMessageRead(account, peer, MsgId(d.vmax_id().v), false);
 	} break;
 
 	case mtpc_updateReadHistoryOutbox: {
@@ -1521,6 +1546,7 @@ void Updates::applyUpdateNoPtsCheck(const MTPUpdate &update) {
 				}
 			}
 		}
+		DispatchMessageRead(account, peer, MsgId(d.vmax_id().v), true);
 	} break;
 
 	case mtpc_updateWebPage: {
@@ -2055,6 +2081,11 @@ void Updates::feedUpdate(const MTPUpdate &update) {
 				d.vstill_unread_count().v,
 				d.vpts().v);
 		}
+		DispatchMessageRead(
+			PluginAccountIndex(_session),
+			peer,
+			MsgId(d.vmax_id().v),
+			false);
 	} break;
 
 	case mtpc_updateReadChannelOutbox: {
@@ -2068,6 +2099,11 @@ void Updates::feedUpdate(const MTPUpdate &update) {
 				}
 			}
 		}
+		DispatchMessageRead(
+			PluginAccountIndex(_session),
+			peer,
+			MsgId(d.vmax_id().v),
+			true);
 	} break;
 
 	case mtpc_updateReadFeed: {

@@ -660,6 +660,15 @@ class PluginRuntime:
                 args[1] = _MutableVector(
                     DesktopMessage(item) if isinstance(item, dict) else item
                     for item in messages)
+        elif name == "messagesRead" and len(args) >= 2:
+            args = list(args)
+            from android_telegram import _JavaMap
+            for index in range(2):
+                if isinstance(args[index], dict):
+                    args[index] = _JavaMap({
+                        int(key): value
+                        for key, value in args[index].items()
+                    })
         elif name in {"messageReceivedByServer", "messageReceivedByServer2"} \
                 and len(args) >= 3:
             args = list(args)

@@ -892,6 +892,34 @@ class Plugin(BasePlugin):
         self.assertEqual(plugin.get_setting("event"), [
             NotificationCenter._id("messagesReadContent"), 4, [[42, 43]]])
 
+    def test_messages_read_notification_wraps_dialog_maps(self):
+        path = self.plugin("messages_read_notification", '''
+from base_plugin import BasePlugin
+from org.telegram.messenger import NotificationCenter, NotificationCenterDelegate
+class Delegate(NotificationCenterDelegate):
+    def __init__(self, plugin): self.plugin = plugin
+    def didReceivedNotification(self, notification_id, account, *args):
+        inbox, outbox = args
+        self.plugin.set_setting("event", [notification_id, account,
+            inbox.get(-123), outbox.get(123), inbox.size(),
+            [(entry.getKey(), entry.getValue()) for entry in inbox.entrySet()]])
+class Plugin(BasePlugin):
+    def on_plugin_load(self):
+        self.delegate = Delegate(self)
+        NotificationCenter.getInstance(4).addObserver(
+            self.delegate, NotificationCenter.messagesRead)
+''')
+        self.runtime.load(path)
+        delivered = self.runtime.dispatch_notification(
+            "messagesRead", account=4,
+            args=[{"-123": 42}, {"123": 43}])
+        self.assertEqual(delivered, 1)
+        plugin = self.runtime._plugins["messages_read_notification"][0]
+        from android_telegram import NotificationCenter
+        self.assertEqual(plugin.get_setting("event"), [
+            NotificationCenter._id("messagesRead"), 4, 42, 43, 1,
+            [(-123, 42)]])
+
     def test_connections_manager_direct_send_request_uses_desktop_bridge(self):
         from desktop_effects import collect_effects
         from worker import dispatch
