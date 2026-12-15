@@ -137,6 +137,49 @@ class RuntimeTests(unittest.TestCase):
         self.assertIsInstance(controller.getUser(9), TLRPC.TL_user)
         self.assertIsInstance(controller.getChat(77), TLRPC.TL_channel)
 
+    def test_messages_controller_resolves_open_forum_topic(self):
+        from android_telegram import MessagesController
+
+        self.runtime.set_selected_account(0)
+        self.runtime.set_account_context(0, {
+            "dialog_id": -77,
+            "topic_id": 123,
+            "topic": {
+                "id": 123,
+                "title": "Downloads",
+                "closed": False,
+                "hidden": False,
+                "start_message": {
+                    "id": 123,
+                    "dialog_id": -77,
+                    "text": "Topic root",
+                    "topic_id": 123,
+                },
+            },
+        })
+
+        controller = MessagesController.getInstance(0).getTopicsController()
+        topic = controller.findTopic(-77, 123)
+
+        self.assertEqual(topic.id, 123)
+        self.assertEqual(topic.title, "Downloads")
+        self.assertEqual(topic.topicStartMessage.messageText, "Topic root")
+        self.assertEqual(topic.topicStartMessage.getDialogId(), -77)
+        from org.telegram.messenger import MessageObject
+        wrapped = MessageObject(0, topic.topicStartMessage, False, False)
+        self.assertEqual(wrapped.messageOwner.id, 123)
+        self.assertEqual(wrapped.messageOwner.dialog_id, -77)
+        self.assertIsNone(controller.findTopic(-77, 124))
+        self.assertIsNone(controller.findTopic(-78, 123))
+
+        self.runtime.set_account_context(0, {
+            "dialog_id": -77,
+            "topic": {"id": 123, "title": "Downloads"},
+        })
+        uncached = controller.findTopic(-77, 123)
+        self.assertEqual(uncached.topicStartMessage.getId(), 123)
+        self.assertEqual(uncached.topicStartMessage.getDialogId(), -77)
+
     def test_shared_config_proxy_save_preserves_existing_secret_privately(self):
         from android_telegram import SharedConfig
         from desktop_effects import collect_effects

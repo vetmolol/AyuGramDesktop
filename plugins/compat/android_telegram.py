@@ -1879,6 +1879,9 @@ class MessagesController:
 			participants_count=getattr(chat, "participants_count", 0),
 			full_loaded=True)
 
+	def getTopicsController(self):
+		return _DesktopTopicsController.getInstance(self.account)
+
 	def getUser(self, user_id):
 		if isinstance(user_id, bool) or not isinstance(user_id, int):
 			return None
@@ -1981,6 +1984,50 @@ class MessagesController:
 		emit_effect({"type": "open_username", "account": self.account,
 			"username": username, "open_type": type})
 		return True
+
+
+class _DesktopTopicsController:
+	"""Read-only forum topic lookup for the currently open desktop topic."""
+	_instances = {}
+
+	def __init__(self, account):
+		self.account = account
+
+	@classmethod
+	def getInstance(cls, account=None):
+		if account is None:
+			account = get_selected_account()
+		_validate_account(account, "TopicsController")
+		return cls._instances.setdefault(account, cls(account))
+
+	def findTopic(self, dialog_id, topic_id):
+		if (isinstance(dialog_id, bool) or not isinstance(dialog_id, int)
+				or isinstance(topic_id, bool) or not isinstance(topic_id, int)
+				or dialog_id >= 0 or topic_id <= 0):
+			return None
+		context = _peer_context_for_account(self.account)
+		if context.get("dialog_id") != dialog_id:
+			return None
+		topic = context.get("topic")
+		if not isinstance(topic, dict) or topic.get("id") != topic_id:
+			return None
+		message_data = topic.get("start_message")
+		if not isinstance(message_data, dict):
+			message_data = {
+				"id": topic_id,
+				"dialog_id": dialog_id,
+				"peer_id": dialog_id,
+				"text": "",
+				"topic_id": topic_id,
+			}
+		from runtime import DesktopMessage
+		return SimpleNamespace(
+			id=topic_id,
+			rootId=topic_id,
+			topicStartMessage=DesktopMessage(message_data),
+			title=str(topic.get("title", "")),
+			closed=bool(topic.get("closed", False)),
+			hidden=bool(topic.get("hidden", False)))
 
 
 class _DesktopMessagesStorage:
@@ -7557,7 +7604,32 @@ def install_modules():
 		TL_messageMediaWebPage,
 		TL_documentAttributeFilename,
 	)
-	messenger.MessageObject = DesktopMessage
+	class _DesktopMessageObject(DesktopMessage):
+		"""Message proxy accepting Desktop data and Android's common ctor."""
+
+		def __init__(self, *args):
+			if len(args) == 1:
+				self.currentAccount = get_selected_account()
+				super().__init__(args[0])
+				return
+			if len(args) != 4:
+				raise TypeError(
+					"MessageObject expects a desktop message or "
+					"(account, message, generateLayout, checkMediaExists)")
+			account, message, _generate_layout, _check_media_exists = args
+			if isinstance(account, bool) or not isinstance(account, int):
+				raise TypeError("MessageObject account must be an integer")
+			if isinstance(message, DesktopMessage):
+				data = message._data
+			elif isinstance(message, dict):
+				data = message
+			else:
+				raise TypeError(
+					"MessageObject requires a desktop message proxy")
+			self.currentAccount = account
+			super().__init__(data)
+
+	messenger.MessageObject = _DesktopMessageObject
 	messenger.R = _DesktopResourceTable("org.telegram.messenger")
 	messenger.Utilities = SimpleNamespace(
 		Callback=_UtilitiesCallback,

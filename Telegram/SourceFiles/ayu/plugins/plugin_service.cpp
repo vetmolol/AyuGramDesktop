@@ -977,6 +977,19 @@ QJsonObject BuildActivePeerContext() {
 	if (const auto topic = active.topic()) {
 		result.insert(QStringLiteral("topic_id"), qint64(topic->rootId().bare));
 		result.insert(QStringLiteral("thread_id"), qint64(topic->rootId().bare));
+		auto topicContext = QJsonObject{
+			{QStringLiteral("id"), qint64(topic->rootId().bare)},
+			{QStringLiteral("title"), topic->title()},
+			{QStringLiteral("closed"), topic->closed()},
+			{QStringLiteral("hidden"), topic->hidden()},
+		};
+		if (const auto start = controller->session().data().message(
+				peer->id,
+				topic->rootId())) {
+			topicContext.insert(QStringLiteral("start_message"),
+				MessageEventData(not_null<HistoryItem*>(start)));
+		}
+		result.insert(QStringLiteral("topic"), topicContext);
 	}
 	return result;
 }
