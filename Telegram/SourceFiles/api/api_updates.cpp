@@ -87,6 +87,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "window/window_controller.h"
 #include "window/window_session_controller.h"
 
+#include <QtCore/QJsonArray>
+
 // AyuGram includes
 #include "ayu/ayu_settings.h"
 #include "ayu/ayu_worker.h"
@@ -1434,6 +1436,7 @@ void Updates::applyUpdatesNoPtsCheck(const MTPUpdates &updates) {
 }
 
 void Updates::applyUpdateNoPtsCheck(const MTPUpdate &update) {
+	const auto account = PluginAccountIndex(_session);
 	switch (update.type()) {
 	case mtpc_updateNewMessage: {
 		const auto &d = update.c_updateNewMessage();
@@ -1539,6 +1542,12 @@ void Updates::applyUpdateNoPtsCheck(const MTPUpdate &update) {
 	case mtpc_updateDeleteMessages: {
 		const auto &d = update.c_updateDeleteMessages();
 		_session->data().processNonChannelMessagesDeleted(d.vmessages().v);
+		auto ids = QJsonArray();
+		for (const auto &id : d.vmessages().v) ids.push_back(id.v);
+		Ayu::Plugins::DispatchNotificationEvent(
+			QStringLiteral("messagesDeleted"),
+			account,
+			QJsonArray { ids, 0, false });
 	} break;
 
 	case mtpc_updateNewChannelMessage: {
@@ -1605,6 +1614,12 @@ void Updates::applyUpdateNoPtsCheck(const MTPUpdate &update) {
 		_session->data().processMessagesDeleted(
 			peerFromChannel(d.vchannel_id().v),
 			d.vmessages().v);
+		auto ids = QJsonArray();
+		for (const auto &id : d.vmessages().v) ids.push_back(id.v);
+		Ayu::Plugins::DispatchNotificationEvent(
+			QStringLiteral("messagesDeleted"),
+			account,
+			QJsonArray { ids, qint64(d.vchannel_id().v), false });
 	} break;
 
 	case mtpc_updatePinnedMessages: {

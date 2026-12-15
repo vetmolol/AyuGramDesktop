@@ -51,6 +51,9 @@ bool EnsureStarted(const QString &workingDirectory, bool *started = nullptr);
 void SetSelectedAccount(int account);
 // Broadcast the Telegram global active-account notification after a real switch.
 void NotifySelectedAccountChanged(int account);
+// Dispatch an account-scoped exteraGram NotificationCenter event.
+void DispatchNotificationEvent(const QString &name, int account,
+	QJsonArray args);
 // Update the worker's account-bound connection state and notify observers.
 void DispatchConnectionState(int account, int state);
 // Restores existing enabled plugins at app startup without creating a registry.

@@ -593,6 +593,24 @@ Manager *Instance() {
 	return manager;
 }
 
+void DispatchNotificationEvent(
+		const QString &name,
+		int account,
+		QJsonArray args) {
+	if (account < 0) return;
+	const auto manager = Instance();
+	if (!manager->active()) return;
+	if (!manager->notificationEvent(name, account, std::move(args), false,
+			[name, account](QJsonObject response) {
+			if (!response.value(QStringLiteral("ok")).toBool()) {
+				qWarning() << "Could not dispatch plugin notification" << name
+					<< response.value(QStringLiteral("error")).toString();
+			}
+		})) {
+		qWarning() << "Could not queue plugin notification" << name << account;
+	}
+}
+
 void AddUserProfileContext(QJsonObject &result, const UserData *user) {
 	const auto status = user->emojiStatusId();
 	result.insert(QStringLiteral("color_id"), int(user->colorIndex()));

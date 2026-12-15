@@ -846,6 +846,28 @@ class Plugin(BasePlugin):
         plugin = self.runtime._plugins["connection_state_notification"][0]
         self.assertEqual(plugin.get_setting("event"), [137, 4, [], 3])
 
+    def test_messages_deleted_notification_preserves_desktop_event_arguments(self):
+        path = self.plugin("messages_deleted_notification", '''
+from base_plugin import BasePlugin
+from org.telegram.messenger import NotificationCenter, NotificationCenterDelegate
+class Delegate(NotificationCenterDelegate):
+    def __init__(self, plugin): self.plugin = plugin
+    def didReceivedNotification(self, notification_id, account, *args):
+        self.plugin.set_setting("event", [notification_id, account, list(args)])
+class Plugin(BasePlugin):
+    def on_plugin_load(self):
+        self.delegate = Delegate(self)
+        NotificationCenter.getInstance(4).addObserver(
+            self.delegate, NotificationCenter.messagesDeleted)
+''')
+        self.runtime.load(path)
+        delivered = self.runtime.dispatch_notification(
+            "messagesDeleted", account=4, args=[[42, 43], 77, False])
+        self.assertEqual(delivered, 1)
+        plugin = self.runtime._plugins["messages_deleted_notification"][0]
+        self.assertEqual(plugin.get_setting("event"), [
+            8, 4, [[42, 43], 77, False]])
+
     def test_connections_manager_direct_send_request_uses_desktop_bridge(self):
         from desktop_effects import collect_effects
         from worker import dispatch
