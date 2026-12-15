@@ -1448,6 +1448,9 @@ class AccountInstance:
 	def getMessagesController(self):
 		return MessagesController.getInstance(self.account)
 
+	def getLocationController(self):
+		return _DesktopLocationController.getInstance(self.account)
+
 	def getMessagesStorage(self):
 		return _DesktopMessagesStorage.getInstance(self.account)
 
@@ -1498,6 +1501,7 @@ class _DesktopNotificationsController:
 		_validate_account(account, "NotificationsController")
 		return cls._instances.setdefault(account, cls(account))
 
+
 	@property
 	def showBadgeMuted(self):
 		return self.accountInstance.getNotificationsSettings().getBoolean(
@@ -1521,6 +1525,106 @@ class _DesktopNotificationsController:
 	def inChatSoundEnabled(self):
 		raise NotImplementedError(
 			"Desktop has no Android in-chat sound toggle")
+
+
+class _DesktopSparseArray:
+	def __init__(self):
+		self._values = {}
+
+	def get(self, key, default=None):
+		return self._values.get(key, default)
+
+	def put(self, key, value):
+		self._values[key] = value
+
+	def remove(self, key):
+		return self._values.pop(key, None)
+
+	def clear(self):
+		self._values.clear()
+
+	def indexOfKey(self, key):
+		try:
+			return list(self._values).index(key)
+		except ValueError:
+			return -1
+
+	def size(self):
+		return len(self._values)
+
+	def keyAt(self, index):
+		return list(self._values)[index]
+
+	def valueAt(self, index):
+		return self._values[self.keyAt(index)]
+
+
+class _DesktopLocationController:
+	_instances = {}
+
+	def __init__(self, account):
+		self.account = account
+		self.locationsCache = _DesktopSparseArray()
+
+	@classmethod
+	def getInstance(cls, account=None):
+		if account is None:
+			account = get_selected_account()
+		_validate_account(account, "LocationController")
+		return cls._instances.setdefault(account, cls(account))
+
+	def loadLiveLocations(self, dialog_id):
+		if isinstance(dialog_id, bool) or not isinstance(dialog_id, int):
+			raise TypeError("dialog_id must be an integer")
+		from client_utils import send_request
+		from org.telegram.tgnet import TLRPC
+		peer = MessagesController.getInstance(self.account).getInputPeer(dialog_id)
+		if peer is None:
+			raise ValueError("dialog_id is not present in the loaded account snapshot")
+		request = TLRPC.TL_messages_getRecentLocations()
+		request.peer = peer
+		request.limit = 100
+		request.hash = 0
+
+		def completed(response, error):
+			if error is not None or response is None:
+				return
+			messages = getattr(response, "messages", ())
+			live = [message for message in messages
+				if getattr(getattr(message, "media", None), "__tl_type__", "")
+					== "messageMediaGeoLive"]
+			self.locationsCache.put(dialog_id, live)
+		send_request(request, completed, account=self.account)
+
+	def markLiveLoactionsAsRead(self, dialog_id):
+		messages = self.locationsCache.get(dialog_id, ())
+		ids = [getattr(message, "id", 0) for message in messages]
+		ids = [message_id for message_id in ids
+			if isinstance(message_id, int) and not isinstance(message_id, bool)
+			and message_id > 0]
+		if not ids:
+			return None
+		from client_utils import send_request
+		from org.telegram.tgnet import TLRPC
+		request = TLRPC.TL_messages_readMessageContents()
+		if dialog_id < 0:
+			chat = MessagesController.getInstance(self.account).getChat(-dialog_id)
+			if chat is not None and getattr(chat, "is_channel", False):
+				request = TLRPC.TL_channels_readMessageContents()
+				request.channel = MessagesController.getInstance(
+					self.account).getInputChannel(-dialog_id)
+		request.id.addAll(ids)
+		return send_request(request, lambda _response, _error: None,
+			account=self.account)
+
+	def isSharingLocation(self, dialog_id):
+		user_id = UserConfig.getInstance(self.account).getClientUserId()
+		now = ConnectionsManager.getInstance(self.account).getCurrentTime()
+		return any(
+			getattr(getattr(message, "from_id", None), "user_id", None) == user_id
+			and getattr(message, "date", 0)
+				+ getattr(getattr(message, "media", None), "period", 0) > now
+			for message in self.locationsCache.get(dialog_id, ()))
 
 
 class _DesktopNotificationsSettings:
@@ -2040,6 +2144,9 @@ class DesktopFragment:
 	def getMessagesController(self):
 		return MessagesController.getInstance(self.account)
 
+	def getLocationController(self):
+		return _DesktopLocationController.getInstance(self.account)
+
 	def getConnectionsManager(self):
 		return ConnectionsManager.getInstance(self.account)
 
@@ -2220,6 +2327,15 @@ class _ReadMessageContents(TLRequest):
 		self.id = _MutableVector()
 
 
+class _ReadChannelMessageContents(TLRequest):
+	method = "channels.readMessageContents"
+
+	def __init__(self):
+		super().__init__()
+		self.channel = None
+		self.id = _MutableVector()
+
+
 class _GetMessages(TLRequest):
 	method = "messages.getMessages"
 
@@ -2284,6 +2400,16 @@ class _GetHistory(TLRequest):
 		self.limit = 100
 		self.max_id = 0
 		self.min_id = 0
+		self.hash = 0
+
+
+class _GetRecentLocations(TLRequest):
+	method = "messages.getRecentLocations"
+
+	def __init__(self):
+		super().__init__()
+		self.peer = None
+		self.limit = 100
 		self.hash = 0
 
 
@@ -7386,6 +7512,7 @@ def install_modules():
 	messenger.NotificationCenter = NotificationCenter
 	messenger.SharedConfig = SharedConfig
 	messenger.MessagesController = MessagesController
+	messenger.LocationController = _DesktopLocationController
 	messenger.MessagesStorage = _DesktopMessagesStorage
 	messenger.MediaController = _DesktopMediaController
 	messenger.AndroidUtilities = AndroidUtilities
@@ -7428,6 +7555,7 @@ def install_modules():
 		TL_contacts_getContactIDs=_GetContactIDs,
 		TL_contacts_getStatuses=_GetContactStatuses,
 		TL_messages_getHistory=_GetHistory,
+		TL_messages_getRecentLocations=_GetRecentLocations,
 		TL_inputDocumentFileLocation=_InputDocumentFileLocation,
 		TL_upload_getFile=_GetFile,
 		TL_messages_search=_SearchMessages,
@@ -7511,6 +7639,7 @@ def install_modules():
 		TL_messages_getChats=_GetChats,
 		TL_users_getUsers=_GetUsers,
 		TL_messages_readMessageContents=_ReadMessageContents,
+		TL_channels_readMessageContents=_ReadChannelMessageContents,
 		TL_inputPeerUser=_InputPeerUser,
 		TL_inputPeerChat=_InputPeerChat,
 		TL_inputPeerChannel=_InputPeerChannel,

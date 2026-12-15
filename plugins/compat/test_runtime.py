@@ -2348,6 +2348,59 @@ class Plugin(BasePlugin):
         self.assertEqual(self.runtime._plugins["get_history"][0]
             .get_setting("result"), ("messages", 89, "history result", None))
 
+    def test_get_recent_locations_sends_peer_and_decodes_live_geo_messages(self):
+        from desktop_effects import collect_effects
+        from worker import dispatch
+        path = self.plugin("get_recent_locations", '''
+from base_plugin import BasePlugin, HookResult
+from client_utils import send_request
+from org.telegram.tgnet import TLRPC
+class Plugin(BasePlugin):
+    def on_plugin_load(self): self.add_on_send_message_hook()
+    def on_send_message_hook(self, account, params):
+        request = TLRPC.TL_messages_getRecentLocations()
+        request.peer = TLRPC.TL_inputPeerChannel(77, 123456)
+        request.limit = 25
+        request.hash = 987654
+        send_request(request, self.on_result)
+        return HookResult()
+    def on_result(self, response, error):
+        message = response.messages[0]
+        self.set_setting("result", (response.__tl_type__, message.id,
+            message.media.__tl_type__, message.media.geo.lat,
+            message.media.geo.long, message.media.period,
+            getattr(error, "text", None)))
+''')
+        self.runtime.load(path)
+        with collect_effects() as effects:
+            self.runtime.send_message(5, "check", {})
+        self.assertEqual(effects[0]["method"], "messages.getRecentLocations")
+        self.assertEqual(effects[0]["params"], {
+            "peer": {"kind": "channel", "id": 77,
+                "access_hash": "123456"},
+            "limit": 25, "hash": "987654"})
+        dump = '''{ messages
+  messages: [ vector<0x00000000> (1)
+    { message
+      id: 89 [INT],
+      media: { messageMediaGeoLive
+        geo: { geoPoint
+          lat: 55.75 [DOUBLE],
+          long: 37.61 [DOUBLE]
+        },
+        period: 900 [INT]
+      }
+    }
+  ]
+}'''
+        with collect_effects():
+            dispatch(self.runtime, {"op": "request_result",
+                "request_id": effects[0]["request_id"],
+                "response": {"__tl_dump__": dump}})
+        self.assertEqual(self.runtime._plugins["get_recent_locations"][0]
+            .get_setting("result"), ("messages", 89, "messageMediaGeoLive",
+                55.75, 37.61, 900, None))
+
     def test_upload_get_file_round_trip_returns_bytes(self):
         from desktop_effects import collect_effects
         from worker import dispatch

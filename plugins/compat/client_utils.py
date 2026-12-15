@@ -691,6 +691,20 @@ def send_request(request, callback, *, account=None):
 				or item <= 0 or item > 2147483647 for item in ids):
 			raise ValueError("messages.readMessageContents requires positive message ids")
 		params = {"id": ids}
+	elif request.method == "channels.readMessageContents":
+		channel = getattr(request, "channel", None)
+		channel_id = getattr(channel, "channel_id", None)
+		access_hash = getattr(channel, "access_hash", None)
+		ids = list(request.id)
+		if (isinstance(channel_id, bool) or not isinstance(channel_id, int)
+				or channel_id <= 0 or isinstance(access_hash, bool)
+				or not isinstance(access_hash, int)
+				or not -9223372036854775808 <= access_hash <= 9223372036854775807
+				or not ids or any(isinstance(item, bool) or not isinstance(item, int)
+					or item <= 0 or item > 2147483647 for item in ids)):
+			raise ValueError("channels.readMessageContents requires a valid channel and positive message ids")
+		params = {"channel": {"id": channel_id,
+			"access_hash": str(access_hash)}, "id": ids}
 	elif request.method == "messages.getMessages":
 		ids = list(request.id)
 		if not ids or any(isinstance(item, bool) or not isinstance(item, int)
@@ -759,6 +773,33 @@ def send_request(request, callback, *, account=None):
 			params_users.append({"kind": "user", "id": user_id,
 				"access_hash": str(access_hash)})
 		params = {"id": params_users}
+	elif request.method == "messages.getRecentLocations":
+		peer = request.peer
+		peer_kind = getattr(peer, "kind", None)
+		peer_id = getattr(peer, "id", None)
+		if peer_kind == "self":
+			peer_id = 0
+		elif peer_kind == "user":
+			peer_id = getattr(peer, "user_id", peer_id)
+		elif peer_kind == "chat":
+			peer_id = getattr(peer, "chat_id", peer_id)
+		elif peer_kind == "channel":
+			peer_id = getattr(peer, "channel_id", peer_id)
+		if peer is None or peer_kind not in {"self", "user", "chat", "channel"}:
+			raise ValueError("messages.getRecentLocations requires an InputPeer user, chat, or channel")
+		if peer_kind != "self" and (isinstance(peer_id, bool)
+				or not isinstance(peer_id, int) or peer_id <= 0):
+			raise ValueError("messages.getRecentLocations requires a positive peer id")
+		limit = getattr(request, "limit", 100)
+		hash_value = getattr(request, "hash", 0)
+		if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 100:
+			raise ValueError("messages.getRecentLocations limit must be between 1 and 100")
+		if (isinstance(hash_value, bool) or not isinstance(hash_value, int)
+				or not -9223372036854775808 <= hash_value <= 9223372036854775807):
+			raise ValueError("messages.getRecentLocations hash must be a signed 64-bit integer")
+		params = {"peer": {"kind": peer_kind, "id": peer_id,
+			"access_hash": str(getattr(peer, "access_hash", 0))},
+			"limit": limit, "hash": str(hash_value)}
 	elif request.method == "messages.getHistory":
 		peer = request.peer
 		peer_kind = getattr(peer, "kind", None)
@@ -1343,6 +1384,9 @@ class AccountClient:
 	def get_messages_controller(self):
 		return get_messages_controller(self.account)
 
+	def get_location_controller(self):
+		return get_location_controller(self.account)
+
 	def get_messages_storage(self):
 		return get_messages_storage(self.account)
 
@@ -1425,6 +1469,16 @@ def get_messages_controller(account=None):
 	_validate_account(account)
 	from android_telegram import MessagesController
 	return MessagesController.getInstance(account)
+
+
+def get_location_controller(account=None):
+	if account is None:
+		account = get_hook_account()
+	if account is None:
+		account = get_selected_account()
+	_validate_account(account)
+	from android_telegram import _DesktopLocationController
+	return _DesktopLocationController.getInstance(account)
 
 
 def get_messages_storage(account=None):
@@ -1867,7 +1921,6 @@ def __getattr__(name):
 		raise AttributeError(name)
 	if name in {"send_request",
 		"get_messages_controller", "get_media_data_controller",
-		"get_location_controller",
 		"get_secret_chat_helper"}:
 		return _unsupported(name)
 	raise AttributeError(f"module 'client_utils' has no attribute {name!r}")

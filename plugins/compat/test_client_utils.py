@@ -54,6 +54,56 @@ class ClientUtilsTests(unittest.TestCase):
             get_account_instance(6).getMediaDataController())
         self.assertEqual(controller.account, 6)
 
+    def test_location_controller_loads_and_marks_cached_live_locations(self):
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        from android_telegram import install_modules
+        from client_utils import (get_account_instance, get_location_controller,
+            set_account_context)
+
+        install_modules()
+        from org.telegram.tgnet import TLRPC
+        set_account_context(31, {"self_user_id": 42, "server_time": 1000,
+            "chat": {"id": 77, "is_channel": True,
+                "access_hash": 123456}})
+        controller = get_client(31).get_location_controller()
+        self.assertIs(controller, get_location_controller(31))
+        self.assertIs(controller,
+            get_account_instance(31).getLocationController())
+        live = SimpleNamespace(id=89,
+            date=1000,
+            from_id=SimpleNamespace(user_id=42),
+            media=SimpleNamespace(__tl_type__="messageMediaGeoLive", period=900))
+        static = SimpleNamespace(id=88,
+            media=SimpleNamespace(__tl_type__="messageMediaGeo"))
+        with patch("client_utils.send_request",
+                side_effect=lambda request, callback, account=None:
+                    callback(SimpleNamespace(messages=[live, static]), None)) as send:
+            controller.loadLiveLocations(-77)
+        request = send.call_args.args[0]
+        self.assertIsInstance(request, TLRPC.TL_messages_getRecentLocations)
+        self.assertEqual(request.peer.kind, "channel")
+        self.assertEqual(request.peer.channel_id, 77)
+        self.assertEqual(request.peer.access_hash, 123456)
+        self.assertEqual(request.limit, 100)
+        self.assertEqual(controller.locationsCache.get(-77), [live])
+        self.assertTrue(controller.isSharingLocation(-77))
+        set_account_context(31, {"self_user_id": 42, "server_time": 1900,
+            "chat": {"id": 77, "is_channel": True,
+                "access_hash": 123456}})
+        self.assertFalse(controller.isSharingLocation(-77))
+        set_account_context(31, {"self_user_id": 42, "server_time": 1000,
+            "chat": {"id": 77, "is_channel": True,
+                "access_hash": 123456}})
+
+        with patch("client_utils.send_request", return_value=17) as send_read:
+            self.assertEqual(controller.markLiveLoactionsAsRead(-77), 17)
+        read_request = send_read.call_args.args[0]
+        self.assertIsInstance(read_request, TLRPC.TL_channels_readMessageContents)
+        self.assertEqual(read_request.channel.channel_id, 77)
+        self.assertEqual(read_request.channel.access_hash, 123456)
+        self.assertEqual(list(read_request.id), [89])
+
     def test_global_media_controller_maps_active_desktop_track(self):
         from unittest.mock import patch
         from android_telegram import _DesktopPlayingMessage

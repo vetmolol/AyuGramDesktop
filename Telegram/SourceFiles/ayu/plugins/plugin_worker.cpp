@@ -2176,6 +2176,44 @@ void ApplyRpcRequestEffect(Worker *worker, const QJsonObject &effect) {
 		}).fail([complete](const MTP::Error &error) {
 			complete({}, error.type());
 		}).send();
+	} else if (method == QStringLiteral("channels.readMessageContents")) {
+		const auto channel = params.value(QStringLiteral("channel")).toObject();
+		const auto channelId = SafeJsonInteger(channel.value(QStringLiteral("id")));
+		bool hashValid = false;
+		const auto accessHash = channel.value(QStringLiteral("access_hash"))
+			.toString().toLongLong(&hashValid);
+		const auto values = params.value(QStringLiteral("id")).toArray();
+		if (!channelId || *channelId <= 0 || !hashValid
+			|| values.isEmpty() || values.size() > 100) {
+			complete({}, QStringLiteral("CHANNEL_READ_CONTENTS_PARAMS_INVALID"));
+			return;
+		}
+		auto ids = QVector<MTPint>();
+		ids.reserve(values.size());
+		for (const auto &value : values) {
+			const auto id = SafeJsonInteger(value);
+			if (!id || *id <= 0 || *id > INT_MAX) {
+				complete({}, QStringLiteral("CHANNEL_READ_CONTENTS_PARAMS_INVALID"));
+				return;
+			}
+			ids.push_back(MTP_int(int(*id)));
+		}
+		session->api().request(MTPchannels_ReadMessageContents(
+			MTP_inputChannel(MTP_long(*channelId), MTP_long(accessHash)),
+			MTP_vector<MTPint>(std::move(ids))
+		)).done([complete](const MTPBool &result) {
+			mtpBuffer serialized;
+			result.write(serialized);
+			if (serialized.isEmpty()) {
+				complete({}, QStringLiteral("EMPTY_RESPONSE"));
+				return;
+			}
+			const auto *from = serialized.constData();
+			complete(QJsonObject{{QStringLiteral("__tl_dump__"),
+				MTP::details::DumpToText(from, from + serialized.size())}});
+		}).fail([complete](const MTP::Error &error) {
+			complete({}, error.type());
+		}).send();
 	} else if (method == QStringLiteral("messages.readMessageContents")) {
 		const auto values = params.value(QStringLiteral("id")).toArray();
 		if (values.isEmpty() || values.size() > 100) {
@@ -2734,6 +2772,51 @@ void ApplyRpcRequestEffect(Worker *worker, const QJsonObject &effect) {
 		session->api().request(MTPusers_GetUsers(
 			MTP_vector<MTPInputUser>(std::move(ids))
 		)).done([complete](const MTPVector<MTPUser> &result) {
+			mtpBuffer serialized;
+			result.write(serialized);
+			if (serialized.isEmpty()) {
+				complete({}, QStringLiteral("EMPTY_RESPONSE"));
+				return;
+			}
+			const auto *from = serialized.constData();
+			complete(QJsonObject{{QStringLiteral("__tl_dump__"),
+				MTP::details::DumpToText(from, from + serialized.size())}});
+		}).fail([complete](const MTP::Error &error) {
+			complete({}, error.type());
+		}).send();
+	} else if (method == QStringLiteral("messages.getRecentLocations")) {
+		const auto peer = params.value(QStringLiteral("peer")).toObject();
+		const auto peerId = SafeJsonInteger(peer.value(QStringLiteral("id")));
+		const auto kind = peer.value(QStringLiteral("kind")).toString();
+		bool hashValid = false;
+		const auto accessHash = peer.value(QStringLiteral("access_hash"))
+			.toString().toLongLong(&hashValid);
+		const auto limit = SafeJsonInteger(params.value(QStringLiteral("limit")));
+		bool requestHashValid = false;
+		const auto requestHash = params.value(QStringLiteral("hash"))
+			.toString().toLongLong(&requestHashValid);
+		const auto selfPeer = (kind == QStringLiteral("self"));
+		if ((!selfPeer && (!peerId || *peerId <= 0 || !hashValid))
+			|| (kind != QStringLiteral("self")
+				&& kind != QStringLiteral("user")
+				&& kind != QStringLiteral("chat")
+				&& kind != QStringLiteral("channel"))
+			|| !limit || *limit < 1 || *limit > 100 || !requestHashValid) {
+			complete({}, QStringLiteral("RECENT_LOCATIONS_PARAMS_INVALID"));
+			return;
+		}
+		const auto peerInput = selfPeer
+			? MTPInputPeer(MTP_inputPeerSelf())
+			: (kind == QStringLiteral("user"))
+			? MTPInputPeer(MTP_inputPeerUser(MTP_long(*peerId), MTP_long(accessHash)))
+			: (kind == QStringLiteral("chat"))
+			? MTPInputPeer(MTP_inputPeerChat(MTP_long(*peerId)))
+			: MTPInputPeer(MTP_inputPeerChannel(MTP_long(*peerId), MTP_long(accessHash)));
+		session->api().request(MTPmessages_GetRecentLocations(
+			peerInput,
+			MTP_int(int(*limit)),
+			MTP_long(requestHash)
+		)).done([complete](const MTPmessages_Messages &result) {
 			mtpBuffer serialized;
 			result.write(serialized);
 			if (serialized.isEmpty()) {
