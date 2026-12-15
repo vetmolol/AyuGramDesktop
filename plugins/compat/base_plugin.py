@@ -1,6 +1,5 @@
 """Desktop implementations of the portable exteraGram plugin interfaces."""
 
-import logging
 import uuid
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
@@ -39,6 +38,14 @@ class HookResult:
     updates: Any = None
     error: Any = None
     params: Any = None
+
+
+class PluginError(Exception):
+	"""Plugin-scoped error exposed by the exteraGram SDK."""
+
+	def __init__(self, message, plugin_id=None):
+		super().__init__(message)
+		self.plugin_id = plugin_id
 
 
 class AppEvent(Enum):
@@ -98,6 +105,10 @@ class HookFilterData:
 	instance_of: Any = None
 	object: Any = None
 
+	def to_java_filter(self):
+		"""Return the portable descriptor consumed by Desktop hook filters."""
+		return self
+
 
 class HookFilter(Enum):
 	RESULT_IS_NULL = "result_is_null"
@@ -146,6 +157,41 @@ def hook_filters(*filters):
 	return decorate
 
 
+def fn_hook_filters(field_name: str):
+	"""Bind hook filters from an instance field, as the exteraGram SDK does."""
+	if not isinstance(field_name, str) or not field_name:
+		raise ValueError("Hook filter field name must be a non-empty string")
+
+	def decorate(function):
+		def provider(instance):
+			filters = getattr(instance, field_name, None) or []
+			if isinstance(filters, (HookFilterData, HookFilter)):
+				filters = (filters,)
+			result = []
+			for item in filters:
+				if isinstance(item, HookFilterData):
+					result.append(item)
+				elif isinstance(item, HookFilter):
+					result.append(item.filter_data)
+				elif hasattr(item, "filter_data"):
+					result.append(item.filter_data)
+				else:
+					raise TypeError("Hook filters must be HookFilter values")
+			return result
+
+		provider.__hook_filter_provider__ = True
+		provider.__name__ = getattr(function, "__name__", "hook_filter_provider")
+		function.__hook_filters__ = provider
+		return function
+	return decorate
+
+
+BaseHook.before_hooked_method = fn_hook_filters("before_filters")(
+	BaseHook.before_hooked_method)
+BaseHook.after_hooked_method = fn_hook_filters("after_filters")(
+	BaseHook.after_hooked_method)
+
+
 class MenuItemType(Enum):
 	MESSAGE_CONTEXT_MENU = "message_context_menu"
 	DRAWER_MENU = "drawer_menu"
@@ -175,7 +221,7 @@ class BasePlugin:
         self.description = ""
         self.author = ""
         self.icon = None
-        self.logger = logging.getLogger("ayugram.plugin")
+        self._custom_logger = None
         self._settings = {}
         self._send_hook_priority = None
         self._event_hooks = {}
@@ -191,6 +237,20 @@ class BasePlugin:
 
     def on_plugin_unload(self):
         pass
+
+    @property
+    def logger(self):
+        custom = self.__dict__.get("_custom_logger")
+        if custom is not None:
+            return custom
+        from log_utils import Logger, _plugin_logger
+        plugin_id = getattr(self, "id", "")
+        return _plugin_logger(plugin_id) if plugin_id else Logger(
+            f"plugin.{type(self).__name__}")
+
+    @logger.setter
+    def logger(self, value):
+        self.__dict__["_custom_logger"] = value
 
     @property
     def stop_event(self):
@@ -404,3 +464,7 @@ class BasePlugin:
         """Return the SDK's account-bound client helper facade."""
         from client_utils import get_client
         return get_client(account)
+
+
+# Export the desktop chain type from the same module as the SDK interface.
+from xposed import PartialChain

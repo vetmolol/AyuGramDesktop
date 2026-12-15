@@ -275,6 +275,44 @@ class Plugin(BasePlugin):
         self.runtime.unload("xposed_test")
         self.assertFalse(ChatObject.isChannel(SimpleNamespace(is_channel=False)))
 
+    def test_sdk_hook_filter_provider_exports_logger_and_error_api(self):
+        self.runtime
+        ChatObject = sys.modules["org.telegram.messenger"].ChatObject
+        plugin = self._plugin('''
+from base_plugin import (BasePlugin, HookFilter, HookFilterData, MethodHook,
+    PartialChain, PluginError, fn_hook_filters)
+from hook_utils import get_method
+from org.telegram.messenger import ChatObject
+class Filtered(MethodHook):
+    def __init__(self):
+        self.before_filters = [HookFilter.Condition(
+            "param.args[0].is_channel == true")]
+        self.calls = 0
+    @fn_hook_filters("before_filters")
+    def before_hooked_method(self, param):
+        self.calls += 1
+        param.setResult(False)
+class Plugin(BasePlugin):
+    def on_plugin_load(self):
+        self.filter = Filtered()
+        self.filter.plugin = self
+        self.handle = self.hook_method(
+            get_method(ChatObject, "isChannel"), self.filter)
+        self.api = (PartialChain, PluginError,
+            HookFilter.ArgumentIsTrue(0).to_java_filter())
+''')
+        from log_utils import Logger
+        from base_plugin import HookFilterData
+        self.assertIsInstance(plugin.logger, Logger)
+        self.assertEqual(plugin.logger.tag, "plugin.xposed_test")
+        self.assertEqual(plugin.api[0].__name__, "PartialChain")
+        self.assertEqual(plugin.api[1]("example", "xposed_test").plugin_id,
+            "xposed_test")
+        self.assertIsInstance(plugin.api[2], HookFilterData)
+        self.assertFalse(ChatObject.isChannel(SimpleNamespace(is_channel=False)))
+        self.assertFalse(ChatObject.isChannel(SimpleNamespace(is_channel=True)))
+        self.assertEqual(plugin.filter.calls, 1)
+
     def test_java_class_adapter_installs_media_method_hooks(self):
         self.runtime
         plugin = self._plugin('''

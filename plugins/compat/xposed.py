@@ -901,6 +901,8 @@ def _normalize_hook(plugin, xposed_hook, before, after, before_filters, after_fi
         result = []
         if filters is None:
             return ()
+        if callable(filters) and getattr(filters, "__hook_filter_provider__", False):
+            filters = filters(xposed_hook)
         if isinstance(filters, HookFilterData) or hasattr(filters, "filter_data"):
             filters = (filters,)
         for item in filters:
