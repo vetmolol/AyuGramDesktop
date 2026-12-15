@@ -1524,6 +1524,13 @@ class PluginRuntime:
         return IntentsManager.has_handlers()
 
     def dispatch_intent(self, url):
+        from android_telegram import _Browser, _DesktopIntent, _DesktopUri, LaunchActivity
+        intent = _DesktopIntent(_DesktopIntent.ACTION_VIEW, _DesktopUri(url))
+        activity = LaunchActivity()
+        consumed = activity.handleIntent(intent, False, False, False,
+            _Browser.Progress(), False, False)
+        if consumed is None:
+            return {"handled": True, "source": "launch_activity"}
         from intents import IntentsManager
         return IntentsManager.dispatch(url)
 

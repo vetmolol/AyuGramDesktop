@@ -2169,10 +2169,25 @@ class DesktopFragment:
 
 
 class LaunchActivity:
+	__java_method_signatures__ = {
+		"handleIntent": {
+			"return": "boolean",
+			"parameters": (
+				"android.content.Intent", "boolean", "boolean", "boolean",
+				"org.telegram.messenger.browser.Browser$Progress",
+				"boolean", "boolean"),
+			"declaring_class": "org.telegram.ui.LaunchActivity",
+		}
+	}
+
 	@staticmethod
 	def getSafeLastFragment():
 		from client_utils import get_last_fragment
 		return get_last_fragment()
+
+	def handleIntent(self, intent, is_new, restore, from_shortcut, progress,
+			force, check):
+		return False
 
 
 class _DesktopTheme:
@@ -2928,6 +2943,9 @@ class _SendMessagesHelper:
 
 
 class _Browser:
+	class Progress:
+		pass
+
 	@staticmethod
 	def openUrl(url, *args, **kwargs):
 		return url
@@ -7084,6 +7102,12 @@ class _DesktopIntent:
 
 	def getData(self):
 		return self.data
+
+	def getAction(self):
+		return self.action
+
+	def getDataString(self):
+		return None if self.data is None else str(self.data)
 
 	def putExtra(self, key, value):
 		self.extras[key] = value

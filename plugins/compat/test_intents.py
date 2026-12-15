@@ -103,6 +103,45 @@ class Plugin(BasePlugin):
 		plugin.remove_intent_hook(plugin.handle)
 		self.assertFalse(self.runtime.has_intent_handlers())
 
+	def test_xposed_launch_activity_deeplink_hook_uses_android_signature(self):
+		plugin = self.load_plugin('''
+from base_plugin import BasePlugin, MethodHook
+from client_utils import run_on_queue
+from hook_utils import find_class
+class DeepLinkHook(MethodHook):
+    def before_hooked_method(self, param):
+        intent = param.args[0]
+        if intent.getAction() != "android.intent.action.VIEW":
+            return
+        data = intent.getData()
+        if data and str(data).startswith("cute://preset"):
+            encoded = find_class("android.net.Uri").parse(
+                str(data)).getQueryParameter("data")
+            self.plugin.future = run_on_queue(
+                lambda: self.plugin.set_setting("preset", encoded))
+            param.setResult(None)
+class Plugin(BasePlugin):
+    def on_plugin_load(self):
+        launch = find_class("org.telegram.ui.LaunchActivity")
+        boolean = find_class("java.lang.Boolean").TYPE
+        method = launch.getClass().getDeclaredMethod(
+            "handleIntent",
+            find_class("android.content.Intent").getClass(),
+            boolean, boolean, boolean,
+            find_class("org.telegram.messenger.browser.Browser$Progress").getClass(),
+            boolean, boolean)
+        hook = DeepLinkHook()
+        hook.plugin = self
+        self.handle = self.hook_method(method, hook)
+''')
+		self.assertIsNotNone(plugin.handle)
+		result = self.runtime.dispatch_intent("cute://preset?data=YWJj")
+		self.assertEqual(result, {"handled": True, "source": "launch_activity"})
+		plugin.future.result(timeout=5)
+		self.assertEqual(plugin.get_setting("preset"), "YWJj")
+		self.assertEqual(self.runtime.dispatch_intent("tg://unmatched/open"), {
+			"handled": False, "matched": 0})
+
 
 
 if __name__ == "__main__":
