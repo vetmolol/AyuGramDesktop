@@ -1464,6 +1464,9 @@ class AccountInstance:
 		from android_telegram import _SendMessagesHelper
 		return _SendMessagesHelper.getInstance(self.account)
 
+	def getFileLoader(self):
+		return FileLoader.getInstance(self.account)
+
 
 class InputChannel:
 	def __init__(self, channel_id=0, access_hash=0):
@@ -4674,6 +4677,101 @@ class _DesktopCustomSettingFactory:
 		return False
 
 
+class FileLoader:
+	"""Account-bound file metadata and local-path helpers for plugins."""
+
+	_instances = {}
+
+	def __init__(self, account=0):
+		self.account = account
+
+	@classmethod
+	def getInstance(cls, account=0):
+		return cls._instances.setdefault(account, cls(account))
+
+	@staticmethod
+	def _local_path(value):
+		if value is None:
+			return ""
+		if isinstance(value, (str, os.PathLike)):
+			return os.fspath(value)
+		for name in ("attachPath", "attach_path", "file_path", "path"):
+			path = getattr(value, name, None)
+			if isinstance(path, (str, os.PathLike)) and os.fspath(path):
+				return os.fspath(path)
+		data = getattr(value, "_data", None)
+		if isinstance(data, dict):
+			for name in ("attachPath", "attach_path", "file_path", "path"):
+				path = data.get(name)
+				if isinstance(path, (str, os.PathLike)) and os.fspath(path):
+					return os.fspath(path)
+		return ""
+
+	def getPathToMessage(self, owner):
+		owner = getattr(owner, "messageOwner", owner)
+		return _DesktopFile(self._local_path(owner))
+
+	def getPathToAttach(self, attachment, *_args):
+		return _DesktopFile(self._local_path(attachment))
+
+	@staticmethod
+	def getClosestPhotoSizeWithSize(sizes, side, *_args):
+		if isinstance(side, bool) or not isinstance(side, (int, float)):
+			raise TypeError("photo side must be numeric")
+		best = None
+		best_distance = None
+		for photo_size in sizes or ():
+			width = getattr(photo_size, "w", 0)
+			height = getattr(photo_size, "h", 0)
+			if isinstance(width, bool) or isinstance(height, bool):
+				continue
+			if not isinstance(width, (int, float)) or not isinstance(height, (int, float)):
+				continue
+			long_side = max(width, height)
+			if long_side <= 0:
+				continue
+			distance = abs(long_side - side)
+			if best is None or distance < best_distance:
+				best, best_distance = photo_size, distance
+		return best
+
+	@classmethod
+	def getAttachFileName(cls, attachment, *_args):
+		name = getattr(attachment, "file_name", None)
+		if isinstance(name, str) and name:
+			return name
+		path = cls._local_path(attachment)
+		if path:
+			name = os.path.basename(path)
+			if name:
+				return name
+		sizes = getattr(attachment, "sizes", None)
+		identifier = getattr(attachment, "id", None)
+		if sizes and isinstance(identifier, int) and not isinstance(identifier, bool):
+			largest = max((max(getattr(size, "w", 0), getattr(size, "h", 0))
+				for size in sizes), default=0)
+			selected = cls.getClosestPhotoSizeWithSize(sizes, largest)
+			kind = getattr(selected, "type", "") if selected is not None else ""
+			return f"{identifier}_{kind}.jpg" if kind else f"{identifier}.jpg"
+		mime = getattr(attachment, "mime_type", "")
+		extension = str(mime).partition("/")[2].split(";")[0]
+		if not extension.isalnum() or len(extension) > 16:
+			extension = ""
+		if isinstance(identifier, bool) or not isinstance(identifier, int):
+			raise TypeError("attachment must expose a file name or integer id")
+		if extension:
+			return f"{identifier}.{extension}"
+		return str(identifier)
+
+	def loadFile(self, *_args, **_kwargs):
+		raise NotImplementedError(
+			"File downloads need the native AyuGram downloader bridge")
+
+	def cancelLoadFile(self, *_args, **_kwargs):
+		raise NotImplementedError(
+			"File downloads need the native AyuGram downloader bridge")
+
+
 class _DesktopMediaDataController:
 	_instances = {}
 
@@ -6828,6 +6926,7 @@ def install_modules():
 	messenger.ContactsController = ContactsController
 	messenger.UserConfig = UserConfig
 	messenger.AccountInstance = AccountInstance
+	messenger.FileLoader = FileLoader
 	messenger.MediaDataController = _DesktopMediaDataController
 	messenger.ApplicationLoader = ApplicationLoader
 	messenger.NotificationCenterDelegate = NotificationCenterDelegate

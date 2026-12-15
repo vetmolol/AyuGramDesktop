@@ -51,6 +51,28 @@ class ClientUtilsTests(unittest.TestCase):
         self.assertIs(controller, get_media_data_controller(6))
         self.assertEqual(controller.account, 6)
 
+    def test_account_client_file_loader_exposes_local_file_helpers(self):
+        from types import SimpleNamespace
+        from client_utils import get_file_loader
+
+        loader = get_client(8).get_file_loader()
+        self.assertIs(loader, get_file_loader(8))
+        self.assertEqual(loader.account, 8)
+        message = SimpleNamespace(messageOwner=SimpleNamespace(
+            attachPath=r"C:\media\message.mp4"))
+        self.assertEqual(loader.getPathToMessage(message).getPath(),
+            r"C:\media\message.mp4")
+        sizes = [SimpleNamespace(w=90, h=90, type="s"),
+            SimpleNamespace(w=400, h=300, type="m"),
+            SimpleNamespace(w=1000, h=800, type="x")]
+        self.assertIs(loader.getClosestPhotoSizeWithSize(sizes, 500), sizes[1])
+        self.assertEqual(loader.getAttachFileName(SimpleNamespace(
+            file_name="clip.mp4", id=41)), "clip.mp4")
+        photo = SimpleNamespace(id=73, sizes=sizes)
+        self.assertEqual(loader.getAttachFileName(photo), "73_x.jpg")
+        with self.assertRaises(NotImplementedError):
+            loader.loadFile(SimpleNamespace(id=41))
+
     def test_request_callback_logs_plugin_exceptions_without_escaping(self):
         from unittest.mock import patch
         def fail(_response, _error):
