@@ -3506,6 +3506,26 @@ class Plugin(BasePlugin):
         self.assertEqual(delivered, 1)
         self.assertEqual(plugin.received, [(4, ())])
 
+    def test_message_send_error_notification_keeps_local_id(self):
+        path = self.plugin("message_send_error_notification", '''
+from base_plugin import BasePlugin
+from android_telegram import NotificationCenter
+class Plugin(BasePlugin):
+    def on_plugin_load(self):
+        self.received = []
+        self.center = NotificationCenter.getInstance(2)
+        self.observer = self.center.createObserversGroup(self)
+        self.observer.add(NotificationCenter.messageSendError)
+    def didReceivedNotification(self, notification_id, account, *args):
+        self.received.append((account, args))
+''')
+        self.runtime.load(path)
+        delivered = self.runtime.dispatch_notification(
+            "messageSendError", 2, [-91])
+        plugin = self.runtime._plugins["message_send_error_notification"][0]
+        self.assertEqual(delivered, 1)
+        self.assertEqual(plugin.received, [(2, (-91,))])
+
     def test_menu_condition_filters_callbacks_safely(self):
         path = self.plugin("conditional_menu", '''
 from base_plugin import BasePlugin, MenuItemData, MenuItemType

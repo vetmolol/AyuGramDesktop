@@ -40,6 +40,7 @@
 #include <QtCore/QDir>
 #include <QtCore/QFileInfo>
 #include <QtCore/QFile>
+#include <QtCore/QHash>
 #include <QtCore/QJsonArray>
 #include <QtCore/QJsonDocument>
 #include <QtCore/QJsonObject>
@@ -140,6 +141,11 @@ QSet<Main::Session*> &ObservedMessageIdSessions() {
 QSet<Main::Session*> &ObservedDialogListSessions() {
 	static auto sessions = QSet<Main::Session*>();
 	return sessions;
+}
+
+QHash<Main::Session*, QSet<int>> &FailedMessageIds() {
+	static auto ids = QHash<Main::Session*, QSet<int>>();
+	return ids;
 }
 
 qint64 PluginDialogId(PeerId peer) {
@@ -385,6 +391,34 @@ void ObserveDialogListChanges(Main::Session &session, int account) {
 			qWarning() << "Could not queue dialogs-reload notification" << account;
 		}
 	}, session.lifetime());
+}
+
+void ObserveMessageSendFailures(Main::Session &session, int account) {
+	if (FailedMessageIds().contains(&session)) return;
+	FailedMessageIds().insert(&session, {});
+	session.lifetime().add([raw = &session] {
+		FailedMessageIds().remove(raw);
+	});
+	session.data().itemDataChanges() | rpl::on_next(
+		[account, &session](not_null<HistoryItem*> item) {
+			if (!item->hasFailed()) return;
+			const auto id = item->fullId().msg.bare;
+			auto &failed = FailedMessageIds()[&session];
+			if (failed.contains(id)) return;
+			failed.insert(id);
+			const auto manager = Instance();
+			if (!manager->active()) return;
+			if (!manager->notificationEvent(QStringLiteral("messageSendError"),
+					account, QJsonArray { id }, false, [](QJsonObject response) {
+					if (!response.value(QStringLiteral("ok")).toBool()) {
+						qWarning() << "Could not dispatch message-send-error notification:"
+							<< response.value(QStringLiteral("error")).toString();
+					}
+				})) {
+				qWarning() << "Could not queue message-send-error notification"
+					<< account;
+			}
+		}, session.lifetime());
 }
 
 void ObserveMessageIdChanges(Main::Session &session, int account) {
@@ -928,6 +962,7 @@ void UpdateAccountContext(Main::Session &session) {
 	ObserveNewMessages(session, accountIndex);
 	ObserveContactsLoaded(session, accountIndex);
 	ObserveDialogListChanges(session, accountIndex);
+	ObserveMessageSendFailures(session, accountIndex);
 	ObserveMessageIdChanges(session, accountIndex);
 	const auto manager = Instance();
 	if (!manager->active()) return;
