@@ -211,6 +211,41 @@ class ClientUtilsTests(unittest.TestCase):
         self.assertFalse(override_controller.canDownloadMedia(
             override_controller.AUTODOWNLOAD_TYPE_PHOTO, 10))
 
+    def test_download_controller_exposes_message_object_overload(self):
+        from client_utils import get_download_controller, set_account_context
+        from hook_utils import find_class, get_method
+        from runtime import PluginRuntime
+
+        runtime = PluginRuntime()
+        self.addCleanup(runtime.close)
+        runtime.set_selected_account(25)
+        from org.telegram.messenger import MessageObject
+
+        set_account_context(25, {"auto_download_source": 0,
+            "auto_download_settings": [{"photo": 500, "video": 200,
+                "audio": 100, "document": 50}]})
+        controller = get_download_controller(25)
+        photo = MessageObject({"id": 1, "media": {"kind": "photo",
+            "photo": {"id": 11, "size": 500}}})
+        document = MessageObject({"id": 2, "media": {"kind": "document",
+            "document": {"id": 12, "size": 51, "mime_type": "application/zip"}}})
+
+        self.assertTrue(controller.canDownloadMedia(photo))
+        self.assertFalse(controller.canDownloadMedia(document))
+        target = find_class("org.telegram.messenger.DownloadController").getClass()
+        overload = target.getDeclaredMethod("canDownloadMedia",
+            "org.telegram.messenger.MessageObject")
+        self.assertEqual(overload.getReturnType().getName(), "boolean")
+        self.assertEqual(overload.invoke(controller, photo), True)
+        methods = [method for method in target.getDeclaredMethods()
+            if method.getName() == "canDownloadMedia"]
+        self.assertEqual({tuple(arg.getName() for arg in method.getParameterTypes())
+            for method in methods}, {
+                ("org.telegram.messenger.MessageObject",), ("int", "long")})
+        self.assertIsNotNone(get_method(
+            "org.telegram.messenger.DownloadController",
+            "canDownloadMedia", "int", "long"))
+
     def test_notifications_settings_reads_current_desktop_muted_badge_setting(self):
         from client_utils import get_notifications_settings, set_account_context
 

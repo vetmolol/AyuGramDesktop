@@ -281,6 +281,7 @@ def _media_file(data):
     result = types.SimpleNamespace(
         id=int(data.get("id", 0)),
         access_hash=int(data.get("access_hash", 0)),
+        size=int(data.get("size", 0) or 0),
         file_reference=b"",
         file_name=data.get("file_name", ""),
         mime_type=data.get("mime_type", ""),

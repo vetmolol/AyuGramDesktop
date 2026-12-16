@@ -88,6 +88,36 @@ class Plugin(BasePlugin):
 ''')
         self.assertEqual(plugin.listener.onItemClick(None, 7), 7)
 
+    def test_exteragram_autodownload_message_object_hook_runs_on_desktop_shim(self):
+        plugin = self._plugin('''
+from base_plugin import BasePlugin, MethodHook
+from hook_utils import find_class
+class DenyMedia(MethodHook):
+    def before_hooked_method(self, param):
+        if param.args and hasattr(param.args[0], "messageOwner"):
+            param.setResult(False)
+class Plugin(BasePlugin):
+    def on_plugin_load(self):
+        controller = find_class(
+            "org.telegram.messenger.DownloadController").getClass()
+        method = controller.getDeclaredMethod(
+            "canDownloadMedia", "org.telegram.messenger.MessageObject")
+        self.handle = self.hook_method(method, DenyMedia())
+''')
+        from client_utils import get_download_controller, set_account_context
+        from org.telegram.messenger import MessageObject
+
+        self.runtime.set_selected_account(0)
+        set_account_context(0, {"auto_download_source": 0,
+            "auto_download_settings": [{"photo": 500}]})
+        controller = get_download_controller(0)
+        photo = MessageObject({"id": 1, "media": {"kind": "photo",
+            "photo": {"id": 11, "size": 200}}})
+        self.assertIsNotNone(plugin.handle)
+        self.assertFalse(controller.canDownloadMedia(photo))
+        self.runtime.unload("xposed_test")
+        self.assertTrue(controller.canDownloadMedia(photo))
+
     def test_chat_activity_transition_hooks_receive_account_scoped_peer(self):
         plugin = self._plugin('''
 from base_plugin import BasePlugin, MethodHook

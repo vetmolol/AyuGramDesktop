@@ -3243,6 +3243,15 @@ class _JavaClassReflection:
 		methods = []
 		for name, descriptor in vars(self.target).items():
 			if isinstance(descriptor, (staticmethod, classmethod)) or inspect.isfunction(descriptor):
+				overloads = getattr(self.target,
+					"__java_method_overloads__", {}).get(name, ())
+				if overloads:
+					for overload in overloads:
+						method = get_method(self.target, name,
+							*overload.get("parameters", ()))
+						if method is not None:
+							methods.append(method)
+					continue
 				method = get_method(self.target, name)
 				if method is not None:
 					methods.append(method)
@@ -5211,6 +5220,15 @@ class FileLoader:
 
 class _DesktopDownloadController:
 	"""Read-only DownloadController subset backed by Desktop auto-download rules."""
+	__java_method_overloads__ = {
+		"canDownloadMedia": (
+			{"return": "boolean", "parameters": (
+				"org.telegram.messenger.MessageObject",),
+				"declaring_class": "org.telegram.messenger.DownloadController"},
+			{"return": "boolean", "parameters": ("int", "long"),
+				"declaring_class": "org.telegram.messenger.DownloadController"},
+		)
+	}
 
 	AUTODOWNLOAD_TYPE_PHOTO = 1
 	AUTODOWNLOAD_TYPE_AUDIO = 2
@@ -5272,7 +5290,36 @@ class _DesktopDownloadController:
 				mask |= flag
 		return mask
 
-	def canDownloadMedia(self, media_type, size):
+	def canDownloadMedia(self, media_type, size=None):
+		if size is None and not isinstance(media_type, int):
+			message = media_type
+			owner = getattr(message, "messageOwner", None)
+			media = getattr(owner, "media", None)
+			if media is None:
+				return False
+			if media.__class__.__name__ == "TL_messageMediaPhoto":
+				media_type = self.AUTODOWNLOAD_TYPE_PHOTO
+			elif media.__class__.__name__ == "TL_messageMediaDocument":
+				document = getattr(media, "document", None)
+				attributes = getattr(document, "attributes", ())
+				attribute_names = {
+					getattr(item.__class__, "__name__", "")
+					for item in (attributes or ())
+				}
+				if getattr(document, "is_voice", False) or getattr(
+						document, "is_music", False) or any(
+						"Audio" in name for name in attribute_names):
+					media_type = self.AUTODOWNLOAD_TYPE_AUDIO
+				elif getattr(document, "is_animation", False) or getattr(
+						document, "is_round_video", False) or any(
+						"Video" in name or "Animated" in name
+						for name in attribute_names):
+					media_type = self.AUTODOWNLOAD_TYPE_VIDEO
+				else:
+					media_type = self.AUTODOWNLOAD_TYPE_DOCUMENT
+			else:
+				return False
+			size = getattr(getattr(media, "document", None), "size", 0) or 0
 		if (isinstance(media_type, bool) or not isinstance(media_type, int)
 			or isinstance(size, bool) or not isinstance(size, (int, float))):
 			raise TypeError("media type and size must be numeric")
@@ -7580,6 +7627,7 @@ def install_modules():
 	messenger.UserConfig = UserConfig
 	messenger.AccountInstance = AccountInstance
 	messenger.FileLoader = FileLoader
+	messenger.DownloadController = _DesktopDownloadController
 	messenger.MediaDataController = _DesktopMediaDataController
 	messenger.ApplicationLoader = ApplicationLoader
 	messenger.NotificationCenterDelegate = NotificationCenterDelegate

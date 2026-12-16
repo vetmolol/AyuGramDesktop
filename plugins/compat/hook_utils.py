@@ -108,6 +108,23 @@ def get_method(clazz, name, *parameter_types):
     owner = _owner(clazz)
     if owner is None or not isinstance(name, str) or not name:
         return None
+    overloads = getattr(owner, "__java_method_overloads__", {}).get(name)
+    if overloads:
+        def type_name(value):
+            resolved = java_class(value)
+            return resolved.getName() if resolved is not None else str(value)
+
+        requested = tuple(type_name(value) for value in parameter_types)
+        for overload in overloads:
+            names = tuple(overload.get("parameters", ()))
+            if parameter_types and names != requested:
+                continue
+            if not parameter_types and overload is not overloads[0]:
+                continue
+            return MethodReference(owner, name, tuple(parameter_types),
+                overload.get("return", "void"), names,
+                overload.get("declaring_class"))
+        return None
     try:
         descriptor = inspect.getattr_static(owner, name)
     except (AttributeError, TypeError):
