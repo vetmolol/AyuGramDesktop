@@ -324,6 +324,18 @@ class ClientUtilsTests(unittest.TestCase):
         photo = SimpleNamespace(id=73, sizes=sizes)
         self.assertEqual(loader.getAttachFileName(photo), "73_x.jpg")
 
+    def test_account_file_loader_singleton_does_not_duplicate_observers(self):
+        from android_telegram import FileLoader, NotificationCenter
+
+        account = 9731
+        center = NotificationCenter.getInstance(account)
+        loader = FileLoader.getInstance(account)
+        self.assertIs(loader, FileLoader.getInstance(account))
+        self.assertIs(center, NotificationCenter.getInstance(account))
+        for event in ("fileLoaded", "fileLoadFailed"):
+            observers = center._observers[NotificationCenter._id(event)]
+            self.assertEqual(len(observers), 1)
+
     def test_account_client_file_loader_uses_native_download_bridge(self):
         from unittest.mock import patch
         from types import SimpleNamespace

@@ -35,6 +35,17 @@ from android_views import (BackupImageView, Button, CheckBox, ColorStateList,
 
 _java_class_names = {}
 _desktop_resource_names = {}
+_instance_lock = threading.RLock()
+
+
+def _get_or_create_instance(cls, key):
+	"""Avoid eagerly constructing and discarding account-scoped facades."""
+	with _instance_lock:
+		instance = cls._instances.get(key)
+		if instance is None:
+			instance = cls(key)
+			cls._instances[key] = instance
+		return instance
 
 
 def _desktop_resource_name(resource_id, resource_type="drawable"):
@@ -541,11 +552,11 @@ class NotificationCenter:
 			account = get_selected_account()
 		if isinstance(account, bool) or not isinstance(account, int) or account < 0:
 			raise ValueError("NotificationCenter account must be a non-negative integer")
-		return cls._instances.setdefault(account, cls(account))
+		return _get_or_create_instance(cls, account)
 
 	@classmethod
 	def getGlobalInstance(cls):
-		return cls._instances.setdefault(-1, cls(-1))
+		return _get_or_create_instance(cls, -1)
 
 	@classmethod
 	def _id(cls, name):
@@ -681,7 +692,7 @@ class ConnectionsManager:
 			account = get_selected_account()
 		if isinstance(account, bool) or not isinstance(account, int) or account < 0:
 			raise ValueError("ConnectionsManager account must be non-negative")
-		return cls._instances.setdefault(account, cls(account))
+		return _get_or_create_instance(cls, account)
 
 	@classmethod
 	def updateConnectionState(cls, account, state):
@@ -1397,7 +1408,7 @@ class ContactsController:
 		if account is None:
 			account = get_selected_account()
 		_validate_account(account, "ContactsController")
-		return cls._instances.setdefault(account, cls(account))
+		return _get_or_create_instance(cls, account)
 
 	@property
 	def contactsLoaded(self):
@@ -1443,7 +1454,7 @@ class AccountInstance:
 		if account is None:
 			account = get_selected_account()
 		_validate_account(account, "AccountInstance")
-		return cls._instances.setdefault(account, cls(account))
+		return _get_or_create_instance(cls, account)
 
 	def getMessagesController(self):
 		return MessagesController.getInstance(self.account)
@@ -1499,7 +1510,7 @@ class _DesktopNotificationsController:
 		if account is None:
 			account = get_selected_account()
 		_validate_account(account, "NotificationsController")
-		return cls._instances.setdefault(account, cls(account))
+		return _get_or_create_instance(cls, account)
 
 
 	@property
@@ -1571,7 +1582,7 @@ class _DesktopLocationController:
 		if account is None:
 			account = get_selected_account()
 		_validate_account(account, "LocationController")
-		return cls._instances.setdefault(account, cls(account))
+		return _get_or_create_instance(cls, account)
 
 	def loadLiveLocations(self, dialog_id):
 		if isinstance(dialog_id, bool) or not isinstance(dialog_id, int):
@@ -1643,7 +1654,7 @@ class _DesktopNotificationsSettings:
 		if account is None:
 			account = get_selected_account()
 		_validate_account(account, "NotificationsSettings")
-		return cls._instances.setdefault(account, cls(account))
+		return _get_or_create_instance(cls, account)
 
 	def _values(self):
 		settings = _peer_context_for_account(self.account).get(
@@ -1861,7 +1872,7 @@ class MessagesController:
 		if account is None:
 			account = get_selected_account()
 		_validate_account(account, "MessagesController")
-		return cls._instances.setdefault(account, cls(account))
+		return _get_or_create_instance(cls, account)
 
 	def getChat(self, chat_id):
 		if isinstance(chat_id, bool) or not isinstance(chat_id, int):
@@ -1998,7 +2009,7 @@ class _DesktopTopicsController:
 		if account is None:
 			account = get_selected_account()
 		_validate_account(account, "TopicsController")
-		return cls._instances.setdefault(account, cls(account))
+		return _get_or_create_instance(cls, account)
 
 	def findTopic(self, dialog_id, topic_id):
 		if (isinstance(dialog_id, bool) or not isinstance(dialog_id, int)
@@ -2044,7 +2055,7 @@ class _DesktopMessagesStorage:
 		if account is None:
 			account = get_selected_account()
 		_validate_account(account, "MessagesStorage")
-		return cls._instances.setdefault(account, cls(account))
+		return _get_or_create_instance(cls, account)
 
 	def getUserSync(self, user_id):
 		return self._messages.getUser(user_id)
@@ -2157,7 +2168,7 @@ class DesktopFragment:
 	@classmethod
 	def getInstance(cls, account):
 		_validate_account(account, "DesktopFragment")
-		return cls._instances.setdefault(account, cls(account))
+		return _get_or_create_instance(cls, account)
 
 	def getDialogId(self):
 		value = _peer_context_for_account(self.account).get("dialog_id", 0)
@@ -2961,7 +2972,7 @@ class _SendMessagesHelper:
 		if account is None:
 			account = get_selected_account()
 		_validate_account(account, "SendMessagesHelper")
-		return cls._instances.setdefault(account, cls(account))
+		return _get_or_create_instance(cls, account)
 
 	def sendMessage(self, params, parse_mode=None):
 		from client_utils import send_message
@@ -5159,7 +5170,7 @@ class FileLoader:
 
 	@classmethod
 	def getInstance(cls, account=0):
-		return cls._instances.setdefault(account, cls(account))
+		return _get_or_create_instance(cls, account)
 
 	@staticmethod
 	def _local_path(value):
@@ -5407,7 +5418,7 @@ class _DesktopDownloadController:
 		if account is None:
 			account = get_selected_account()
 		_validate_account(account, "DownloadController")
-		return cls._instances.setdefault(account, cls(account))
+		return _get_or_create_instance(cls, account)
 
 	def _settings(self):
 		context = _peer_context_for_account(self.account)
@@ -5630,7 +5641,7 @@ class _DesktopMediaDataController:
 
 	@classmethod
 	def getInstance(cls, account=0):
-		return cls._instances.setdefault(account, cls(account))
+		return _get_or_create_instance(cls, account)
 
 	@staticmethod
 	def setPlaceholderImageByIndex(view, sticker_set_name, sticker_index, size):
