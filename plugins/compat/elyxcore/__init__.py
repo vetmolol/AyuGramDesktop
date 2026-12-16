@@ -15,6 +15,35 @@ from elyxcore.localization import Strings
 from elyxcore.settings import SettingsController
 from elyxcore.utils import LazyDict, gen, gen2, mvel_execute
 
+class Callback:
+	"""Callable adapter for Telegram's one-argument Utilities.Callback."""
+	def __init__(self, callback):
+		if not callable(callback):
+			raise TypeError("callback must be callable")
+		self.callback = callback
+	def run(self, value):
+		return self.callback(value)
+
+
+class Runnable:
+	"""Callable adapter for the desktop Runnable shim."""
+	def __init__(self, callback):
+		if not callable(callback):
+			raise TypeError("callback must be callable")
+		self.callback = callback
+	def run(self):
+		return self.callback()
+
+
+class OnClickListener:
+	"""Callable adapter for Android View.OnClickListener."""
+	def __init__(self, callback):
+		if not callable(callback):
+			raise TypeError("callback must be callable")
+		self.callback = callback
+	def onClick(self, view):
+		return self.callback(view)
+
 
 def get_environment():
 	from elyx import get_environment as get_plugin_environment
@@ -29,5 +58,6 @@ def import_module(name, package=None):
 __all__ = (
 	"Asset", "AssetNotFoundException", "Assets", "AssetsDirNotFoundException",
 	"LazyDict", "SettingsController", "Strings", "gen", "gen2",
-	"get_environment", "import_module", "mvel_execute",
+	"Callback", "OnClickListener", "Runnable", "get_environment",
+	"import_module", "mvel_execute",
 )

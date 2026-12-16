@@ -8525,6 +8525,21 @@ def install_modules():
 	from elyxcore.localization import Strings
 	from elyxcore.settings import SettingsController
 	from elyxcore.utils import LazyDict, gen, gen2, mvel_execute
+	from android_utils import OnClickListener as _DesktopOnClickListener, R as _DesktopRunnable
+	class _ElyxCallback:
+		def __init__(self, callback):
+			if not callable(callback):
+				raise TypeError("callback must be callable")
+			self.callback = callback
+		def run(self, value):
+			return self.callback(value)
+	class _ElyxRunnable(_DesktopRunnable):
+		pass
+	class _ElyxOnClickListener(_DesktopOnClickListener):
+		pass
+	elyxcore.Callback = _ElyxCallback
+	elyxcore.OnClickListener = _ElyxOnClickListener
+	elyxcore.Runnable = _ElyxRunnable
 	elyxcore.Asset = Asset
 	elyxcore.AssetNotFoundException = AssetNotFoundException
 	elyxcore.Assets = Assets

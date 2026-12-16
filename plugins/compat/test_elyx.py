@@ -567,5 +567,18 @@ class Probe(BasePlugin):
         self.assertEqual(parsed["__requirements__"], ["requests"])
 
 
+    def test_public_callback_helpers_use_desktop_adapters(self):
+        import android_telegram
+        from elyxcore import Callback, OnClickListener, Runnable
+
+        seen = []
+        seen = []
+        listener = OnClickListener(lambda view: seen.append(view))
+        Callback(lambda value: seen.append(value)).run("payload")
+        Runnable(lambda: seen.append("run")).run()
+        listener.onClick("view")
+        self.assertEqual(seen, ["payload", "run", "view"])
+
+
 if __name__ == "__main__":
     unittest.main()
