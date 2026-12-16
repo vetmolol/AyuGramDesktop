@@ -31,6 +31,8 @@ from metadata import (
 )
 from ui.settings import Custom, EditText, Input, Text
 
+_MISSING_MODULE = object()
+
 
 @contextmanager
 def _plugin_scope(plugin, account=None):
@@ -277,6 +279,27 @@ TL_peerChat = type("TL_peerChat", (_DesktopPeer,), {"_field": "chat_id"})
 TL_peerChannel = type("TL_peerChannel", (_DesktopPeer,), {"_field": "channel_id"})
 
 
+class _CallableInt(int):
+    def __call__(self):
+        return int(self)
+
+
+class _JavaVector(list):
+    @property
+    def size(self):
+        return _CallableInt(len(self))
+
+    def get(self, index):
+        return self[index]
+
+
+class _TlrpcObject:
+    def getClass(self):
+        from android_telegram import _JavaClassReflection
+        name = "org.telegram.tgnet.TLRPC$" + type(self).__name__
+        return _JavaClassReflection(type(self), name)
+
+
 def _media_file(data):
     result = types.SimpleNamespace(
         id=int(data.get("id", 0)),
@@ -291,17 +314,31 @@ def _media_file(data):
         is_round_video=bool(data.get("is_round_video", False)),
         is_music=bool(data.get("is_music", False)),
     )
-    result.attributes = []
-    file_name = result.file_name
-    if file_name:
-        try:
-            from org.telegram.tgnet import TLRPC
-            from android_telegram import _MutableVector
+    result.attributes = _JavaVector()
+    try:
+        from org.telegram.tgnet import TLRPC
+        if result.is_sticker:
+            result.attributes.append(TLRPC.TL_documentAttributeSticker())
+        if result.is_round_video or data.get("is_video") or result.mime_type.startswith("video/"):
+            attribute = TLRPC.TL_documentAttributeVideo()
+            attribute.round_message = result.is_round_video
+            result.attributes.append(attribute)
+        elif result.is_animation:
+            result.attributes.append(TLRPC.TL_documentAttributeAnimated())
+        elif result.is_voice or result.is_music or result.mime_type.startswith("audio/"):
+            attribute = TLRPC.TL_documentAttributeAudio()
+            attribute.voice = result.is_voice
+            attribute.title = str(data.get("title", "") or "")
+            attribute.performer = str(data.get("performer", "") or "")
+            result.attributes.append(attribute)
+        if data.get("is_image"):
+            result.attributes.append(TLRPC.TL_documentAttributeImageSize())
+        if result.file_name:
             attribute = TLRPC.TL_documentAttributeFilename()
-            attribute.file_name = file_name
-            result.attributes = _MutableVector([attribute])
-        except (ImportError, AttributeError, TypeError):
-            pass
+            attribute.file_name = result.file_name
+            result.attributes.append(attribute)
+    except (ImportError, AttributeError, TypeError):
+        pass
     reference = data.get("file_reference", "")
     if isinstance(reference, str):
         try:
@@ -311,32 +348,65 @@ def _media_file(data):
     return result
 
 
-class TL_messageMediaPhoto:
+class TL_messageMediaPhoto(_TlrpcObject):
     def __init__(self, data=None):
         self.photo = _media_file((data or {}).get("photo", {}))
         self.ttl_seconds = 0
         self.spoiler = False
 
 
-class TL_messageMediaDocument:
+class TL_messageMediaDocument(_TlrpcObject):
     def __init__(self, data=None):
         self.document = _media_file((data or {}).get("document", {}))
         self.ttl_seconds = 0
         self.spoiler = False
 
 
-class TL_messageMediaEmpty:
+class TL_messageMediaEmpty(_TlrpcObject):
     pass
 
 
-class TL_messageMediaWebPage:
+class TL_messageMediaWebPage(_TlrpcObject):
     def __init__(self, data=None):
         self.webpage = types.SimpleNamespace(**(data or {}))
 
 
-class TL_documentAttributeFilename:
+class TL_documentAttributeFilename(_TlrpcObject):
     def __init__(self):
         self.file_name = ""
+
+
+class TL_documentAttributeVideo(_TlrpcObject):
+    def __init__(self):
+        self.round_message = False
+        self.supports_streaming = False
+        self.duration = 0
+        self.w = 0
+        self.h = 0
+
+
+class TL_documentAttributeAnimated(_TlrpcObject):
+	pass
+
+
+class TL_documentAttributeAudio(_TlrpcObject):
+    def __init__(self):
+        self.voice = False
+        self.duration = 0
+        self.title = ""
+        self.performer = ""
+
+
+class TL_documentAttributeSticker(_TlrpcObject):
+    def __init__(self):
+        self.alt = ""
+        self.stickerset = None
+
+
+class TL_documentAttributeImageSize(_TlrpcObject):
+    def __init__(self):
+        self.w = 0
+        self.h = 0
 
 
 def _desktop_peer(data, field, legacy_field):
@@ -620,6 +690,7 @@ class PluginRuntime:
         self._extracts = {}
         self._plugin_packages = {}
         self._plugin_local_modules = {}
+        self._plugin_aliases = {}
         self._pill_instances = {}
         self._dependency_dir = Path(dependency_dir) if dependency_dir is not None else None
         from android_telegram import install_modules
@@ -728,6 +799,10 @@ class PluginRuntime:
         module.__file__ = str(plugin_source)
         module.__package__ = package_name
         sys.modules[module_name] = module
+        if plugin_id.isidentifier():
+            self._plugin_aliases[plugin_id] = sys.modules.get(
+                plugin_id, _MISSING_MODULE)
+            sys.modules[plugin_id] = module
         modules_before_load = set(sys.modules)
         plugin_directory = str(plugin_source.resolve().parent)
         if plugin_directory not in sys.path:
@@ -810,6 +885,13 @@ class PluginRuntime:
                 reset_plugin_logger(plugin)
             sys.modules.pop(module_name, None)
             sys.modules.pop(package_name, None)
+            previous_alias = self._plugin_aliases.pop(plugin_id,
+                _MISSING_MODULE)
+            if sys.modules.get(plugin_id) is module:
+                if previous_alias is _MISSING_MODULE:
+                    sys.modules.pop(plugin_id, None)
+                else:
+                    sys.modules[plugin_id] = previous_alias
             for name in self._local_modules_since(modules_before_load, plugin_directory):
                 sys.modules.pop(name, None)
             self._prune_import_path(plugin_directory)
@@ -864,6 +946,13 @@ class PluginRuntime:
             from log_utils import reset_plugin_logger
             reset_plugin_logger(plugin)
             sys.modules.pop(module_name, None)
+            previous_alias = self._plugin_aliases.pop(plugin_id,
+                _MISSING_MODULE)
+            if sys.modules.get(plugin_id) is module:
+                if previous_alias is _MISSING_MODULE:
+                    sys.modules.pop(plugin_id, None)
+                else:
+                    sys.modules[plugin_id] = previous_alias
             package_name = self._plugin_packages.pop(plugin_id, None)
             if package_name:
                 for name in tuple(sys.modules):

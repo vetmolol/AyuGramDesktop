@@ -91,18 +91,32 @@ class Plugin(BasePlugin):
     def test_exteragram_autodownload_message_object_hook_runs_on_desktop_shim(self):
         plugin = self._plugin('''
 from base_plugin import BasePlugin, MethodHook
+from java.lang import Class
 from hook_utils import find_class
 class DenyMedia(MethodHook):
     def before_hooked_method(self, param):
+        self.plugin.seen_signatures.append(tuple(
+            value.getName() for value in param.method.getParameterTypes()))
+        self.plugin.seen_declaring_class = (
+            param.method.getDeclaringClass().getName())
         if param.args and hasattr(param.args[0], "messageOwner"):
             param.setResult(False)
 class Plugin(BasePlugin):
     def on_plugin_load(self):
-        controller = find_class(
-            "org.telegram.messenger.DownloadController").getClass()
-        method = controller.getDeclaredMethod(
-            "canDownloadMedia", "org.telegram.messenger.MessageObject")
-        self.handle = self.hook_method(method, DenyMedia())
+        self.seen_signatures = []
+        controller = find_class("org.telegram.messenger.DownloadController")
+        reflection = Class.forName("org.telegram.messenger.DownloadController")
+        methods = [method for method in reflection.getDeclaredMethods()
+            if method.getName() == "canDownloadMedia"]
+        signatures = {tuple(value.getName()
+            for value in method.getParameterTypes()) for method in methods}
+        assert signatures == {
+            ("org.telegram.messenger.MessageObject",), ("int", "long")}
+        assert reflection.getDeclaredField("AUTODOWNLOAD_TYPE_PHOTO").getInt(None) == 1
+        hook = DenyMedia()
+        hook.plugin = self
+        self.handle = self.hook_all_methods(
+            controller, "canDownloadMedia", hook)
 ''')
         from client_utils import get_download_controller, set_account_context
         from org.telegram.messenger import MessageObject
@@ -114,7 +128,12 @@ class Plugin(BasePlugin):
         photo = MessageObject({"id": 1, "media": {"kind": "photo",
             "photo": {"id": 11, "size": 200}}})
         self.assertIsNotNone(plugin.handle)
+        controller.canDownloadMedia(1, 200)
         self.assertFalse(controller.canDownloadMedia(photo))
+        self.assertEqual(plugin.seen_signatures, [
+            ("int", "long"), ("org.telegram.messenger.MessageObject",)])
+        self.assertEqual(plugin.seen_declaring_class,
+            "org.telegram.messenger.DownloadController")
         self.runtime.unload("xposed_test")
         self.assertTrue(controller.canDownloadMedia(photo))
 

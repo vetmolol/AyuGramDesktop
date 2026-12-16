@@ -69,10 +69,12 @@ class RuntimeTests(unittest.TestCase):
         self.assertEqual(document.messageOwner.media.document.file_name,
             "clip.mp4")
         attributes = document.messageOwner.media.document.attributes
-        self.assertEqual(attributes.size(), 1)
+        self.assertEqual(attributes.size(), 2)
         self.assertIsInstance(attributes.get(0),
+            TLRPC.TL_documentAttributeVideo)
+        self.assertIsInstance(attributes.get(1),
             TLRPC.TL_documentAttributeFilename)
-        self.assertEqual(attributes.get(0).file_name, "clip.mp4")
+        self.assertEqual(attributes.get(1).file_name, "clip.mp4")
         self.assertTrue(document.isDocument())
         self.assertTrue(document.isVideo())
         self.assertFalse(document.isVoice())
@@ -98,6 +100,29 @@ class RuntimeTests(unittest.TestCase):
         })
         self.assertIsNone(text_only.messageOwner.media)
         self.assertTrue(text_only.isMediaEmpty())
+
+    def test_tl_media_and_document_attributes_expose_java_reflection_shape(self):
+        self.runtime.set_selected_account(0)
+        from org.telegram.messenger import MessageObject
+
+        photo = MessageObject({"id": 26, "media": {"kind": "photo",
+            "photo": {"id": 92}}})
+        self.assertEqual(photo.messageOwner.media.getClass().getSimpleName(),
+            "TL_messageMediaPhoto")
+
+        video = MessageObject({"id": 27, "media": {"kind": "document",
+            "document": {"id": 93, "size": 900, "mime_type": "video/mp4",
+                "file_name": "clip.mp4", "is_round_video": True}}})
+        media = video.messageOwner.media
+        self.assertEqual(media.getClass().getSimpleName(),
+            "TL_messageMediaDocument")
+        attributes = media.document.attributes
+        self.assertEqual(int(attributes.size), 2)
+        self.assertEqual(attributes.size(), 2)
+        self.assertEqual(attributes.get(0).getClass().getSimpleName(),
+            "TL_documentAttributeVideo")
+        self.assertEqual(attributes.get(1).getClass().getSimpleName(),
+            "TL_documentAttributeFilename")
 
     def test_desktop_message_entities_use_tl_objects_and_java_list_contract(self):
         from org.telegram.tgnet import TLRPC
@@ -304,6 +329,52 @@ class Plugin(BasePlugin):
             encoding="utf-8",
         )
         return path
+
+    def test_plugin_can_import_itself_by_id_and_restores_module_on_unload(self):
+        import sys
+        import types
+
+        alias = types.ModuleType("self_import")
+        sys.modules["self_import"] = alias
+        path = self.plugin("self_import", '''
+import sys
+class SelfImport(BasePlugin):
+    def on_plugin_load(self):
+        import self_import
+        self.module_alias_is_self = self_import is sys.modules[__name__]
+''')
+        try:
+            self.runtime.load(path)
+            plugin = self.runtime._plugins["self_import"][0]
+            self.assertTrue(plugin.module_alias_is_self)
+            self.assertIsNot(sys.modules["self_import"], alias)
+            self.runtime.unload("self_import")
+            self.assertIs(sys.modules["self_import"], alias)
+        finally:
+            if sys.modules.get("self_import") is alias:
+                sys.modules.pop("self_import", None)
+
+    def test_failed_plugin_load_restores_module_id_alias(self):
+        import sys
+        import types
+
+        alias = types.ModuleType("bad_self_import")
+        sys.modules["bad_self_import"] = alias
+        path = self.plugin("bad_self_import", '''
+import sys
+class BadSelfImport(BasePlugin):
+    def on_plugin_load(self):
+        import bad_self_import
+        self.module_alias_is_self = bad_self_import is sys.modules[__name__]
+        raise RuntimeError("load failed")
+''')
+        try:
+            with self.assertRaisesRegex(RuntimeError, "load failed"):
+                self.runtime.load(path)
+            self.assertIs(sys.modules["bad_self_import"], alias)
+        finally:
+            if sys.modules.get("bad_self_import") is alias:
+                sys.modules.pop("bad_self_import", None)
 
     def test_plugins_controller_exposes_exteragram_plugin_metadata_models(self):
         path = self.plugin("controller_model", '''

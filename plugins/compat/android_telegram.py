@@ -3236,6 +3236,25 @@ class _JavaClassReflection:
 			raise LookupError(f"No desktop shim method {self.getName()}.{name}")
 		return method
 
+	def getDeclaredField(self, name):
+		from hook_utils import get_field
+		if not isinstance(self.target, type) or name not in vars(self.target):
+			raise LookupError(f"No desktop shim field {self.getName()}.{name}")
+		field = get_field(self.target, name)
+		if field is None:
+			raise LookupError(f"No desktop shim field {self.getName()}.{name}")
+		return field
+
+	def getDeclaredFields(self):
+		from hook_utils import get_field
+		if not isinstance(self.target, type):
+			return []
+		return [field for name, value in vars(self.target).items()
+			if not name.startswith("_")
+			and not isinstance(value, (staticmethod, classmethod))
+			and not inspect.isroutine(value)
+			and (field := get_field(self.target, name)) is not None]
+
 	def getDeclaredMethods(self):
 		from hook_utils import get_method
 		if not isinstance(self.target, type):
@@ -5220,6 +5239,10 @@ class FileLoader:
 
 class _DesktopDownloadController:
 	"""Read-only DownloadController subset backed by Desktop auto-download rules."""
+	@classmethod
+	def getName(cls):
+		return "org.telegram.messenger.DownloadController"
+
 	__java_method_overloads__ = {
 		"canDownloadMedia": (
 			{"return": "boolean", "parameters": (
@@ -7409,7 +7432,11 @@ def jclass(name):
 class _JavaClassObject:
 	@staticmethod
 	def forName(name):
-		return jclass(name)
+		from hook_utils import java_class
+		resolved = java_class(name)
+		if resolved is None:
+			raise LookupError(f"Java class {name!r} is not available in AyuGram Desktop")
+		return resolved
 
 
 class _JavaModifier:
@@ -7651,6 +7678,11 @@ def install_modules():
 		TL_messageMediaEmpty,
 		TL_messageMediaWebPage,
 		TL_documentAttributeFilename,
+		TL_documentAttributeVideo,
+		TL_documentAttributeAnimated,
+		TL_documentAttributeAudio,
+		TL_documentAttributeSticker,
+		TL_documentAttributeImageSize,
 	)
 	class _DesktopMessageObject(DesktopMessage):
 		"""Message proxy accepting Desktop data and Android's common ctor."""
@@ -7801,6 +7833,11 @@ def install_modules():
 		TL_messageMediaEmpty=TL_messageMediaEmpty,
 		TL_messageMediaWebPage=TL_messageMediaWebPage,
 		TL_documentAttributeFilename=TL_documentAttributeFilename,
+		TL_documentAttributeVideo=TL_documentAttributeVideo,
+		TL_documentAttributeAnimated=TL_documentAttributeAnimated,
+		TL_documentAttributeAudio=TL_documentAttributeAudio,
+		TL_documentAttributeSticker=TL_documentAttributeSticker,
+		TL_documentAttributeImageSize=TL_documentAttributeImageSize,
 	)
 	tgnet.TLObject = TLObject
 	tgnet.RequestDelegate = RequestDelegate

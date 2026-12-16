@@ -122,6 +122,12 @@ class FieldReference:
     def get(self, receiver=None):
         return getattr(self.owner if receiver is None else receiver, self.name)
 
+    def getInt(self, receiver=None):
+        value = self.get(receiver)
+        if isinstance(value, bool) or not isinstance(value, int):
+            raise TypeError(f"{self.name} is not an int field")
+        return value
+
     def set(self, receiver, value):
         setattr(self.owner if receiver is None else receiver, self.name, value)
 
@@ -351,7 +357,39 @@ def _dispatch(key, this_object, args, invoke_original):
     if target is None:
         return invoke_original(args)
     records = sorted(target["records"], key=lambda record: (-record.priority, record.handle.token))
-    param = MethodHookParam(MethodReference(key[0], key[1]), this_object, args)
+    method = MethodReference(key[0], key[1])
+    overloads = getattr(key[0], "__java_method_overloads__", {}).get(key[1], ())
+    if overloads:
+        from hook_utils import java_class
+        for overload in overloads:
+            names = tuple(overload.get("parameters", ()))
+            if len(names) != len(args):
+                continue
+            matches = True
+            for name, value in zip(names, args):
+                expected = java_class(name)
+                if expected is None:
+                    matches = False
+                    break
+                if expected.isPrimitive():
+                    if name in {"int", "long", "short", "byte"}:
+                        matches = (isinstance(value, int)
+                            and not isinstance(value, bool))
+                    elif name in {"float", "double"}:
+                        matches = isinstance(value, (int, float)) \
+                            and not isinstance(value, bool)
+                    elif name == "boolean":
+                        matches = isinstance(value, bool)
+                else:
+                    matches = value is None or expected.isInstance(value)
+                if not matches:
+                    break
+            if matches:
+                method = MethodReference(key[0], key[1], names,
+                    overload.get("return", "void"), names,
+                    overload.get("declaring_class"))
+                break
+    param = MethodHookParam(method, this_object, args)
     for record in records:
         try:
             if not _matches(record.before_filters, param):
