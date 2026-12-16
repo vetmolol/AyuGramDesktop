@@ -3224,6 +3224,25 @@ class Plugin(BasePlugin):
         self.assertEqual(result, {
             "name": "✦ Alice Example", "plugins": ["peer_name_hook"]})
 
+    def test_real_exteragram_partial_hooks_example_runs_end_to_end(self):
+        """Keep the bridge exercised against the SDK's published example."""
+        fixture = Path(__file__).with_name("fixtures") / "partial_hooks_demo.plugin"
+        path = self.root / fixture.name
+        path.write_bytes(fixture.read_bytes())
+        self.runtime.load(path)
+        self.assertEqual(self.runtime.dispatch_event_hook(
+            "ui_transform", "peer_name", 0, {"name": "Alice"}), {
+                "name": "✦ Alice", "plugins": ["partial_hooks_demo"]})
+        self.assertEqual(self.runtime.dispatch_event_hook(
+            "ui_transform", "message_views", 0, {"views": 7}), {
+                "views": 70, "plugins": ["partial_hooks_demo"]})
+        self.assertEqual(self.runtime.dispatch_event_hook(
+            "ui_transform", "number_short", 0, {"number": 12000}), {
+                "text": "12к", "plugins": ["partial_hooks_demo"]})
+        self.assertEqual(self.runtime.dispatch_event_hook(
+            "ui_transform", "user_status", 0,
+            {"status": "last seen recently"}), {
+                "status": "◷ last seen recently", "plugins": ["partial_hooks_demo"]})
     def test_ui_peer_name_transform_without_matching_hook_keeps_name(self):
         result = self.runtime.dispatch_event_hook("ui_transform", "peer_name",
             3, {"name": "Alice Example", "peer_id": 42})
