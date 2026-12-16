@@ -8537,9 +8537,24 @@ def install_modules():
 		pass
 	class _ElyxOnClickListener(_DesktopOnClickListener):
 		pass
+	class _ElyxCallback3Return:
+		def __init__(self, callback):
+			if not callable(callback):
+				raise TypeError("callback must be callable")
+			self.callback = callback
+		def run(self, instance, method_name, args):
+			try:
+				return self.callback(instance, method_name, *(args or ()))
+			except Exception as error:
+				from android_utils import log
+				log(f"Elyx Callback3Return failed: {error}")
+				if instance is not None and method_name:
+					return getattr(instance, f"SUPER_{method_name}")(*(args or ()))
+				return None
 	elyxcore.Callback = _ElyxCallback
 	elyxcore.OnClickListener = _ElyxOnClickListener
 	elyxcore.Runnable = _ElyxRunnable
+	elyxcore.Callback3Return = _ElyxCallback3Return
 	elyxcore.Asset = Asset
 	elyxcore.AssetNotFoundException = AssetNotFoundException
 	elyxcore.Assets = Assets

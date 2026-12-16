@@ -569,15 +569,16 @@ class Probe(BasePlugin):
 
     def test_public_callback_helpers_use_desktop_adapters(self):
         import android_telegram
-        from elyxcore import Callback, OnClickListener, Runnable
+        from elyxcore import Callback, Callback3Return, OnClickListener, Runnable
 
-        seen = []
         seen = []
         listener = OnClickListener(lambda view: seen.append(view))
         Callback(lambda value: seen.append(value)).run("payload")
         Runnable(lambda: seen.append("run")).run()
         listener.onClick("view")
         self.assertEqual(seen, ["payload", "run", "view"])
+        callback = Callback3Return(lambda instance, name, *args: (name, args))
+        self.assertEqual(callback.run(object(), "work", [1, 2]), ("work", (1, 2)))
 
 
 if __name__ == "__main__":
