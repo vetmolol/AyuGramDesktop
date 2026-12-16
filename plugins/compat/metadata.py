@@ -50,6 +50,9 @@ UNSUPPORTED_IMPORTS = {
 	"dalvik.system": "The Android Dalvik runtime is unavailable on Desktop.",
 	"de.robv.android.xposed": "Native Android Xposed hooks are unavailable on Desktop.",
 	"org.telegram.ui.Adapters": "Android Telegram UI adapters are not bridged.",
+	"org.telegram.ui.ProxyListActivity": "The Android proxy Activity is not hosted on Desktop; use the plugin menu or settings UI instead.",
+	"org.telegram.ui.Cells.TextCheckCell": "Android TextCheckCell is not bridged; use the plugin settings Switch component instead.",
+	"org.telegram.ui.Cells.TextSettingsCell": "Android TextSettingsCell is not bridged; use the plugin settings Text component instead.",
 }
 
 
@@ -148,11 +151,12 @@ def inspect_source(path: Path) -> Inspection:
                     if field:
                         target += "." + field
                 hook_targets.add(target)
-        if function_name not in {"find_class", "java_class", "jclass"}:
+        if function_name in {"find_class", "java_class", "jclass", "forName"}:
+            value = _static_string(node.args[0], constants)
+            if value is not None and value.startswith((
+                    "android.", "androidx.", "com.", "java.", "org.")):
+                references.add(value)
             continue
-        value = _static_string(node.args[0], constants)
-        if value is not None:
-            references.add(value)
     if "min_version" in metadata and "app_version" not in metadata:
         metadata["app_version"] = ">=" + str(metadata["min_version"])
     if not metadata.get("id"):
@@ -238,9 +242,10 @@ def _scan_python_tree(tree: ast.AST, imports: set[str], references: set[str],
 					if field:
 						target += "." + field
 				hook_targets.add(target)
-		if function_name in {"find_class", "java_class", "jclass"}:
+		if function_name in {"find_class", "java_class", "jclass", "forName"}:
 			value = _static_string(node.args[0], constants)
-			if value is not None:
+			if value is not None and value.startswith((
+					"android.", "androidx.", "com.", "java.", "org.")):
 				references.add(value)
 
 

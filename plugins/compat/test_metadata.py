@@ -58,6 +58,25 @@ class MetadataTests(unittest.TestCase):
             self.assertEqual(len(result.compatibility_warnings), 1)
             self.assertIn("MentionsAdapter", result.compatibility_warnings[0])
 
+    def test_java_class_for_name_lookups_are_reported_as_unsupported(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "proxy_ui.plugin"
+            path.write_text(
+                'from java import jclass\n'
+                'Activity = jclass("java.lang.Class").forName(\n'
+                '    "org.telegram.ui.ProxyListActivity")\n'
+                'CheckCell = jclass("org.telegram.ui.Cells.TextCheckCell")\n'
+                'ActionCell = jclass("org.telegram.ui.Cells.TextSettingsCell")\n',
+                encoding="utf-8")
+            warnings = inspect_source(path).compatibility_warnings
+            self.assertEqual(len(warnings), 3)
+            self.assertTrue(any("ProxyListActivity" in warning
+                for warning in warnings))
+            self.assertTrue(any("TextCheckCell" in warning
+                for warning in warnings))
+            self.assertTrue(any("TextSettingsCell" in warning
+                for warning in warnings))
+
     def test_android_partial_hook_targets_are_reported_without_execution(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "partial_hooks.plugin"
