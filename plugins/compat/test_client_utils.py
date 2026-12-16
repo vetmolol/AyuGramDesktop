@@ -1,4 +1,6 @@
 import unittest
+import tempfile
+import os
 from concurrent.futures import CancelledError
 
 from client_utils import RequestCallback, account_scope, edit_message, get_account_instance, get_client, get_hook_account, get_queue_by_name, get_send_messages_helper, run_on_queue, send_audio, send_document, send_message, send_photo, send_text, send_video
@@ -317,8 +319,32 @@ class ClientUtilsTests(unittest.TestCase):
             file_name="clip.mp4", id=41)), "clip.mp4")
         photo = SimpleNamespace(id=73, sizes=sizes)
         self.assertEqual(loader.getAttachFileName(photo), "73_x.jpg")
-        with self.assertRaises(NotImplementedError):
-            loader.loadFile(SimpleNamespace(id=41))
+
+    def test_account_client_file_loader_uses_native_download_bridge(self):
+        from unittest.mock import patch
+        from types import SimpleNamespace
+        from android_telegram import FileLoader
+
+        loader = FileLoader.getInstance(31)
+        attachment = SimpleNamespace(id=41, file_name="clip.mp4", size=24)
+        with tempfile.TemporaryDirectory() as cache, patch(
+                "file_utils.get_cache_dir", return_value=cache):
+            with collect_effects() as effects:
+                loader.loadFile(attachment)
+            self.assertEqual(len(effects), 1)
+            self.assertEqual({key: value for key, value in effects[0].items()
+                if key != "file_path"}, {
+                    "type": "file_loader", "action": "load",
+                    "account": 31, "document_id": "41"})
+            self.assertTrue(effects[0]["file_path"].endswith(
+                os.path.join("downloads", "clip.mp4")))
+            self.assertTrue(loader.isLoadingFile(attachment))
+            with collect_effects() as cancel_effects:
+                loader.cancelLoadFile(attachment)
+            self.assertEqual(cancel_effects, [{
+                "type": "file_loader", "action": "cancel",
+                "account": 31, "document_id": "41"}])
+            self.assertFalse(loader.isLoadingFile(attachment))
 
     def test_request_callback_logs_plugin_exceptions_without_escaping(self):
         from unittest.mock import patch

@@ -1,5 +1,6 @@
 #include "ayu/plugins/plugin_worker.h"
 #include "ayu/plugins/plugin_dialog.h"
+#include "ayu/plugins/plugin_service.h"
 #include "ayu/ui/toasts.h"
 #include "ayu/utils/rc_manager.h"
 
@@ -13,6 +14,8 @@
 #include "data/data_peer_id.h"
 #include "data/data_channel.h"
 #include "data/data_chat.h"
+#include "data/data_document.h"
+#include "data/data_file_origin.h"
 #include "data/data_session.h"
 #include "data/data_user.h"
 #include "data/data_web_page.h"
@@ -42,6 +45,9 @@
 #include <QtCore/QHash>
 #include <QtCore/QPointer>
 #include <QtCore/QFileInfo>
+#include <QtCore/QDir>
+#include <QtCore/QCoreApplication>
+#include <QtCore/QSet>
 #include <QtCore/QTimer>
 #include <QtGui/QColor>
 #include <QtGui/QClipboard>
@@ -486,6 +492,61 @@ void ApplyRpcRequestEffect(Worker *worker, const QJsonObject &effect);
 void ApplySendMessageEffect(const QJsonObject &effect);
 void ApplySendMediaEffect(const QJsonObject &effect);
 void ApplyEditMessageEffect(const QJsonObject &effect);
+void ApplyFileLoaderEffect(const QJsonObject &effect);
+
+auto FileLoaderWatches() -> QSet<QString> & {
+	static auto result = QSet<QString>();
+	return result;
+}
+
+void CheckFileLoaderCompletion(
+		int accountIndex,
+		qint64 documentId,
+		QString filePath,
+		QString fileName,
+		QString watchKey,
+		int attempts = 0) {
+	if (attempts >= 1200) {
+		FileLoaderWatches().remove(watchKey);
+		DispatchNotificationEvent(QStringLiteral("fileLoadFailed"),
+			accountIndex, QJsonArray{ fileName, 0 });
+		return;
+	}
+	QTimer::singleShot(500, QCoreApplication::instance(), [=] {
+		if (!FileLoaderWatches().contains(watchKey)) {
+			return;
+		}
+		auto session = static_cast<Main::Session*>(nullptr);
+		for (const auto &[index, account] : Core::App().domain().accounts()) {
+			if (index == accountIndex && account) {
+				session = account->maybeSession();
+				break;
+			}
+		}
+		if (!session) {
+			FileLoaderWatches().remove(watchKey);
+			DispatchNotificationEvent(QStringLiteral("fileLoadFailed"),
+				accountIndex, QJsonArray{ fileName, 0 });
+			return;
+		}
+		const auto document = session->data().document(DocumentId(documentId));
+		if (document->loading()) {
+			CheckFileLoaderCompletion(accountIndex, documentId,
+				filePath, fileName, watchKey, attempts + 1);
+			return;
+		}
+		FileLoaderWatches().remove(watchKey);
+		const auto info = QFileInfo(filePath);
+		if (info.isFile() && info.isReadable()
+			&& (document->size <= 0 || info.size() >= document->size)) {
+			DispatchNotificationEvent(QStringLiteral("fileLoaded"),
+				accountIndex, QJsonArray{ fileName, filePath });
+		} else {
+			DispatchNotificationEvent(QStringLiteral("fileLoadFailed"),
+				accountIndex, QJsonArray{ fileName, 0 });
+		}
+	});
+}
 void ApplyOpenUsernameEffect(const QJsonObject &effect);
 void ApplyProxySettingsEffect(const QJsonObject &effect);
 void ApplyProfileBadgeSetEffect(const QJsonObject &effect);
@@ -592,6 +653,8 @@ void ApplyEffects(Worker *worker, const QJsonObject &response) {
 			ApplySendMediaEffect(effect);
 		} else if (type == QStringLiteral("edit_message")) {
 			ApplyEditMessageEffect(effect);
+		} else if (type == QStringLiteral("file_loader")) {
+			ApplyFileLoaderEffect(effect);
 		} else if (type == QStringLiteral("open_username")) {
 			ApplyOpenUsernameEffect(effect);
 		} else if (type == QStringLiteral("open_plugin_settings")) {
@@ -4339,6 +4402,56 @@ void ApplyEditMessageEffect(const QJsonObject &effect) {
 			nullptr,
 			spoilered);
 	}
+}
+
+void ApplyFileLoaderEffect(const QJsonObject &effect) {
+	const auto action = effect.value(QStringLiteral("action")).toString();
+	const auto accountValue = SafeJsonInteger(
+		effect.value(QStringLiteral("account")));
+	const auto documentValue = effect.value(QStringLiteral("document_id"));
+	const auto pathValue = effect.value(QStringLiteral("file_path"));
+	auto documentId = qint64(0);
+	auto documentOk = false;
+	if (documentValue.isString()) {
+		documentId = documentValue.toString().toLongLong(&documentOk);
+	}
+	if ((action != QStringLiteral("load")
+			&& action != QStringLiteral("cancel"))
+		|| !accountValue || *accountValue < 0 || *accountValue > INT_MAX
+		|| !documentOk || documentId <= 0
+		|| !Core::App().domain().started()) {
+		return;
+	}
+	auto session = static_cast<Main::Session*>(nullptr);
+	for (const auto &[accountIndex, account] : Core::App().domain().accounts()) {
+		if (accountIndex == int(*accountValue) && account) {
+			session = account->maybeSession();
+			break;
+		}
+	}
+	if (!session) return;
+	const auto document = session->data().document(DocumentId(documentId));
+	if (action == QStringLiteral("cancel")) {
+		FileLoaderWatches().remove(QStringLiteral("%1:%2").arg(*accountValue)
+			.arg(documentId));
+		document->cancel();
+		return;
+	}
+	if (!pathValue.isString()) return;
+	const auto path = QDir::cleanPath(pathValue.toString());
+	const auto info = QFileInfo(path);
+	if (path.isEmpty() || !info.isAbsolute() || info.fileName().isEmpty()
+		|| !info.dir().mkpath(QStringLiteral("."))) {
+		return;
+	}
+	const auto watchKey = QStringLiteral("%1:%2").arg(*accountValue)
+		.arg(documentId);
+	if (FileLoaderWatches().contains(watchKey)) return;
+	FileLoaderWatches().insert(watchKey);
+	const auto fileName = info.fileName();
+	document->save(Data::FileOrigin(), path, LoadFromCloudOrLocal, true);
+	CheckFileLoaderCompletion(int(*accountValue), documentId,
+		path, fileName, watchKey);
 }
 
 } // namespace

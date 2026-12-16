@@ -5146,9 +5146,16 @@ class FileLoader:
 	"""Account-bound file metadata and local-path helpers for plugins."""
 
 	_instances = {}
+	_loading = set()
 
 	def __init__(self, account=0):
 		self.account = account
+		self._notification_observer = _FileLoaderNotificationObserver(account)
+		center = NotificationCenter.getInstance(account)
+		center.addObserver(self._notification_observer,
+			NotificationCenter._id("fileLoaded"))
+		center.addObserver(self._notification_observer,
+			NotificationCenter._id("fileLoadFailed"))
 
 	@classmethod
 	def getInstance(cls, account=0):
@@ -5177,7 +5184,21 @@ class FileLoader:
 		return _DesktopFile(self._local_path(owner))
 
 	def getPathToAttach(self, attachment, *_args):
-		return _DesktopFile(self._local_path(attachment))
+		path = self._local_path(attachment)
+		if path:
+			return _DesktopFile(path)
+		from file_utils import get_cache_dir
+		name = self.fixFileName(self.getAttachFileName(attachment))
+		if not name:
+			name = str(self._document_id(attachment) or "attachment")
+		return _DesktopFile(os.path.join(get_cache_dir(), "downloads", name))
+
+	@staticmethod
+	def getDirectory(*_args):
+		from file_utils import get_cache_dir
+		path = os.path.join(get_cache_dir(), "downloads")
+		os.makedirs(path, exist_ok=True)
+		return _DesktopFile(path)
 
 	@staticmethod
 	def getClosestPhotoSizeWithSize(sizes, side, *_args):
@@ -5204,7 +5225,7 @@ class FileLoader:
 	def getAttachFileName(cls, attachment, *_args):
 		name = getattr(attachment, "file_name", None)
 		if isinstance(name, str) and name:
-			return name
+			return cls.fixFileName(name)
 		path = cls._local_path(attachment)
 		if path:
 			name = os.path.basename(path)
@@ -5228,13 +5249,118 @@ class FileLoader:
 			return f"{identifier}.{extension}"
 		return str(identifier)
 
-	def loadFile(self, *_args, **_kwargs):
-		raise NotImplementedError(
-			"File downloads need the native AyuGram downloader bridge")
+	@staticmethod
+	def getExtensionByMimeType(mime_type):
+		import mimetypes
+		return mimetypes.guess_extension(str(mime_type or "").split(";", 1)[0]) or ""
 
-	def cancelLoadFile(self, *_args, **_kwargs):
-		raise NotImplementedError(
-			"File downloads need the native AyuGram downloader bridge")
+	@staticmethod
+	def fixFileName(name):
+		return "".join(char for char in str(name or "")
+			if char not in '<>:"/\\|?*' and ord(char) >= 32).strip(" .")
+
+	@staticmethod
+	def getDocumentFileName(document):
+		name = getattr(document, "file_name", None)
+		if isinstance(name, str) and name:
+			return name
+		for attribute in getattr(document, "attributes", ()) or ():
+			name = getattr(attribute, "file_name", None)
+			if isinstance(name, str) and name:
+				return name
+		return ""
+
+	@staticmethod
+	def _document_id(value):
+		for _ in range(4):
+			if value is None:
+				return None
+			if getattr(value, "document", None) is not None:
+				value = value.document
+				continue
+			media = getattr(value, "media", None)
+			if media is not None and getattr(media, "document", None) is not None:
+				value = media.document
+				continue
+			owner = getattr(value, "messageOwner", None)
+			if owner is not None:
+				value = owner
+				continue
+			break
+		ident = getattr(value, "id", None)
+		if isinstance(ident, bool) or not isinstance(ident, int) or ident <= 0:
+			return None
+		return ident
+
+	def loadFile(self, attachment=None, *_args, **_kwargs):
+		ident = self._document_id(attachment)
+		if ident is None:
+			return None
+		from desktop_effects import emit_effect
+		path = self.getPathToAttach(attachment).getAbsolutePath()
+		os.makedirs(os.path.dirname(path), exist_ok=True)
+		name = os.path.basename(path)
+		key = (self.account, name)
+		expected = getattr(attachment, "size", 0)
+		if isinstance(expected, bool) or not isinstance(expected, int):
+			expected = 0
+		if os.path.isfile(path) and (expected <= 0 or
+				os.path.getsize(path) >= expected):
+			return None
+		if key in self._loading:
+			return None
+		self._loading.add(key)
+		try:
+			emit_effect({"type": "file_loader", "action": "load",
+				"account": self.account, "document_id": str(ident),
+				"file_path": path})
+		except BaseException:
+			self._loading.discard(key)
+			raise
+		return None
+
+	def cancelLoadFile(self, attachment=None, *_args, **_kwargs):
+		ident = self._document_id(attachment)
+		if ident is None:
+			return None
+		name = self.getAttachFileName(attachment)
+		self._loading.discard((self.account, name))
+		from desktop_effects import emit_effect
+		emit_effect({"type": "file_loader", "action": "cancel",
+			"account": self.account, "document_id": str(ident)})
+		return None
+
+	def isLoadingFile(self, attachment=None, *_args):
+		ident = self._document_id(attachment)
+		if ident is None:
+			return False
+		key = (self.account, self.getAttachFileName(attachment))
+		path = self.getPathToAttach(attachment).getAbsolutePath()
+		if key in self._loading and os.path.isfile(path):
+			expected = getattr(attachment, "size", 0)
+			if isinstance(expected, bool) or not isinstance(expected, int) or expected <= 0:
+				self._loading.discard(key)
+			else:
+				try:
+					if os.path.getsize(path) >= expected:
+						self._loading.discard(key)
+				except OSError:
+					pass
+		return key in self._loading
+
+
+class _FileLoaderNotificationObserver:
+	def __init__(self, account):
+		self.account = account
+
+	def didReceivedNotification(self, notification_id, account, *args):
+		if account != self.account or not args or not isinstance(args[0], str):
+			return
+		if notification_id in {
+			NotificationCenter._id("fileLoaded"),
+			NotificationCenter._id("fileLoadFailed"),
+		}:
+			FileLoader._loading.discard((account, args[0]))
 
 
 class _DesktopDownloadController:
