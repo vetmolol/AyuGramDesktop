@@ -272,6 +272,39 @@ class Probe(BasePlugin):
             with self.assertRaisesRegex(ValueError, "External SVG resources"):
                 Asset.from_path(external).to_svg_bitmap(16, 16)
 
+    def test_public_elyx_lottie_drawable_uses_native_renderer_frames(self):
+        from android_telegram import install_modules
+        install_modules()
+        from elyxcore import Asset
+
+        source = self.root / "animation.json"
+        source.write_text('{"v":"5.7.4","fr":30,"ip":0,"op":5}',
+            encoding="utf-8")
+        pixel_data = bytes((255, 0, 0, 255)) * 6
+        response = (b"AYLTT1" + (2).to_bytes(4, "big")
+            + (3).to_bytes(4, "big") + (5).to_bytes(4, "big")
+            + (30).to_bytes(4, "big") + pixel_data)
+        with patch("elyxcore.assets._lottie_renderer_executable",
+                return_value="renderer"), patch("elyxcore.assets.subprocess.run",
+                return_value=SimpleNamespace(returncode=0, stdout=response,
+                    stderr=b"")) as run:
+            drawable = Asset.from_path(source).to_lottie_drawable(2, 3)
+            self.assertEqual((drawable.getIntrinsicWidth(),
+                drawable.getIntrinsicHeight()), (2, 3))
+            self.assertEqual((drawable.getFramesCount(),
+                drawable.getFrameRate()), (5, 30))
+            self.assertEqual(drawable.getBitmap()._require_image().getpixel((0, 0)),
+                (255, 0, 0, 255))
+            drawable.setFrame(3)
+            self.assertEqual(drawable.frame_index, 3)
+            self.assertEqual(run.call_args.args[0],
+                ["renderer", str(source), "2", "3", "3"])
+        with self.assertRaisesRegex(ValueError, "integer in 1.."):
+            Asset.from_path(source).to_lottie_drawable(True, 3)
+        (self.root / "animation.svg").write_text("<svg/>", encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "Expected a Lottie JSON"):
+            Asset.from_path(self.root / "animation.svg").to_lottie_drawable()
+
     def test_public_elyx_temporary_url_asset_download_is_plugin_scoped(self):
         from email.message import Message
         from io import BytesIO

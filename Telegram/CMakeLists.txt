@@ -3537,6 +3537,24 @@ target_link_libraries(AyuPluginAssetRenderer PRIVATE
 )
 add_dependencies(Telegram AyuPluginAssetRenderer)
 
+# Elyx plugins can request a rasterized Lottie drawable. Use AyuGram's own
+# tlottie-backed renderer so the compatibility API follows Telegram's Lottie
+# format and rendering behavior without adding a separate runtime dependency.
+add_executable(AyuPluginLottieRenderer
+    "${CMAKE_CURRENT_SOURCE_DIR}/../plugins/compat/asset_renderer/lottie_main.cpp"
+)
+set_target_properties(AyuPluginLottieRenderer PROPERTIES
+    OUTPUT_NAME ayu_plugin_lottie_renderer
+)
+set_target_properties(AyuPluginLottieRenderer PROPERTIES
+    RUNTIME_OUTPUT_DIRECTORY "$<TARGET_FILE_DIR:Telegram>"
+)
+target_link_libraries(AyuPluginLottieRenderer PRIVATE
+	Qt6::Core
+	desktop-app::external_tlottie
+)
+add_dependencies(Telegram AyuPluginLottieRenderer)
+
 if (MSVC)
     target_link_libraries(Telegram
     PRIVATE

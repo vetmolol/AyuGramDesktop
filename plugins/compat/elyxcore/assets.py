@@ -74,6 +74,71 @@ class DesktopBitmapDrawable:
 			"Android Canvas drawing is unavailable on AyuGram Desktop")
 
 
+class DesktopLottieDrawable(DesktopBitmapDrawable):
+	"""Lottie drawable facade backed by AyuGram's native frame renderer."""
+
+	def __init__(self, path, width, height):
+		self._path = Path(path)
+		self._width = width
+		self._height = height
+		self.frames_count = 0
+		self.frame_rate = 0
+		self.frame_index = 0
+		super().__init__(self._render_frame(0))
+
+	def _render_frame(self, index):
+		from android_telegram import _DesktopBitmap
+		renderer = _lottie_renderer_executable()
+		arguments = [renderer, str(self._path), str(self._width),
+			str(self._height), str(index)]
+		kwargs = {
+			"stdout": subprocess.PIPE,
+			"stderr": subprocess.PIPE,
+			"timeout": _SVG_RENDER_TIMEOUT_SECONDS,
+			"check": False,
+		}
+		if os.name == "nt":
+			kwargs["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+		try:
+			result = subprocess.run(arguments, **kwargs)
+		except subprocess.TimeoutExpired as error:
+			raise TimeoutError("Lottie rendering exceeded the 15 second time limit") from error
+		if result.returncode:
+			reason = result.stderr.decode("utf-8", errors="replace").strip()
+			raise ValueError(reason or "AyuGram could not render this Lottie asset")
+		if len(result.stdout) < 22 or result.stdout[:6] != b"AYLTT1":
+			raise ValueError("AyuGram returned an invalid Lottie frame response")
+		width = int.from_bytes(result.stdout[6:10], "big")
+		height = int.from_bytes(result.stdout[10:14], "big")
+		frames = int.from_bytes(result.stdout[14:18], "big")
+		frame_rate = int.from_bytes(result.stdout[18:22], "big")
+		if (width != self._width or height != self._height or frames < 1
+				or frames > 18_000 or frame_rate > 240
+				or len(result.stdout) != 22 + width * height * 4):
+			raise ValueError("AyuGram returned invalid Lottie frame metadata")
+		from PIL import Image
+		image = Image.frombytes("RGBA", (width, height), result.stdout[22:])
+		self.frames_count = frames
+		self.frame_rate = frame_rate
+		self.frame_index = index % frames
+		return _DesktopBitmap(image)
+
+	def setFrame(self, index):
+		if isinstance(index, bool) or not isinstance(index, int):
+			raise TypeError("frame index must be an integer")
+		if not 0 <= index < self.frames_count:
+			raise ValueError("frame index is out of range")
+		self._bitmap = self._render_frame(index)
+		self._bounds = (0, 0, self._width, self._height)
+		return self
+
+	def getFramesCount(self):
+		return self.frames_count
+
+	def getFrameRate(self):
+		return self.frame_rate
+
+
 def normalize_name(name):
 	return "".join(char if char in string.ascii_letters + string.digits else "_"
 		for char in name)
@@ -322,9 +387,17 @@ class Asset:
 		color = Theme.getColor(theme_key)
 		return self._render_svg(tint=color, scale=scale)
 
-	def to_lottie_drawable(self, *_args, **_kwargs):
-		raise NotImplementedError(
-			"Animated Elyx Lottie drawables are not implemented on AyuGram Desktop")
+	def to_lottie_drawable(self, width=32, height=32):
+		for label, value in (("width", width), ("height", height)):
+			if isinstance(value, bool) or not isinstance(value, int) \
+					or not 1 <= value <= _MAX_BITMAP_EDGE:
+				raise ValueError(
+					f"{label} must be an integer in 1..{_MAX_BITMAP_EDGE}")
+		if width * height > _MAX_BITMAP_PIXELS:
+			raise ValueError("Requested Lottie drawable exceeds the Desktop pixel limit")
+		if self.ext.lower() != "json":
+			raise ValueError(f"Expected a Lottie JSON asset, got .{self.ext or 'unknown'}")
+		return DesktopLottieDrawable(self.path, width, height)
 
 	def __repr__(self):
 		return f"<Elyx.Asset name={self.name} path={self.path_str}>"
@@ -398,6 +471,22 @@ def _svg_renderer_executable():
 			return str(candidate)
 	raise FileNotFoundError(
 		"The AyuGram QtSvg helper is missing; rebuild or reinstall AyuGram Desktop")
+
+
+def _lottie_renderer_executable():
+	name = "ayu_plugin_lottie_renderer.exe" if os.name == "nt" \
+		else "ayu_plugin_lottie_renderer"
+	configured = os.environ.get("AYUGRAM_PLUGIN_LOTTIE_RENDERER")
+	if configured:
+		candidate = Path(configured).expanduser()
+		if candidate.is_file():
+			return str(candidate.resolve())
+	for parent in Path(__file__).resolve().parents:
+		candidate = parent / name
+		if candidate.is_file():
+			return str(candidate)
+	raise FileNotFoundError(
+		"The AyuGram Lottie helper is missing; rebuild or reinstall AyuGram Desktop")
 
 
 class _SafeRedirectHandler(HTTPRedirectHandler):
