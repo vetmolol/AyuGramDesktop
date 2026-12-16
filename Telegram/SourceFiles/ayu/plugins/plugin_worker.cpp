@@ -1,5 +1,6 @@
 #include "ayu/plugins/plugin_worker.h"
 #include "ayu/plugins/plugin_dialog.h"
+#include "ayu/plugins/lottie_utils.h"
 #include "ayu/plugins/plugin_service.h"
 #include "ayu/ui/toasts.h"
 #include "ayu/utils/rc_manager.h"
@@ -355,11 +356,13 @@ public:
 			|| encoded.toString().size() > (kMaxPluginImageData * 4 / 3 + 8)) {
 			return false;
 		}
-		const auto content = QByteArray::fromBase64(
+		auto content = QByteArray::fromBase64(
 			encoded.toString().toLatin1());
 		if (content.isEmpty() || content.size() > 2 * 1024 * 1024) {
 			return false;
 		}
+		content = UnpackPluginLottie(content);
+		if (content.isEmpty()) return false;
 		if (_lottieContent != content) {
 			auto next = tlottie_new_with_options(
 				reinterpret_cast<const uint8_t*>(content.constData()),

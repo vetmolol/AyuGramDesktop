@@ -4,6 +4,8 @@
 // Licensed under GPL-3.0-or-later.
 
 #include <QtCore/QFile>
+
+#include "ayu/plugins/lottie_utils.h"
 #include <tlottie.h>
 
 #include <cstdio>
@@ -60,7 +62,10 @@ int main(int argc, char **argv) {
 	} else if (file.size() <= 0 || file.size() > kMaxInputBytes) {
 		return Fail("Lottie asset exceeds the 2 MiB input limit"), 1;
 	}
-	const auto content = file.readAll();
+	const auto content = Ayu::Plugins::UnpackPluginLottie(file.readAll());
+	if (content.isEmpty()) {
+		return Fail("invalid or oversized compressed Lottie asset"), 1;
+	}
 	const auto text = content.toStdString();
 	auto instance = std::unique_ptr<TLottieInstance, decltype(&tlottie_drop)>(
 		tlottie_new_with_options(

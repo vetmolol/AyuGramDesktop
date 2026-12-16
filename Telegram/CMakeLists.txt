@@ -3552,6 +3552,10 @@ set_target_properties(AyuPluginLottieRenderer PROPERTIES
 target_link_libraries(AyuPluginLottieRenderer PRIVATE
 	Qt6::Core
 	desktop-app::external_tlottie
+	desktop-app::external_zlib
+)
+target_include_directories(AyuPluginLottieRenderer PRIVATE
+	"${CMAKE_CURRENT_SOURCE_DIR}/SourceFiles"
 )
 add_dependencies(Telegram AyuPluginLottieRenderer)
 

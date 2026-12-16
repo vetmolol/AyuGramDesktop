@@ -1,5 +1,6 @@
 import json
 import base64
+import gzip
 import os
 import py_compile
 import tempfile
@@ -234,6 +235,7 @@ class Probe(BasePlugin):
         from android_telegram import install_modules
         install_modules()
         from elyxcore import Asset
+        from org.telegram.ui.ActionBar import Theme
 
         helper = os.environ.get("AYUGRAM_PLUGIN_ASSET_RENDERER")
         if not helper or not Path(helper).is_file():
@@ -257,13 +259,29 @@ class Probe(BasePlugin):
             drawable = asset.to_svg_drawable()
             self.assertEqual((drawable.getIntrinsicWidth(),
                 drawable.getIntrinsicHeight()), (24, 12))
+            drawable.setupGradient(
+                Theme.key_windowBackgroundWhiteBlueIcon, 0.5, False)
+            faded_svg = drawable.getBitmap()._require_image().getpixel((6, 6))
+            self.assertEqual(faded_svg[3], 128)
+            for actual, expected in zip(faded_svg[:3], (51, 144, 236)):
+                self.assertAlmostEqual(actual, expected, delta=1)
+            sized = asset.to_svg_drawable(32, 16, True)
+            self.assertEqual((sized.getIntrinsicWidth(),
+                sized.getIntrinsicHeight()), (32, 16))
+            self.assertEqual(sized.getBitmap()._require_image().getpixel((4, 8)),
+                (255, 255, 255, 255))
 
-            from org.telegram.ui.ActionBar import Theme
             thumb = asset.to_svg_thumb(
                 Theme.key_windowBackgroundWhiteBlueIcon, 2.0)
             self.assertEqual((thumb.getWidth(), thumb.getHeight()), (48, 24))
             self.assertEqual(thumb._require_image().getpixel((8, 12)),
                 (51, 144, 236, 255))
+            faded = asset.to_svg_thumb(
+                Theme.key_windowBackgroundWhiteBlueIcon, alpha=0.5)
+            faded_pixel = faded._require_image().getpixel((8, 6))
+            self.assertEqual(faded_pixel[3], 128)
+            for actual, expected in zip(faded_pixel[:3], (51, 144, 236)):
+                self.assertAlmostEqual(actual, expected, delta=1)
 
             external = self.root / "external.svg"
             external.write_text(
@@ -272,6 +290,44 @@ class Probe(BasePlugin):
                 '</svg>', encoding="utf-8")
             with self.assertRaisesRegex(ValueError, "External SVG resources"):
                 Asset.from_path(external).to_svg_bitmap(16, 16)
+
+    def test_public_elyx_asset_content_yaml(self):
+        from elyxcore import Asset
+        source = self.root / "labels.yaml"
+        source.write_text("name: Example\nitems:\n  - one\n  - two\n",
+            encoding="utf-8")
+        self.assertEqual(Asset.from_path(source).content_yaml(),
+            {"name": "Example", "items": ["one", "two"]})
+
+    def test_public_elyx_tgs_asset_uses_native_renderer(self):
+        from android_telegram import install_modules
+        install_modules()
+        from elyxcore import Asset
+        helper = os.environ.get("AYUGRAM_PLUGIN_LOTTIE_RENDERER")
+        if not helper or not Path(helper).is_file():
+            self.skipTest("tlottie helper must be built with AyuGram Desktop")
+        payload = {
+            "v": "5.7.4", "fr": 30, "ip": 0, "op": 5,
+            "w": 16, "h": 16, "nm": "TGS smoke", "ddd": 0,
+            "assets": [], "layers": [{
+                "ddd": 0, "ind": 1, "ty": 1, "nm": "red", "sr": 1,
+                "ks": {"o": {"a": 0, "k": 100}, "r": {"a": 0, "k": 0},
+                    "p": {"a": 0, "k": [8, 8, 0]},
+                    "a": {"a": 0, "k": [8, 8, 0]},
+                    "s": {"a": 0, "k": [100, 100, 100]}},
+                "ao": 0, "sw": 16, "sh": 16, "sc": "#ff0000",
+                "ip": 0, "op": 5, "st": 0, "bm": 0,
+            }],
+        }
+        source = self.root / "animation.tgs"
+        source.write_bytes(gzip.compress(json.dumps(payload).encode("utf-8")))
+        with patch.dict(os.environ,
+                {"AYUGRAM_PLUGIN_LOTTIE_RENDERER": helper}):
+            drawable = Asset.from_path(source).to_lottie_drawable(4, 4)
+        self.assertEqual(drawable.getFramesCount(), 1)
+        self.assertEqual(drawable.getFrameRate(), 30)
+        self.assertEqual(drawable.getBitmap()._require_image().getpixel((0, 0)),
+            (255, 0, 0, 255))
 
     def test_public_elyx_lottie_drawable_uses_native_renderer_frames(self):
         from android_telegram import install_modules

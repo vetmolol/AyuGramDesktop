@@ -220,6 +220,26 @@ class DesktopLottieDrawable(DesktopBitmapDrawable):
 		return self.frame_rate
 
 
+class DesktopSvgDrawable(DesktopBitmapDrawable):
+	"""SVG drawable facade with the exteraGram gradient-color method."""
+
+	def __init__(self, asset):
+		self._asset = asset
+		super().__init__(asset._render_svg())
+
+	def setupGradient(self, theme_key, alpha=1.0, _animated=False):
+		if isinstance(alpha, bool) or not isinstance(alpha, (int, float)) \
+				or not math.isfinite(alpha) or not 0 <= alpha <= 1:
+			raise ValueError("alpha must be a finite number in 0..1")
+		from org.telegram.ui.ActionBar import Theme
+		color = Theme.getColor(theme_key)
+		color = ((round(((color >> 24) & 0xFF) * alpha) << 24)
+			| (color & 0x00FFFFFF))
+		self._bitmap = self._asset._render_svg(tint=color)
+		self._bounds = (0, 0, self._bitmap.getWidth(), self._bitmap.getHeight())
+		return self
+
+
 def normalize_name(name):
 	return "".join(char if char in string.ascii_letters + string.digits else "_"
 		for char in name)
@@ -359,7 +379,8 @@ class Asset:
 	def content_json(self):
 		return load_data_file(self.path)
 
-	content_yaml = content_json
+	def content_yaml(self):
+		return load_data_file(self.path)
 
 	def content(self):
 		if self.ext.lower() in {"json", "yaml", "yml"}:
@@ -460,12 +481,30 @@ class Asset:
 		return self._render_svg(width, height,
 			tint=0xFFFFFFFF if white else None)
 
-	def to_svg_drawable(self):
-		return DesktopBitmapDrawable(self._render_svg())
+	def to_svg_drawable(self, width=None, height=None, *args):
+		if len(args) > 1:
+			raise TypeError("to_svg_drawable accepts at most one bitmap option")
+		white = args[0] if args else False
+		if not isinstance(white, bool):
+			raise TypeError("white must be a boolean")
+		if width and height:
+			return DesktopBitmapDrawable(self.to_svg_bitmap(width, height, white))
+		return DesktopSvgDrawable(self)
 
-	def to_svg_thumb(self, theme_key, scale=1.0):
+	def to_svg_thumb(self, theme_key, alpha=1.0, scale=None):
+		if scale is None and isinstance(alpha, (int, float)) \
+				and not isinstance(alpha, bool) and alpha > 1:
+			# Preserve the original Desktop bridge's second positional scale.
+			scale, alpha = alpha, 1.0
+		if scale is None:
+			scale = 1.0
+		if isinstance(alpha, bool) or not isinstance(alpha, (int, float)) \
+				or not math.isfinite(alpha) or not 0 <= alpha <= 1:
+			raise ValueError("alpha must be a finite number in 0..1")
 		from org.telegram.ui.ActionBar import Theme
 		color = Theme.getColor(theme_key)
+		color = ((round(((color >> 24) & 0xFF) * alpha) << 24)
+			| (color & 0x00FFFFFF))
 		return self._render_svg(tint=color, scale=scale)
 
 	def to_lottie_drawable(self, width=32, height=32):
@@ -476,8 +515,9 @@ class Asset:
 					f"{label} must be an integer in 1..{_MAX_BITMAP_EDGE}")
 		if width * height > _MAX_BITMAP_PIXELS:
 			raise ValueError("Requested Lottie drawable exceeds the Desktop pixel limit")
-		if self.ext.lower() != "json":
-			raise ValueError(f"Expected a Lottie JSON asset, got .{self.ext or 'unknown'}")
+		if self.ext.lower() not in {"json", "tgs"}:
+			raise ValueError(
+				f"Expected a Lottie JSON or TGS asset, got .{self.ext or 'unknown'}")
 		return DesktopLottieDrawable(self.path, width, height)
 
 	def __repr__(self):
