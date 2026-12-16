@@ -1,7 +1,9 @@
 import io
+import json
 import os
 import unittest
 import tempfile
+from types import SimpleNamespace
 import urllib.error
 from email.message import Message
 from unittest.mock import patch
@@ -16,6 +18,51 @@ from extera_utils import lifecycle
 
 
 class AndroidUtilsTests(unittest.TestCase):
+    def test_media_metadata_retriever_reads_metadata_and_preview(self):
+        from android_telegram import install_modules
+        install_modules()
+        from android.media import MediaMetadataRetriever
+        from PIL import Image
+        with tempfile.TemporaryDirectory() as temp_dir:
+            path = Path(temp_dir, "sample.mp4")
+            path.write_bytes(b"video")
+            png = io.BytesIO()
+            Image.new("RGB", (3, 2), "red").save(png, format="PNG")
+            probe = {
+                "format": {"duration": "2.5", "format_name": "mov,mp4",
+                    "tags": {"title": "sample", "artist": "artist"}},
+                "streams": [{"codec_type": "video", "width": 640,
+                    "height": 360, "bit_rate": "1200",
+                    "side_data_list": [{"rotation": 90}]}],
+            }
+            with patch("android_telegram.shutil.which",
+                    side_effect=["ffprobe", "ffmpeg"]), patch(
+                    "android_telegram.subprocess.run", side_effect=[
+                        SimpleNamespace(stdout=json.dumps(probe)),
+                        SimpleNamespace(stdout=png.getvalue())]) as run:
+                retriever = MediaMetadataRetriever()
+                retriever.setDataSource(str(path))
+                self.assertEqual(retriever.extractMetadata(
+                    MediaMetadataRetriever.METADATA_KEY_DURATION), "2500")
+                self.assertEqual(retriever.extractMetadata(
+                    MediaMetadataRetriever.METADATA_KEY_TITLE), "sample")
+                self.assertEqual(retriever.extractMetadata(
+                    MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH), "640")
+                self.assertEqual(retriever.extractMetadata(
+                    MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT), "360")
+                self.assertEqual(retriever.extractMetadata(
+                    MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION), "90")
+                self.assertEqual(retriever.extractMetadata(
+                    MediaMetadataRetriever.METADATA_KEY_MIMETYPE), "video/mp4")
+                frame = retriever.getFrameAtTime()
+                self.assertEqual((frame.getWidth(), frame.getHeight()), (3, 2))
+                frame.recycle()
+                self.assertEqual(run.call_count, 2)
+                retriever.release()
+                with self.assertRaises(RuntimeError):
+                    retriever.extractMetadata(
+                        MediaMetadataRetriever.METADATA_KEY_DURATION)
+
     def test_packit_drawable_fallback_context_chain(self):
         from android_telegram import (
             _DesktopActivityContext, ApplicationLoader, install_modules,

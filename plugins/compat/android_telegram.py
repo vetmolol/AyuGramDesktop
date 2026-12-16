@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import os
 import json
+import shutil
+import subprocess
 import tempfile
 import inspect
 import io
@@ -7586,6 +7588,126 @@ class _DesktopExifInterface:
 		return None if value < 0 else str(value)
 
 
+class _DesktopMediaMetadataRetriever:
+	"""Read common media metadata and a preview frame through FFmpeg tools."""
+	METADATA_KEY_ALBUM = 1
+	METADATA_KEY_ARTIST = 2
+	METADATA_KEY_AUTHOR = 3
+	METADATA_KEY_COMPOSER = 4
+	METADATA_KEY_DATE = 5
+	METADATA_KEY_GENRE = 6
+	METADATA_KEY_TITLE = 7
+	METADATA_KEY_YEAR = 8
+	METADATA_KEY_DURATION = 9
+	METADATA_KEY_NUM_TRACKS = 10
+	METADATA_KEY_MIMETYPE = 12
+	METADATA_KEY_VIDEO_WIDTH = 18
+	METADATA_KEY_VIDEO_HEIGHT = 19
+	METADATA_KEY_BITRATE = 20
+	METADATA_KEY_VIDEO_ROTATION = 24
+
+	def __init__(self):
+		self._path = None
+		self._metadata = {}
+
+	def setDataSource(self, path, *args):
+		if args:
+			raise NotImplementedError(
+				"MediaMetadataRetriever headers and file-descriptor sources are unavailable")
+
+		path = os.path.abspath(os.fspath(path))
+		if not os.path.isfile(path):
+			raise FileNotFoundError(path)
+		ffprobe = shutil.which("ffprobe")
+		if not ffprobe:
+			raise RuntimeError("ffprobe is required for media metadata on AyuGram Desktop")
+		result = subprocess.run(
+			[ffprobe, "-v", "error", "-show_format", "-show_streams",
+				"-of", "json", path], check=True, capture_output=True,
+			text=True, timeout=30)
+		probe = json.loads(result.stdout)
+		format_data = probe.get("format") or {}
+		streams = probe.get("streams") or []
+		video = next((stream for stream in streams
+			if stream.get("codec_type") == "video"), {})
+		values = {}
+		for key, value in (format_data.get("tags") or {}).items():
+			values[key.lower()] = str(value)
+		for key, value in (video.get("tags") or {}).items():
+			values.setdefault(key.lower(), str(value))
+		if format_data.get("duration") is not None:
+			values["duration_ms"] = str(round(float(format_data["duration"]) * 1000))
+		elif video.get("duration") is not None:
+			values["duration_ms"] = str(round(float(video["duration"]) * 1000))
+		for field, key in (("width", "width"), ("height", "height"),
+				("bit_rate", "bitrate")):
+			if video.get(field) is not None:
+				values[key] = str(video[field])
+		if format_data.get("bit_rate") is not None:
+			values.setdefault("bitrate", str(format_data["bit_rate"]))
+		if video.get("codec_type"):
+			format_name = (format_data.get("format_name") or "").lower()
+			values["mime_type"] = ("video/mp4" if "mp4" in format_name
+				or "mov" in format_name else str(video.get("codec_name", "")))
+			rotation = video.get("tags", {}).get("rotate")
+			if rotation is None:
+				for side_data in video.get("side_data_list", []):
+					if "rotation" in side_data:
+						rotation = side_data["rotation"]
+						break
+			if rotation is not None:
+				values["rotation"] = str(rotation)
+		self._path = path
+		self._metadata = values
+
+	def extractMetadata(self, key):
+		if self._path is None:
+			raise RuntimeError("Media data source has not been set")
+		return self._metadata.get({
+			self.METADATA_KEY_ALBUM: "album",
+			self.METADATA_KEY_ARTIST: "artist",
+			self.METADATA_KEY_AUTHOR: "author",
+			self.METADATA_KEY_COMPOSER: "composer",
+			self.METADATA_KEY_DATE: "date",
+			self.METADATA_KEY_GENRE: "genre",
+			self.METADATA_KEY_TITLE: "title",
+			self.METADATA_KEY_YEAR: "year",
+			self.METADATA_KEY_DURATION: "duration_ms",
+			self.METADATA_KEY_NUM_TRACKS: "track",
+			self.METADATA_KEY_MIMETYPE: "mime_type",
+			self.METADATA_KEY_VIDEO_WIDTH: "width",
+			self.METADATA_KEY_VIDEO_HEIGHT: "height",
+			self.METADATA_KEY_BITRATE: "bitrate",
+			self.METADATA_KEY_VIDEO_ROTATION: "rotation",
+		}.get(key, "__unsupported__"))
+
+	def getFrameAtTime(self, timeUs=0, option=0):
+		if self._path is None:
+			raise RuntimeError("Media data source has not been set")
+		ffmpeg = shutil.which("ffmpeg")
+		if not ffmpeg:
+			return None
+		if isinstance(timeUs, bool) or not isinstance(timeUs, (int, float)):
+			raise TypeError("frame time must be in microseconds")
+		args = [ffmpeg, "-v", "error"]
+		if timeUs > 0:
+			args.extend(("-ss", str(float(timeUs) / 1_000_000)))
+		args.extend(("-i", self._path, "-frames:v", "1", "-f", "image2pipe",
+			"-vcodec", "png", "pipe:1"))
+		result = subprocess.run(args, check=True, capture_output=True, timeout=30)
+		if not result.stdout:
+			return None
+		from PIL import Image
+		from io import BytesIO
+		with Image.open(BytesIO(result.stdout)) as image:
+			image.load()
+			return _DesktopBitmap(image.copy())
+
+	def release(self):
+		self._path = None
+		self._metadata.clear()
+
+
 class _JavaClassAdapter:
 	"""Java class-like access restricted to classes backed by desktop shims."""
 	def __init__(self, target, name=None):
@@ -8225,6 +8347,7 @@ def install_modules():
 	android_os.Process = _AndroidProcess
 	androidx_core_widget.NestedScrollView = ScrollView
 	android_media.ExifInterface = _DesktopExifInterface
+	android_media.MediaMetadataRetriever = _DesktopMediaMetadataRetriever
 	android_media.MediaPlayer = _DesktopMediaPlayer
 	android_media.AudioManager = _DesktopAudioManager
 	android_net.Uri = _DesktopUri
