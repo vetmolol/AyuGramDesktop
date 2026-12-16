@@ -362,6 +362,42 @@ class ClientUtilsTests(unittest.TestCase):
                 "account": 31, "document_id": "41"}])
             self.assertFalse(loader.isLoadingFile(attachment))
 
+    def test_file_loader_progress_notification_keeps_load_active_until_finish(self):
+        from unittest.mock import patch
+        from types import SimpleNamespace
+        from android_telegram import FileLoader, NotificationCenter
+
+        loader = FileLoader.getInstance(31)
+        center = NotificationCenter.getInstance(31)
+        attachment = SimpleNamespace(id=551122,
+            file_name="progress-551122.mp4", size=24)
+        received = []
+
+        class Delegate:
+            def didReceivedNotification(self, notification_id, account, *args):
+                received.append((notification_id, account, args))
+
+        delegate = Delegate()
+        center.addObserver(delegate, NotificationCenter.fileLoadProgressChanged)
+        try:
+            with tempfile.TemporaryDirectory() as cache, patch(
+                    "file_utils.get_cache_dir", return_value=cache):
+                with collect_effects():
+                    loader.loadFile(attachment)
+                path = loader.getPathToAttach(attachment).getAbsolutePath()
+                center.postNotificationName(
+                    NotificationCenter.fileLoadProgressChanged,
+                    "progress-551122.mp4", 12, 24)
+                self.assertEqual(received, [(
+                    NotificationCenter.fileLoadProgressChanged, 31,
+                    ("progress-551122.mp4", 12, 24))])
+                self.assertTrue(loader.isLoadingFile(attachment))
+                center.postNotificationName(NotificationCenter.fileLoaded,
+                    "progress-551122.mp4", path)
+                self.assertFalse(loader.isLoadingFile(attachment))
+        finally:
+            center.removeObserver(delegate)
+
     def test_request_callback_logs_plugin_exceptions_without_escaping(self):
         from unittest.mock import patch
         def fail(_response, _error):
