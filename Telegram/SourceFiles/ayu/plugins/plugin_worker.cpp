@@ -47,7 +47,6 @@
 #include <QtCore/QFileInfo>
 #include <QtCore/QDir>
 #include <QtCore/QCoreApplication>
-#include <QtCore/QSet>
 #include <QtCore/QTimer>
 #include <QtGui/QColor>
 #include <QtGui/QClipboard>
@@ -494,9 +493,14 @@ void ApplySendMediaEffect(const QJsonObject &effect);
 void ApplyEditMessageEffect(const QJsonObject &effect);
 void ApplyFileLoaderEffect(const QJsonObject &effect);
 
-auto FileLoaderWatches() -> QSet<QString> & {
-	static auto result = QSet<QString>();
+auto FileLoaderWatches() -> QHash<QString, quint64> & {
+	static auto result = QHash<QString, quint64>();
 	return result;
+}
+
+auto NextFileLoaderGeneration() -> quint64 {
+	static auto result = quint64(0);
+	return ++result;
 }
 
 void CheckFileLoaderCompletion(
@@ -505,7 +509,11 @@ void CheckFileLoaderCompletion(
 		QString filePath,
 		QString fileName,
 		QString watchKey,
+		quint64 generation,
 		int attempts = 0) {
+	if (FileLoaderWatches().value(watchKey) != generation) {
+		return;
+	}
 	if (attempts >= 1200) {
 		FileLoaderWatches().remove(watchKey);
 		DispatchNotificationEvent(QStringLiteral("fileLoadFailed"),
@@ -513,7 +521,7 @@ void CheckFileLoaderCompletion(
 		return;
 	}
 	QTimer::singleShot(500, QCoreApplication::instance(), [=] {
-		if (!FileLoaderWatches().contains(watchKey)) {
+		if (FileLoaderWatches().value(watchKey) != generation) {
 			return;
 		}
 		auto session = static_cast<Main::Session*>(nullptr);
@@ -532,7 +540,7 @@ void CheckFileLoaderCompletion(
 		const auto document = session->data().document(DocumentId(documentId));
 		if (document->loading()) {
 			CheckFileLoaderCompletion(accountIndex, documentId,
-				filePath, fileName, watchKey, attempts + 1);
+				filePath, fileName, watchKey, generation, attempts + 1);
 			return;
 		}
 		FileLoaderWatches().remove(watchKey);
@@ -4447,11 +4455,12 @@ void ApplyFileLoaderEffect(const QJsonObject &effect) {
 	const auto watchKey = QStringLiteral("%1:%2").arg(*accountValue)
 		.arg(documentId);
 	if (FileLoaderWatches().contains(watchKey)) return;
-	FileLoaderWatches().insert(watchKey);
+	const auto generation = NextFileLoaderGeneration();
+	FileLoaderWatches().insert(watchKey, generation);
 	const auto fileName = info.fileName();
 	document->save(Data::FileOrigin(), path, LoadFromCloudOrLocal, true);
 	CheckFileLoaderCompletion(int(*accountValue), documentId,
-		path, fileName, watchKey);
+		path, fileName, watchKey, generation);
 }
 
 } // namespace
