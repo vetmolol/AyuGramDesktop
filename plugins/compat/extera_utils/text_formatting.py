@@ -4,6 +4,36 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from enum import Enum
+import html
+from html.parser import HTMLParser
+import re
+from struct import unpack
+
+
+def add_surrogates(text: str) -> str:
+	"""Represent supplementary Unicode characters as UTF-16 surrogate pairs."""
+	if not isinstance(text, str):
+		raise TypeError("text must be a string")
+	return re.compile(r"[\U00010000-\U0010FFFF]").sub(
+		lambda match: "".join(chr(value) for value in unpack(
+			"<HH", match.group().encode("utf-16le"))), text)
+
+
+def remove_surrogates(text: str) -> str:
+	"""Combine valid UTF-16 surrogate pairs into Python Unicode characters."""
+	if not isinstance(text, str):
+		raise TypeError("text must be a string")
+	return text.encode("utf-16", "surrogatepass").decode("utf-16")
+
+
+def replace_once(source: str, old: str, new: str, start: int):
+	"""Replace the first occurrence of old at or after start."""
+	if not isinstance(source, str) or not isinstance(old, str) \
+			or not isinstance(new, str):
+		raise TypeError("source, old, and new must be strings")
+	if not isinstance(start, int) or isinstance(start, bool):
+		raise TypeError("start must be an integer")
+	return source[:start] + source[start:].replace(old, new, 1)
 
 
 class TLEntityType(Enum):
@@ -69,6 +99,63 @@ class RawEntity:
 			if value is not None:
 				setattr(entity, field, value)
 		return entity
+
+
+class Parser(HTMLParser):
+	"""Incremental HTML entity parser exposed by the exteraGram SDK."""
+
+	_TAG_TYPES = {
+		"b": TLEntityType.BOLD, "strong": TLEntityType.BOLD,
+		"i": TLEntityType.ITALIC, "em": TLEntityType.ITALIC,
+		"u": TLEntityType.UNDERLINE,
+		"s": TLEntityType.STRIKETHROUGH, "del": TLEntityType.STRIKETHROUGH,
+		"strike": TLEntityType.STRIKETHROUGH,
+		"code": TLEntityType.CODE, "pre": TLEntityType.PRE,
+		"spoiler": TLEntityType.SPOILER, "tg-spoiler": TLEntityType.SPOILER,
+		"blockquote": TLEntityType.BLOCKQUOTE,
+		"a": TLEntityType.TEXT_LINK, "emoji": TLEntityType.CUSTOM_EMOJI,
+	}
+
+	def __init__(self):
+		super().__init__()
+		self.text = ""
+		self.entities = []
+		self.tag_entities = {}
+
+	def handle_starttag(self, tag, attrs):
+		kind = self._TAG_TYPES.get(tag)
+		if kind is None:
+			return
+		attrs = dict(attrs)
+		extra = {}
+		if kind is TLEntityType.BLOCKQUOTE:
+			extra["collapsed"] = "expandable" in attrs or "collapsed" in attrs
+		elif kind is TLEntityType.PRE:
+			extra["language"] = attrs.get("language", attrs.get("lang", ""))
+		elif kind is TLEntityType.TEXT_LINK:
+			extra["url"] = attrs.get("href", "")
+		elif kind is TLEntityType.CUSTOM_EMOJI:
+			identifier = attrs.get("id", attrs.get("document_id", "0"))
+			if not identifier or not identifier.isdigit():
+				return
+			extra["document_id"] = int(identifier)
+		self.tag_entities.setdefault(tag, []).append(RawEntity(
+			kind, len(self.text), 0, **extra))
+
+	def handle_data(self, data):
+		data = html.unescape(data)
+		for entities in self.tag_entities.values():
+			for entity in entities:
+				entity.length += len(data)
+		self.text += data
+
+	def handle_endtag(self, tag):
+		entities = self.tag_entities.get(tag)
+		if not entities:
+			return
+		self.entities.append(entities.pop())
+		if not entities:
+			self.tag_entities.pop(tag)
 
 
 _KINDS = {

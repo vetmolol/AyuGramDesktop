@@ -3,7 +3,8 @@ import unittest
 from android_telegram import install_modules
 install_modules()
 
-from extera_utils.text_formatting import HTML, Markdown, RawEntity, TLEntityType, parse_text
+from extera_utils.text_formatting import (HTML, Markdown, Parser, RawEntity,
+	TLEntityType, add_surrogates, parse_text, remove_surrogates, replace_once)
 
 
 class ExteraTextFormattingTests(unittest.TestCase):
@@ -29,6 +30,19 @@ class ExteraTextFormattingTests(unittest.TestCase):
 
 	def test_markdown_parser_accepts_strict_argument(self):
 		self.assertEqual(Markdown.parse("**bold**", strict=True)["message"], "bold")
+
+	def test_sdk_utf16_helpers_and_incremental_parser(self):
+		text = "A😀B"
+		encoded = add_surrogates(text)
+		self.assertEqual(len(encoded), 4)
+		self.assertEqual(remove_surrogates(encoded), text)
+		self.assertEqual(replace_once("a-b-b", "b", "x", 3), "a-b-x")
+		parser = Parser()
+		parser.feed(add_surrogates("<b>😀x</b>"))
+		parser.close()
+		self.assertEqual(remove_surrogates(parser.text), "😀x")
+		self.assertEqual((parser.entities[0].offset, parser.entities[0].length),
+			(0, 3))
 
 
 if __name__ == "__main__":
