@@ -317,6 +317,10 @@ class ClientUtilsTests(unittest.TestCase):
         self.assertIs(loader.getClosestPhotoSizeWithSize(sizes, 500), sizes[1])
         self.assertEqual(loader.getAttachFileName(SimpleNamespace(
             file_name="clip.mp4", id=41)), "clip.mp4")
+        self.assertEqual(loader.getFileExtension(SimpleNamespace(
+            file_name="clip.mp4", id=41)), "mp4")
+        self.assertEqual(loader.getAttachFileName(SimpleNamespace(
+            file_name="..\\outside.txt", id=42)), "outside.txt")
         photo = SimpleNamespace(id=73, sizes=sizes)
         self.assertEqual(loader.getAttachFileName(photo), "73_x.jpg")
 

@@ -5223,12 +5223,13 @@ class FileLoader:
 
 	@classmethod
 	def getAttachFileName(cls, attachment, *_args):
-		name = getattr(attachment, "file_name", None)
+		name = cls.getDocumentFileName(attachment)
 		if isinstance(name, str) and name:
-			return cls.fixFileName(name)
+			return cls.fixFileName(name) or str(
+				getattr(attachment, "id", "attachment"))
 		path = cls._local_path(attachment)
 		if path:
-			name = os.path.basename(path)
+			name = cls.fixFileName(os.path.basename(path))
 			if name:
 				return name
 		sizes = getattr(attachment, "sizes", None)
@@ -5253,6 +5254,12 @@ class FileLoader:
 	def getExtensionByMimeType(mime_type):
 		import mimetypes
 		return mimetypes.guess_extension(str(mime_type or "").split(";", 1)[0]) or ""
+
+	@classmethod
+	def getFileExtension(cls, file):
+		path = cls._local_path(file)
+		name = os.path.basename(path) if path else cls.getDocumentFileName(file)
+		return name.rsplit(".", 1)[-1] if "." in name else ""
 
 	@staticmethod
 	def fixFileName(name):
