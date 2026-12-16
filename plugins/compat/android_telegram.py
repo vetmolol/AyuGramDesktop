@@ -4313,11 +4313,28 @@ class _DesktopImageLocation:
 
 
 class _DesktopRlottieImageView(ImageView):
-	def setAnimation(self, *_args):
-		raise NotImplementedError("Animated vector assets are unavailable on Desktop")
+	def setAnimation(self, animation, *args):
+		from elyxcore.assets import Asset, DesktopLottieDrawable
+		if isinstance(animation, DesktopLottieDrawable):
+			drawable = animation
+		else:
+			path = getattr(animation, "path", animation)
+			if not isinstance(path, (str, os.PathLike)):
+				raise TypeError("setAnimation expects an Elyx Lottie drawable or JSON file")
+			width = args[0] if len(args) > 0 else 32
+			height = args[1] if len(args) > 1 else width
+			drawable = Asset.from_path(path).to_lottie_drawable(width, height)
+		self.setImageDrawable(drawable)
+		return drawable
 
 	def playAnimation(self):
-		return None
+		return self.drawable.playAnimation() if self.drawable else None
+
+	def stopAnimation(self):
+		return self.drawable.stopAnimation() if self.drawable else None
+
+	def isPlaying(self):
+		return bool(self.drawable and self.drawable.isRunning())
 
 
 class _DesktopBottomSheet:

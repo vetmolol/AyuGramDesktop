@@ -35,6 +35,9 @@ def _bitmap_png_data(drawable):
 
 
 def _image_resource_descriptor(drawable):
+	lottie = getattr(drawable, "_desktop_lottie_descriptor", None)
+	if callable(lottie):
+		return lottie()
 	resource_id = getattr(drawable, "resource_id", None)
 	resource_name = getattr(drawable, "resource_name", None)
 	if isinstance(drawable, tuple) and len(drawable) >= 2 \
@@ -857,7 +860,12 @@ class ImageView(View):
 
 	def setImageDrawable(self, drawable):
 		self.drawable = drawable
-		self.image_data = _bitmap_png_data(drawable) if drawable else None
+		lottie = callable(getattr(drawable,
+			"_desktop_lottie_descriptor", None)) if drawable else False
+		self.image_data = _bitmap_png_data(drawable) if drawable and not lottie else None
+		set_callback = getattr(drawable, "setCallback", None)
+		if callable(set_callback):
+			set_callback(self)
 		color_filter = getattr(drawable, "color_filter", None)
 		if color_filter is not None:
 			self.color_filter = color_filter
@@ -866,6 +874,18 @@ class ImageView(View):
 		self._changed(image_drawable=_image_resource_descriptor(drawable),
 			image_data=self.image_data, color_filter=self.color_filter,
 			color_filter_mode=self.color_filter_mode)
+
+	def invalidateDrawable(self, drawable):
+		if drawable is not self.drawable:
+			return
+		self._changed(image_drawable=_image_resource_descriptor(drawable),
+			image_data=self.image_data)
+
+	def scheduleDrawable(self, *_args):
+		return None
+
+	def unscheduleDrawable(self, *_args):
+		return None
 
 	def setImageResource(self, resource):
 		resource_id = int(resource)

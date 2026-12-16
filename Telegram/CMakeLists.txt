@@ -3555,6 +3555,15 @@ target_link_libraries(AyuPluginLottieRenderer PRIVATE
 )
 add_dependencies(Telegram AyuPluginLottieRenderer)
 
+# Only the plugin UI renderer includes tlottie's C header directly. Apply its
+# private include path to this translation unit without changing the compile
+# command for every Telegram source file.
+set_property(SOURCE
+	"${CMAKE_CURRENT_SOURCE_DIR}/SourceFiles/ayu/plugins/plugin_worker.cpp"
+	APPEND PROPERTY INCLUDE_DIRECTORIES
+	"$<TARGET_PROPERTY:external_tlottie,INTERFACE_INCLUDE_DIRECTORIES>"
+)
+
 if (MSVC)
     target_link_libraries(Telegram
     PRIVATE

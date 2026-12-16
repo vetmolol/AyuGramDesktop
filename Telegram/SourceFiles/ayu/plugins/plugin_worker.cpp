@@ -77,6 +77,8 @@
 #include <QtGui/QImageReader>
 #include <QtGui/QPixmap>
 
+#include <tlottie.h>
+
 #include <climits>
 #include <algorithm>
 #include <array>
@@ -295,11 +297,122 @@ std::optional<QPainter::CompositionMode> PluginPorterDuffMode(qint64 mode) {
 
 class PluginImageLabel final : public QLabel {
 public:
-	using QLabel::QLabel;
+	explicit PluginImageLabel(QWidget *parent = nullptr)
+	: QLabel(parent)
+	, _lottieTimer() {
+		connect(&_lottieTimer, &QTimer::timeout, this, [this] {
+			if (!_lottie || !_lottiePlaying || _lottieFrames <= 0) {
+				_lottieTimer.stop();
+				return;
+			}
+			if (_lottieFrame + 1 >= _lottieFrames) {
+				if (_lottieRepeat) {
+					_lottieFrame = 0;
+				} else {
+					_lottieFrame = _lottieFrames - 1;
+					_lottiePlaying = false;
+					_lottieTimer.stop();
+				}
+			} else {
+				++_lottieFrame;
+			}
+			renderLottieFrame();
+		});
+	}
+
+	~PluginImageLabel() override {
+		if (_lottie) tlottie_drop(_lottie);
+	}
 
 	void setSourcePixmap(QPixmap pixmap) {
+		_lottieTimer.stop();
+		if (_lottie) {
+			tlottie_drop(_lottie);
+			_lottie = nullptr;
+		}
+		_lottieContent.clear();
+		_lottiePlaying = false;
 		_source = std::move(pixmap);
 		refresh();
+	}
+
+	bool setSourceLottie(const QJsonObject &spec) {
+		const auto encoded = spec.value(QStringLiteral("lottie"));
+		const auto width = SafeJsonInteger(
+			spec.value(QStringLiteral("width")));
+		const auto height = SafeJsonInteger(
+			spec.value(QStringLiteral("height")));
+		const auto frame = SafeJsonInteger(
+			spec.value(QStringLiteral("frame")));
+		const auto frameRevision = SafeJsonInteger(
+			spec.value(QStringLiteral("frame_revision")));
+		if (!encoded.isString() || !width || !height || !frame
+			|| !frameRevision
+			|| *width < 1 || *width > kMaxPluginImageEdge
+			|| *height < 1 || *height > kMaxPluginImageEdge
+			|| *width * *height > kMaxPluginImagePixels
+			|| *frame < 0
+			|| encoded.toString().size() > (kMaxPluginImageData * 4 / 3 + 8)) {
+			return false;
+		}
+		const auto content = QByteArray::fromBase64(
+			encoded.toString().toLatin1());
+		if (content.isEmpty() || content.size() > 2 * 1024 * 1024) {
+			return false;
+		}
+		if (_lottieContent != content) {
+			auto next = tlottie_new_with_options(
+				reinterpret_cast<const uint8_t*>(content.constData()),
+				size_t(content.size()),
+				TLOTTIE_FITZ_NONE,
+				nullptr,
+				0,
+				nullptr,
+				0,
+				TLOTTIE_CHANNEL_RGBA);
+			if (!next) return false;
+			const auto frames = tlottie_frame_count(next);
+			const auto rate = tlottie_frame_rate(next);
+			if (!frames || frames > 18'000 || !std::isfinite(rate)
+				|| rate < 1 || rate > 240) {
+				tlottie_drop(next);
+				return false;
+			}
+			if (_lottie) tlottie_drop(_lottie);
+			_lottie = next;
+			_lottieContent = content;
+			_lottieFrames = int(frames);
+			_lottieRate = int(std::lround(rate));
+			_lottieRequestRevision = -1;
+		}
+		_lottieSize = QSize(int(*width), int(*height));
+		if (_lottieRequestRevision != *frameRevision) {
+			_lottieFrame = int(*frame % _lottieFrames);
+			_lottieRequestRevision = *frameRevision;
+		}
+		_lottieRepeat = spec.value(QStringLiteral("repeat")).toBool(true);
+		_lottiePlaying = spec.value(QStringLiteral("playing")).toBool(false);
+		_source = renderLottieFrame();
+		if (_lottiePlaying) {
+			_lottieTimer.start(qMax(1, 1000 / qMax(1, _lottieRate)));
+		} else {
+			_lottieTimer.stop();
+		}
+		refresh();
+		return !_source.isNull();
+	}
+
+	bool setSourceImage(const QJsonValue &value) {
+		if (value.isObject()) {
+			const auto object = value.toObject();
+			if (object.contains(QStringLiteral("lottie"))) {
+				return setSourceLottie(object);
+			}
+		}
+		auto pixmap = PluginImagePixmap(value);
+		if (pixmap.isNull()) return false;
+		setSourcePixmap(std::move(pixmap));
+		return true;
 	}
 
 	void setScaleType(int type) {
@@ -327,6 +440,42 @@ protected:
 	}
 
 private:
+	QPixmap renderLottieFrame() {
+		if (!_lottie || _lottieSize.isEmpty() || _lottieFrame < 0) {
+			return {};
+		}
+		auto image = QImage(
+			_lottieSize,
+			QImage::Format_RGBA8888_Premultiplied);
+		if (image.isNull()) return {};
+		image.fill(Qt::transparent);
+		const auto original = QSize(
+			int(tlottie_width(_lottie)),
+			int(tlottie_height(_lottie)));
+		if (original.isEmpty()) return {};
+		const auto scale = qMin(
+			image.width() / double(original.width()),
+			image.height() / double(original.height()));
+		const auto fit = QSize(
+			qBound(1, int(std::lround(original.width() * scale)), image.width()),
+			qBound(1, int(std::lround(original.height() * scale)), image.height()));
+		const auto left = (image.width() - fit.width()) / 2;
+		const auto top = (image.height() - fit.height()) / 2;
+		auto *pixels = reinterpret_cast<uint32_t*>(image.bits()
+			+ top * image.bytesPerLine() + left * 4);
+		if (tlottie_render(
+				_lottie,
+				float(_lottieFrame),
+				uint32_t(fit.width()),
+				uint32_t(fit.height()),
+				pixels,
+				size_t(fit.width()) * fit.height(),
+				1) != TLOTTIE_OK) {
+			return {};
+		}
+		return QPixmap::fromImage(image);
+	}
+
 	QPixmap filtered() const {
 		if (_source.isNull() || !_colorFilter) return _source;
 		auto image = _source.toImage().convertToFormat(
@@ -417,6 +566,16 @@ private:
 	}
 
 	QPixmap _source;
+	QTimer _lottieTimer;
+	TLottieInstance *_lottie = nullptr;
+	QByteArray _lottieContent;
+	QSize _lottieSize;
+	int _lottieFrames = 0;
+	int _lottieFrame = 0;
+	qint64 _lottieRequestRevision = -1;
+	int _lottieRate = 30;
+	bool _lottiePlaying = false;
+	bool _lottieRepeat = true;
 	std::optional<QRgb> _colorFilter;
 	QPainter::CompositionMode _filterMode = QPainter::CompositionMode_SourceIn;
 	int _scaleType = 3;
@@ -970,7 +1129,11 @@ QWidget *BuildAlertView(
 		if (!imageValue.isString()) {
 			imageValue = spec.value(QStringLiteral("image_drawable"));
 		}
-		image->setSourcePixmap(PluginImagePixmap(imageValue));
+		if (!image->setSourceImage(imageValue)) {
+			image->setText(QStringLiteral("□"));
+		} else {
+			image->setText(QString());
+		}
 		const auto filter = SafeJsonInteger(
 			spec.value(QStringLiteral("color_filter")));
 		const auto modeValue = SafeJsonInteger(
@@ -1591,13 +1754,11 @@ void UpdateAlertViewEffect(const QJsonObject &effect) {
 			if (!imageValue.isString()) {
 				imageValue = effect.value(QStringLiteral("image_drawable"));
 			}
-			const auto pixmap = PluginImagePixmap(imageValue);
-			if (pixmap.isNull()) {
+			if (!image->setSourceImage(imageValue)) {
 				image->setSourcePixmap(QPixmap());
 				image->setText(QStringLiteral("□"));
 			} else {
 				image->setText(QString());
-				image->setSourcePixmap(pixmap);
 			}
 		}
 		const auto scaleType = SafeJsonInteger(

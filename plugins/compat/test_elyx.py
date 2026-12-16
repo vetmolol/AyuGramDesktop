@@ -1,4 +1,5 @@
 import json
+import base64
 import os
 import py_compile
 import tempfile
@@ -299,6 +300,28 @@ class Probe(BasePlugin):
             self.assertEqual(drawable.frame_index, 3)
             self.assertEqual(run.call_args.args[0],
                 ["renderer", str(source), "2", "3", "3"])
+            from android_views import ImageView
+            view = ImageView()
+            updates = []
+            view._dialog_builder = SimpleNamespace(_view_changed=lambda _view,
+                fields: updates.append(fields))
+            view.setImageDrawable(drawable)
+            descriptor = view._serialize_fields()["image_drawable"]
+            self.assertEqual(descriptor["lottie"],
+				base64.b64encode(source.read_bytes()).decode("ascii"))
+            self.assertFalse(descriptor["playing"])
+            drawable.playAnimation()
+            self.assertTrue(updates[-1]["image_drawable"]["playing"])
+            drawable.stopAnimation()
+            self.assertFalse(updates[-1]["image_drawable"]["playing"])
+            import importlib
+            rlottie_view = importlib.import_module(
+                "org.telegram.ui.Components").RLottieImageView()
+            rlottie_view.setAnimation(drawable)
+            rlottie_view.playAnimation()
+            self.assertTrue(rlottie_view.isPlaying())
+            rlottie_view.stopAnimation()
+            self.assertFalse(rlottie_view.isPlaying())
         with self.assertRaisesRegex(ValueError, "integer in 1.."):
             Asset.from_path(source).to_lottie_drawable(True, 3)
         (self.root / "animation.svg").write_text("<svg/>", encoding="utf-8")

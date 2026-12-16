@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import json
+import base64
 import math
 import os
 import string
@@ -84,7 +85,68 @@ class DesktopLottieDrawable(DesktopBitmapDrawable):
 		self.frames_count = 0
 		self.frame_rate = 0
 		self.frame_index = 0
+		self._playing = False
+		self._auto_repeat = True
+		self._callback = None
+		self._content = None
+		self._frame_revision = 0
 		super().__init__(self._render_frame(0))
+
+	def _desktop_lottie_descriptor(self):
+		if self._content is None:
+			content = self._path.read_bytes()
+			if not content or len(content) > 2 * 1024 * 1024:
+				raise ValueError("Lottie asset exceeds the 2 MiB input limit")
+			self._content = base64.b64encode(content).decode("ascii")
+		return {
+			"lottie": self._content,
+			"width": self._width,
+			"height": self._height,
+			"frame": self.frame_index,
+			"frame_revision": self._frame_revision,
+			"playing": self._playing,
+			"repeat": self._auto_repeat,
+		}
+
+	def setCallback(self, callback):
+		self._callback = callback
+		return self
+
+	def _notify_callback(self):
+		invalidate = getattr(self._callback, "invalidateDrawable", None)
+		if callable(invalidate):
+			invalidate(self)
+
+	def start(self):
+		if self._auto_repeat and self.frame_index == self.frames_count - 1:
+			self.setFrame(0)
+		self._playing = True
+		self._notify_callback()
+		return self
+
+	def playAnimation(self):
+		return self.start()
+
+	def stop(self):
+		self._playing = False
+		self._notify_callback()
+		return self
+
+	def stopAnimation(self):
+		return self.stop()
+
+	def isRunning(self):
+		return self._playing
+
+	def setAutoRepeat(self, repeat):
+		if isinstance(repeat, bool):
+			self._auto_repeat = repeat
+		elif isinstance(repeat, int):
+			self._auto_repeat = repeat != 0
+		else:
+			raise TypeError("auto repeat must be a boolean or integer")
+		self._notify_callback()
+		return self
 
 	def _render_frame(self, index):
 		from android_telegram import _DesktopBitmap
@@ -130,7 +192,26 @@ class DesktopLottieDrawable(DesktopBitmapDrawable):
 			raise ValueError("frame index is out of range")
 		self._bitmap = self._render_frame(index)
 		self._bounds = (0, 0, self._width, self._height)
+		self._frame_revision += 1
+		self._notify_callback()
 		return self
+
+	def setCurrentFrame(self, index):
+		return self.setFrame(index)
+
+	def getCurrentFrame(self):
+		return self.frame_index
+
+	def setProgress(self, progress):
+		if isinstance(progress, bool) or not isinstance(progress, (int, float)) \
+				or not math.isfinite(progress) or not 0 <= progress <= 1:
+			raise ValueError("progress must be a finite number in 0..1")
+		return self.setFrame(min(
+			self.frames_count - 1,
+			int(progress * self.frames_count)))
+
+	def getProgress(self):
+		return self.frame_index / max(1, self.frames_count - 1)
 
 	def getFramesCount(self):
 		return self.frames_count
