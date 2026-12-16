@@ -510,6 +510,7 @@ void CheckFileLoaderCompletion(
 		QString fileName,
 		QString watchKey,
 		quint64 generation,
+		qint64 lastProgressOffset = -1,
 		int attempts = 0) {
 	if (FileLoaderWatches().value(watchKey) != generation) {
 		return;
@@ -520,7 +521,7 @@ void CheckFileLoaderCompletion(
 			accountIndex, QJsonArray{ fileName, 0 });
 		return;
 	}
-	QTimer::singleShot(500, QCoreApplication::instance(), [=] {
+	QTimer::singleShot(500, QCoreApplication::instance(), [=]() mutable {
 		if (FileLoaderWatches().value(watchKey) != generation) {
 			return;
 		}
@@ -539,8 +540,17 @@ void CheckFileLoaderCompletion(
 		}
 		const auto document = session->data().document(DocumentId(documentId));
 		if (document->loading()) {
+			const auto progressOffset = document->loadOffset();
+			if (progressOffset > lastProgressOffset) {
+				DispatchNotificationEvent(
+					QStringLiteral("fileLoadProgressChanged"),
+					accountIndex,
+					QJsonArray{ fileName, progressOffset, document->size });
+				lastProgressOffset = progressOffset;
+			}
 			CheckFileLoaderCompletion(accountIndex, documentId,
-				filePath, fileName, watchKey, generation, attempts + 1);
+				filePath, fileName, watchKey, generation,
+				lastProgressOffset, attempts + 1);
 			return;
 		}
 		FileLoaderWatches().remove(watchKey);
