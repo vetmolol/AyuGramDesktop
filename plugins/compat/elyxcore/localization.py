@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import locale
+from plugin_settings import get_setting as _get_plugin_setting
 
 from android_utils import log as logcat
 
@@ -25,6 +26,12 @@ class Strings:
 
 	@staticmethod
 	def get_current_language():
+		try:
+			language = _get_plugin_setting("elyxcore", "language", "")
+		except (ImportError, RuntimeError):
+			language = ""
+		if isinstance(language, str) and language.strip():
+			return language.strip().replace("-", "_").split("_", 1)[0].lower()
 		return (locale.getlocale()[0] or "en").split("_")[0].replace("-", "_").lower()
 
 	def __getitem__(self, key):

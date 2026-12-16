@@ -120,6 +120,16 @@ class Probe(BasePlugin):
         finally:
             runtime.close()
 
+    def test_elyx_strings_respect_forced_language_setting(self):
+        from elyxcore.localization import Strings
+        strings = Strings({"en": {"hello": "Hello"},
+            "ru": {"hello": "Привет", "only_ru": "Да"}})
+        with patch("elyxcore.localization._get_plugin_setting",
+                return_value="ru-RU"):
+            self.assertEqual(strings("hello"), "Привет")
+            self.assertEqual(strings("only_ru"), "Да")
+            self.assertEqual(strings("missing"), "missing")
+
     def test_public_elyx_environment_exposes_assets_strings_metadata_and_settings(self):
         from android_telegram import install_modules
         install_modules()
