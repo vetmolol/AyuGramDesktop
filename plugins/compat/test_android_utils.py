@@ -481,6 +481,41 @@ class AndroidUtilsTests(unittest.TestCase):
         self.assertEqual(alert["view"]["children"][0]["alpha"], 0.75)
         self.assertEqual(dismiss["dialog_id"], alert["dialog_id"])
 
+    def test_telegram_check_and_settings_cells_render_in_custom_views(self):
+        from android_telegram import install_modules
+        install_modules()
+        from android.widget import LinearLayout
+        from org.telegram.ui.Cells import TextCheckCell, TextSettingsCell
+        from android_views import View
+
+        root = LinearLayout()
+        check = TextCheckCell()
+        check.setTextAndCheck("KupuProxy", True, True)
+        settings = TextSettingsCell()
+        settings.setText("Do everything", False)
+        root.addView(check)
+        root.addView(settings)
+
+        clicks = []
+        class ClickListener:
+            def onClick(self, view):
+                clicks.append(view)
+        check.setOnClickListener(ClickListener())
+        self.assertTrue(check.performClick())
+        self.assertEqual(clicks, [check])
+        check.setChecked(False)
+        check.setTextAndValue("KupuProxy", "On hold", True, True)
+        settings.setTextAndValue("Proxy", "Connected", True)
+
+        rendered = root.serialize()["children"]
+        self.assertEqual(rendered[0]["children"][0]["text"], "KupuProxy")
+        self.assertEqual(rendered[0]["children"][1]["text"], "On hold")
+        self.assertFalse(rendered[0]["children"][2]["checked"])
+        self.assertTrue(rendered[0]["divider"])
+        self.assertEqual(rendered[1]["children"][1]["text"], "Proxy")
+        self.assertEqual(rendered[1]["children"][2]["text"], "Connected")
+        self.assertEqual(rendered[1]["children"][2]["visibility"], View.VISIBLE)
+
     def test_exteragram_settings_and_premium_import_shims(self):
         from android_telegram import install_modules
         install_modules()

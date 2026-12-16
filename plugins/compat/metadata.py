@@ -51,8 +51,6 @@ UNSUPPORTED_IMPORTS = {
 	"de.robv.android.xposed": "Native Android Xposed hooks are unavailable on Desktop.",
 	"org.telegram.ui.Adapters": "Android Telegram UI adapters are not bridged.",
 	"org.telegram.ui.ProxyListActivity": "The Android proxy Activity is not hosted on Desktop; use the plugin menu or settings UI instead.",
-	"org.telegram.ui.Cells.TextCheckCell": "Android TextCheckCell is not bridged; use the plugin settings Switch component instead.",
-	"org.telegram.ui.Cells.TextSettingsCell": "Android TextSettingsCell is not bridged; use the plugin settings Text component instead.",
 }
 
 

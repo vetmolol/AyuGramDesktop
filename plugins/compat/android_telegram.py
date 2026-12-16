@@ -31,7 +31,8 @@ from client_utils import (get_account_context, get_hook_account,
 from android_views import (BackupImageView, Button, CheckBox, ColorStateList,
 	CompoundButton, EditText, FrameLayout, Gravity, HorizontalScrollView,
 	LinearLayout, ScrollView,
-	ImageView, ProgressBar, TextView, Toast, VideoView, View, ViewGroup)
+	ImageView, ProgressBar, TextCheckCell, TextSettingsCell, TextView, Toast,
+	VideoView, View, ViewGroup)
 
 _java_class_names = {}
 _desktop_resource_names = {}
@@ -7775,6 +7776,8 @@ def install_modules():
 	ui.Cells = cells
 	cells.DialogCell = _DesktopDialogCell
 	cells.ChatMessageCell = _DesktopChatMessageCell
+	cells.TextCheckCell = TextCheckCell
+	cells.TextSettingsCell = TextSettingsCell
 	ui.Components = components
 	components.RecyclerListView = _DesktopRecyclerListView
 	components.Premium = premium

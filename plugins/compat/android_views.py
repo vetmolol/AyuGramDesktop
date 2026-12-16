@@ -1081,6 +1081,228 @@ class CheckBox(CompoundButton):
 	pass
 
 
+class TextCheckCell(LinearLayout):
+	"""Serializable checkbox row matching Telegram's common TextCheckCell API."""
+	_view_type = "linear_layout"
+
+	def __init__(self, context=None, *_args, **_kwargs):
+		super().__init__(context)
+		self.setOrientation(LinearLayout.HORIZONTAL)
+		self.setGravity(Gravity.CENTER_VERTICAL)
+		self.textView = TextView(context)
+		self.textView.setSingleLine(True)
+		self.textView.setGravity(Gravity.CENTER_VERTICAL)
+		self.valueTextView = TextView(context)
+		self.valueTextView.setSingleLine(True)
+		self.valueTextView.setVisibility(View.GONE)
+		self.checkBox = CheckBox(context)
+		self.addView(self.textView, LinearLayout.LayoutParams(
+			_LayoutParams.MATCH_PARENT, _LayoutParams.MATCH_PARENT, 1))
+		self.addView(self.valueTextView, LinearLayout.LayoutParams(
+			_LayoutParams.WRAP_CONTENT, _LayoutParams.MATCH_PARENT))
+		self.addView(self.checkBox, LinearLayout.LayoutParams(
+			_LayoutParams.WRAP_CONTENT, _LayoutParams.MATCH_PARENT))
+		self.needDivider = False
+		self.isMultiline = False
+
+	def setTextAndCheck(self, text, checked, divider):
+		if type(checked) is not bool or type(divider) is not bool:
+			raise TypeError("checked and divider must be booleans")
+		self.textView.setText(text)
+		self.textView.setSingleLine(True)
+		self.valueTextView.setVisibility(View.GONE)
+		self.checkBox.setVisibility(View.VISIBLE)
+		self.checkBox.setChecked(checked)
+		self.needDivider = divider
+		self.isMultiline = False
+		self._changed(divider=divider)
+
+	def setTextAndValueAndCheck(self, text, value, checked, multiline, divider):
+		if type(multiline) is not bool:
+			raise TypeError("multiline must be a boolean")
+		self.setTextAndCheck(text, checked, divider)
+		self.valueTextView.setText("" if value is None else value)
+		self.valueTextView.setVisibility(
+			View.VISIBLE if value is not None else View.GONE)
+		self.textView.setSingleLine(not multiline)
+		self.isMultiline = multiline
+
+	def setTextAndValue(self, text, value, *args):
+		if len(args) == 1:
+			multiline, divider = False, args[0]
+		elif len(args) == 2:
+			multiline, divider = args
+		else:
+			raise TypeError("setTextAndValue expects text, value, divider or multiline, divider")
+		if type(multiline) is not bool:
+			raise TypeError("multiline must be a boolean")
+		self.textView.setText(text)
+		self.valueTextView.setText("" if value is None else value)
+		self.valueTextView.setVisibility(
+			View.VISIBLE if value is not None else View.GONE)
+		self.checkBox.setVisibility(View.GONE)
+		self.textView.setSingleLine(not multiline)
+		self.valueTextView.setSingleLine(not multiline)
+		self.isMultiline = multiline
+		self.setDivider(divider)
+
+	def setDivider(self, divider):
+		if type(divider) is not bool:
+			raise TypeError("divider must be a boolean")
+		self.needDivider = divider
+		self._changed(divider=divider)
+
+	def setChecked(self, checked):
+		self.checkBox.setChecked(checked)
+
+	def isChecked(self):
+		return self.checkBox.isChecked()
+
+	def getText(self):
+		return self.textView.getText()
+
+	def getTextView(self):
+		return self.textView
+
+	def getValueTextView(self):
+		return self.valueTextView
+
+	def getCheckBox(self):
+		return self.checkBox
+
+	def setEnabled(self, enabled, animators=None):
+		super().setEnabled(enabled)
+		for child in (self.textView, self.valueTextView, self.checkBox):
+			child.setEnabled(enabled)
+			child.setAlpha(1.0 if enabled else 0.5)
+
+	def _serialize_fields(self):
+		return {**super()._serialize_fields(), "divider": self.needDivider}
+
+
+class TextSettingsCell(LinearLayout):
+	"""Serializable text/value row matching Telegram's common settings cell API."""
+	_view_type = "linear_layout"
+
+	def __init__(self, context=None, *_args, **_kwargs):
+		super().__init__(context)
+		self.setOrientation(LinearLayout.HORIZONTAL)
+		self.setGravity(Gravity.CENTER_VERTICAL)
+		self.textView = TextView(context)
+		self.textView.setSingleLine(True)
+		self.textView.setGravity(Gravity.CENTER_VERTICAL)
+		self.valueTextView = TextView(context)
+		self.valueTextView.setSingleLine(True)
+		self.valueTextView.setVisibility(View.GONE)
+		self.imageView = ImageView(context)
+		self.imageView.setVisibility(View.GONE)
+		self.valueImageView = ImageView(context)
+		self.valueImageView.setVisibility(View.GONE)
+		self.canDisable = False
+		self.addView(self.imageView, LinearLayout.LayoutParams(
+			_LayoutParams.WRAP_CONTENT, _LayoutParams.MATCH_PARENT))
+		self.addView(self.textView, LinearLayout.LayoutParams(
+			_LayoutParams.MATCH_PARENT, _LayoutParams.MATCH_PARENT, 1))
+		self.addView(self.valueTextView, LinearLayout.LayoutParams(
+			_LayoutParams.WRAP_CONTENT, _LayoutParams.MATCH_PARENT))
+		self.addView(self.valueImageView, LinearLayout.LayoutParams(
+			_LayoutParams.WRAP_CONTENT, _LayoutParams.MATCH_PARENT))
+		self.needDivider = False
+
+	def setText(self, text, divider=False):
+		if type(divider) is not bool:
+			raise TypeError("divider must be a boolean")
+		self.textView.setText(text)
+		self.valueTextView.setVisibility(View.GONE)
+		self.imageView.setVisibility(View.GONE)
+		self.valueImageView.setVisibility(View.GONE)
+		self.needDivider = divider
+		self._changed(divider=divider)
+
+	def setTextAndValue(self, text, value, *args):
+		if len(args) == 1:
+			animated, divider = False, args[0]
+		elif len(args) == 2:
+			animated, divider = args
+		else:
+			raise TypeError("setTextAndValue expects text, value, divider or animated, divider")
+		if type(animated) is not bool or type(divider) is not bool:
+			raise TypeError("animated and divider must be booleans")
+		self.textView.setText(text)
+		self.valueTextView.setText("" if value is None else value)
+		self.valueTextView.setVisibility(
+			View.VISIBLE if value is not None else View.GONE)
+		self.imageView.setVisibility(View.GONE)
+		self.valueImageView.setVisibility(View.GONE)
+		self.needDivider = divider
+		self._changed(divider=divider)
+
+	def setTextAndIcon(self, text, resource_id, divider):
+		if type(divider) is not bool:
+			raise TypeError("divider must be a boolean")
+		self.textView.setText(text)
+		self.valueTextView.setVisibility(View.GONE)
+		if resource_id:
+			self.valueImageView.setImageResource(resource_id)
+			self.valueImageView.setVisibility(View.VISIBLE)
+		else:
+			self.valueImageView.setVisibility(View.GONE)
+		self.needDivider = divider
+		self._changed(divider=divider)
+
+	def setDivider(self, divider):
+		if type(divider) is not bool:
+			raise TypeError("divider must be a boolean")
+		self.needDivider = divider
+		self._changed(divider=divider)
+
+	def setTextColor(self, color):
+		self.textView.setTextColor(color)
+
+	def setTextValueColor(self, color):
+		self.valueTextView.setTextColor(color)
+
+	def setIcon(self, resource_id):
+		if resource_id:
+			self.imageView.setImageResource(resource_id)
+			self.imageView.setVisibility(View.VISIBLE)
+		else:
+			self.imageView.setVisibility(View.GONE)
+
+	def setColorfulIcon(self, resource_id, color):
+		self.setIcon(resource_id)
+		if resource_id:
+			self.imageView.setBackgroundColor(color)
+
+	def setCanDisable(self, value):
+		if type(value) is not bool:
+			raise TypeError("canDisable must be a boolean")
+		self.canDisable = value
+
+	def setValue(self, value, animated=False):
+		if type(animated) is not bool:
+			raise TypeError("animated must be a boolean")
+		self.valueTextView.setText("" if value is None else value)
+		self.valueTextView.setVisibility(
+			View.VISIBLE if value is not None else View.GONE)
+
+	def getTextView(self):
+		return self.textView
+
+	def getValueTextView(self):
+		return self.valueTextView
+
+	def setEnabled(self, enabled, animators=None):
+		super().setEnabled(enabled)
+		for child in (self.textView, self.valueTextView, self.imageView,
+				self.valueImageView):
+			child.setEnabled(enabled)
+			child.setAlpha(1.0 if enabled or not self.canDisable else 0.5)
+
+	def _serialize_fields(self):
+		return {**super()._serialize_fields(), "divider": self.needDivider}
+
+
 class Button(TextView):
 	_view_type = "button"
 

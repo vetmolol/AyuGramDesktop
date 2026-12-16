@@ -69,12 +69,12 @@ class MetadataTests(unittest.TestCase):
                 'ActionCell = jclass("org.telegram.ui.Cells.TextSettingsCell")\n',
                 encoding="utf-8")
             warnings = inspect_source(path).compatibility_warnings
-            self.assertEqual(len(warnings), 3)
+            self.assertEqual(len(warnings), 1)
             self.assertTrue(any("ProxyListActivity" in warning
                 for warning in warnings))
-            self.assertTrue(any("TextCheckCell" in warning
+            self.assertFalse(any("TextCheckCell" in warning
                 for warning in warnings))
-            self.assertTrue(any("TextSettingsCell" in warning
+            self.assertFalse(any("TextSettingsCell" in warning
                 for warning in warnings))
 
     def test_android_partial_hook_targets_are_reported_without_execution(self):
