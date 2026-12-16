@@ -32,7 +32,7 @@ from android_views import (BackupImageView, Button, CheckBox, ColorStateList,
 	CompoundButton, EditText, FrameLayout, Gravity, HorizontalScrollView,
 	LinearLayout, ScrollView,
 	ImageView, ProgressBar, TextCheckCell, TextSettingsCell, TextView, Toast,
-	VideoView, View, ViewGroup)
+	SeekBar, VideoView, View, ViewGroup)
 
 _java_class_names = {}
 _desktop_resource_names = {}
@@ -8127,6 +8127,7 @@ def install_modules():
 	android_widget.ImageView = ImageView
 	android_widget.LinearLayout = LinearLayout
 	android_widget.ProgressBar = ProgressBar
+	android_widget.SeekBar = SeekBar
 	android_widget.ScrollView = ScrollView
 	android_widget.TextView = TextView
 	android_widget.Toast = Toast

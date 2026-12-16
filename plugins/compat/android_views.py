@@ -732,6 +732,59 @@ class ProgressBar(View):
 			"indeterminate_tint": self.indeterminate_tint}
 
 
+class SeekBar(ProgressBar):
+	_view_type = "seek_bar"
+
+	class OnSeekBarChangeListener:
+		def onProgressChanged(self, seek_bar, progress, from_user):
+			raise NotImplementedError
+
+		def onStartTrackingTouch(self, seek_bar):
+			raise NotImplementedError
+
+		def onStopTrackingTouch(self, seek_bar):
+			raise NotImplementedError
+
+	def __init__(self, context=None, *_args, **_kwargs):
+		super().__init__(context)
+		self.indeterminate = False
+		self.progress_listener = None
+		self.progress_listener_object = None
+
+	def setOnSeekBarChangeListener(self, listener):
+		self.progress_listener = (_listener(listener, "onProgressChanged")
+			if listener else None)
+		self.progress_listener_object = listener
+
+	def setProgress(self, progress):
+		previous = self.progress
+		super().setProgress(progress)
+		if self.progress != previous and self.progress_listener:
+			self.progress_listener(self, self.progress, False)
+
+	def dispatchProgressChange(self, progress):
+		previous = self.progress
+		super().setProgress(progress)
+		if self.progress != previous and self.progress_listener:
+			self.progress_listener(self, self.progress, True)
+
+	def dispatchTrackingStart(self):
+		callback = getattr(self.progress_listener_object,
+			"onStartTrackingTouch", None)
+		if callable(callback):
+			callback(self)
+
+	def dispatchTrackingStop(self):
+		callback = getattr(self.progress_listener_object,
+			"onStopTrackingTouch", None)
+		if callable(callback):
+			callback(self)
+
+	def _serialize_fields(self):
+		return {**super()._serialize_fields(),
+			"progress_listener": self.progress_listener is not None}
+
+
 class VideoView(View):
 	"""Import-compatible Android VideoView placeholder.
 

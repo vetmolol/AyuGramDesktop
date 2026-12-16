@@ -157,6 +157,52 @@ class CustomViewPlugin(BasePlugin):
 			self.runtime.invoke_custom_setting_view_action(
 				"custom_view", 0, [], "long_click")
 
+	def test_seek_bar_serializes_and_routes_user_progress_to_plugin(self):
+		path = self.path.with_name("seek_bar.plugin")
+		path.write_text('''
+from android.widget import LinearLayout, SeekBar
+from base_plugin import BasePlugin
+from ui.settings import Custom
+__id__ = "seek_bar"
+__name__ = "Seek Bar"
+class SeekPlugin(BasePlugin):
+    def create_settings(self):
+        layout = LinearLayout()
+        seek = SeekBar()
+        seek.setMax(20)
+        seek.setProgress(4)
+        plugin = self
+        class Listener(SeekBar.OnSeekBarChangeListener):
+            def onProgressChanged(self, view, progress, from_user):
+                plugin.set_setting("progress", [progress, from_user])
+            def onStartTrackingTouch(self, view):
+                plugin.set_setting("tracking", "start")
+            def onStopTrackingTouch(self, view):
+                plugin.set_setting("tracking", "stop")
+        seek.setOnSeekBarChangeListener(Listener())
+        layout.addView(seek)
+        return [Custom(view=layout)]
+''', encoding="utf-8")
+		self.runtime.load(path)
+		view = self.runtime.settings("seek_bar")[0]["view"]
+		self.assertEqual(view["children"][0]["type"], "seek_bar")
+		self.assertEqual(view["children"][0]["maximum"], 20)
+		self.assertEqual(view["children"][0]["progress"], 4)
+		self.assertTrue(view["children"][0]["progress_listener"])
+		self.assertEqual(self.runtime.invoke_custom_setting_view_action(
+			"seek_bar", 0, [0], "tracking_start"), {"invoked": True})
+		self.assertEqual(self.runtime.invoke_custom_setting_view_action(
+			"seek_bar", 0, [0], "progress", 11), {"invoked": True})
+		self.assertEqual(self.runtime._plugins["seek_bar"][0].get_setting(
+			"progress"), [11, True])
+		self.assertEqual(self.runtime.invoke_custom_setting_view_action(
+			"seek_bar", 0, [0], "tracking_stop"), {"invoked": True})
+		self.assertEqual(self.runtime._plugins["seek_bar"][0].get_setting(
+			"tracking"), "stop")
+		with self.assertRaisesRegex(TypeError, "integer value"):
+			self.runtime.invoke_custom_setting_view_action(
+				"seek_bar", 0, [0], "progress", True)
+
 	def test_scroll_view_callback_receives_native_scroll_geometry(self):
 		path = self.path.with_name("scroll_view.plugin")
 		path.write_text('''

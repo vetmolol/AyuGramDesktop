@@ -1316,6 +1316,7 @@ class PluginRuntime:
                 for index in view_path):
             raise ValueError("Custom setting view path must contain non-negative integers")
         if action not in {"click", "text", "checked", "scroll", "layout",
+                "progress", "tracking_start", "tracking_stop",
                 "factory_click", "factory_long_click"}:
             raise ValueError(f"Unknown custom setting view action: {action}")
         settings_path = self._validate_settings_path(
@@ -1378,6 +1379,25 @@ class PluginRuntime:
                         "Layout actions require [left, top, right, bottom, "
                         "oldLeft, oldTop, oldRight, oldBottom]")
                 view.dispatchLayoutChange(*value)
+                invoked = True
+            elif action == "progress":
+                from android_views import SeekBar
+                if (not isinstance(view, SeekBar)
+                        or isinstance(value, bool) or not isinstance(value, int)):
+                    raise TypeError("Progress actions require a SeekBar and integer value")
+                view.dispatchProgressChange(value)
+                invoked = True
+            elif action == "tracking_start":
+                from android_views import SeekBar
+                if not isinstance(view, SeekBar):
+                    raise TypeError("Tracking actions require a SeekBar")
+                view.dispatchTrackingStart()
+                invoked = True
+            elif action == "tracking_stop":
+                from android_views import SeekBar
+                if not isinstance(view, SeekBar):
+                    raise TypeError("Tracking actions require a SeekBar")
+                view.dispatchTrackingStop()
                 invoked = True
             else:
                 from android_views import EditText

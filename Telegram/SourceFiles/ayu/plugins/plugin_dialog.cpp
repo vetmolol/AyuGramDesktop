@@ -49,8 +49,10 @@
 #include <QtWidgets/QInputDialog>
 #include <QtWidgets/QPushButton>
 #include <QtWidgets/QPlainTextEdit>
+#include <QtWidgets/QProgressBar>
 #include <QtWidgets/QScrollArea>
 #include <QtWidgets/QScrollBar>
+#include <QtWidgets/QSlider>
 #include <QtWidgets/QVBoxLayout>
 #include <QtWidgets/QBoxLayout>
 #include <QtWidgets/QWidget>
@@ -1480,6 +1482,44 @@ private:
 						}
 					}
 					widget = scroll;
+				} else if (type == QStringLiteral("progress_bar")) {
+					auto progress = new QProgressBar(content);
+					const auto maximum = qMax(0,
+						spec.value(QStringLiteral("maximum")).toInt(100));
+					if (spec.value(QStringLiteral("indeterminate")).toBool()) {
+						progress->setRange(0, 0);
+					} else {
+						progress->setRange(0, qMax(1, maximum));
+						progress->setValue(qBound(0,
+							spec.value(QStringLiteral("progress")).toInt(),
+							maximum));
+					}
+					widget = progress;
+				} else if (type == QStringLiteral("seek_bar")) {
+					auto seekBar = new QSlider(Qt::Horizontal, content);
+					const auto maximum = qMax(0,
+						spec.value(QStringLiteral("maximum")).toInt(100));
+					seekBar->setRange(0, maximum);
+					seekBar->setValue(qBound(0,
+						spec.value(QStringLiteral("progress")).toInt(), maximum));
+					if (spec.value(QStringLiteral("progress_listener")).toBool()) {
+						QObject::connect(seekBar, &QSlider::valueChanged, seekBar,
+							[path, invokeCustomView, rowIndex](int progress) {
+								invokeCustomView(rowIndex, path,
+									QStringLiteral("progress"), progress);
+							});
+						QObject::connect(seekBar, &QSlider::sliderPressed, seekBar,
+							[path, invokeCustomView, rowIndex] {
+								invokeCustomView(rowIndex, path,
+									QStringLiteral("tracking_start"));
+							});
+						QObject::connect(seekBar, &QSlider::sliderReleased, seekBar,
+							[path, invokeCustomView, rowIndex] {
+								invokeCustomView(rowIndex, path,
+									QStringLiteral("tracking_stop"));
+							});
+					}
+					widget = seekBar;
 				} else if (type == QStringLiteral("image_view")) {
 					auto image = new QLabel(QStringLiteral("□"), content);
 					image->setAlignment(Qt::AlignCenter);
