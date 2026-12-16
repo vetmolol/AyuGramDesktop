@@ -86,7 +86,7 @@ class DesktopLottieDrawable(DesktopBitmapDrawable):
 		self.frame_rate = 0
 		self.frame_index = 0
 		self._playing = False
-		self._auto_repeat = True
+		self._auto_repeat = False
 		self._callback = None
 		self._content = None
 		self._frame_revision = 0
@@ -118,7 +118,7 @@ class DesktopLottieDrawable(DesktopBitmapDrawable):
 			invalidate(self)
 
 	def start(self):
-		if self._auto_repeat and self.frame_index == self.frames_count - 1:
+		if self.frame_index == self.frames_count - 1:
 			self.setFrame(0)
 		self._playing = True
 		self._notify_callback()

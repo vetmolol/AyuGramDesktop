@@ -386,12 +386,19 @@ public:
 			_lottieRequestRevision = -1;
 		}
 		_lottieSize = QSize(int(*width), int(*height));
+		const auto playing = spec.value(QStringLiteral("playing")).toBool(false);
+		const auto repeat = spec.value(QStringLiteral("repeat")).toBool(false);
+		if (playing && !_lottiePlaying && !repeat
+			&& _lottieFrame + 1 >= _lottieFrames
+			&& _lottieRequestRevision == *frameRevision) {
+			_lottieFrame = 0;
+		}
 		if (_lottieRequestRevision != *frameRevision) {
 			_lottieFrame = int(*frame % _lottieFrames);
 			_lottieRequestRevision = *frameRevision;
 		}
-		_lottieRepeat = spec.value(QStringLiteral("repeat")).toBool(true);
-		_lottiePlaying = spec.value(QStringLiteral("playing")).toBool(false);
+		_lottieRepeat = repeat;
+		_lottiePlaying = playing;
 		_source = renderLottieFrame();
 		if (_lottiePlaying) {
 			_lottieTimer.start(qMax(1, 1000 / qMax(1, _lottieRate)));

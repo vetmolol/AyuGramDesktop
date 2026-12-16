@@ -308,8 +308,9 @@ class Probe(BasePlugin):
             view.setImageDrawable(drawable)
             descriptor = view._serialize_fields()["image_drawable"]
             self.assertEqual(descriptor["lottie"],
-				base64.b64encode(source.read_bytes()).decode("ascii"))
+                base64.b64encode(source.read_bytes()).decode("ascii"))
             self.assertFalse(descriptor["playing"])
+            self.assertFalse(descriptor["repeat"])
             drawable.playAnimation()
             self.assertTrue(updates[-1]["image_drawable"]["playing"])
             drawable.stopAnimation()
