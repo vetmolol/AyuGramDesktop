@@ -35,12 +35,14 @@ class AndroidUtilsTests(unittest.TestCase):
                     "tags": {"title": "sample", "artist": "artist"}},
                 "streams": [{"codec_type": "video", "width": 640,
                     "height": 360, "bit_rate": "1200",
-                    "side_data_list": [{"rotation": 90}]}],
+                    "side_data_list": [{"rotation": 90}]},
+                    {"codec_type": "audio", "codec_name": "aac"}],
             }
             with patch("android_telegram.shutil.which",
-                    side_effect=["ffprobe", "ffmpeg"]), patch(
+                    side_effect=["ffprobe", "ffmpeg", "ffmpeg"]), patch(
                     "android_telegram.subprocess.run", side_effect=[
                         SimpleNamespace(stdout=json.dumps(probe)),
+                        SimpleNamespace(stdout=png.getvalue()),
                         SimpleNamespace(stdout=png.getvalue())]) as run:
                 retriever = MediaMetadataRetriever()
                 retriever.setDataSource(str(path))
@@ -56,10 +58,20 @@ class AndroidUtilsTests(unittest.TestCase):
                     MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION), "90")
                 self.assertEqual(retriever.extractMetadata(
                     MediaMetadataRetriever.METADATA_KEY_MIMETYPE), "video/mp4")
+                self.assertEqual(retriever.extractMetadata(
+                    MediaMetadataRetriever.METADATA_KEY_NUM_TRACKS), "2")
                 frame = retriever.getFrameAtTime()
                 self.assertEqual((frame.getWidth(), frame.getHeight()), (3, 2))
                 frame.recycle()
-                self.assertEqual(run.call_count, 2)
+                frame = retriever.getScaledFrameAtTime(0,
+                    MediaMetadataRetriever.OPTION_CLOSEST, 3, 2)
+                self.assertEqual((frame.getWidth(), frame.getHeight()), (3, 2))
+                self.assertEqual(frame._require_image().getpixel((0, 0)),
+                    (255, 0, 0))
+                frame.recycle()
+                self.assertEqual(run.call_count, 3)
+                with self.assertRaises(ValueError):
+                    retriever.getFrameAtTime(0, 9)
                 retriever.release()
                 with self.assertRaises(RuntimeError):
                     retriever.extractMetadata(

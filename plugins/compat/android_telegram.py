@@ -7590,6 +7590,11 @@ class _DesktopExifInterface:
 
 class _DesktopMediaMetadataRetriever:
 	"""Read common media metadata and a preview frame through FFmpeg tools."""
+	OPTION_PREVIOUS_SYNC = 0
+	OPTION_NEXT_SYNC = 1
+	OPTION_CLOSEST_SYNC = 2
+	OPTION_CLOSEST = 3
+	METADATA_KEY_CD_TRACK_NUMBER = 0
 	METADATA_KEY_ALBUM = 1
 	METADATA_KEY_ARTIST = 2
 	METADATA_KEY_AUTHOR = 3
@@ -7600,11 +7605,36 @@ class _DesktopMediaMetadataRetriever:
 	METADATA_KEY_YEAR = 8
 	METADATA_KEY_DURATION = 9
 	METADATA_KEY_NUM_TRACKS = 10
+	METADATA_KEY_WRITER = 11
 	METADATA_KEY_MIMETYPE = 12
+	METADATA_KEY_ALBUMARTIST = 13
+	METADATA_KEY_DISC_NUMBER = 14
+	METADATA_KEY_COMPILATION = 15
+	METADATA_KEY_HAS_AUDIO = 16
+	METADATA_KEY_HAS_VIDEO = 17
 	METADATA_KEY_VIDEO_WIDTH = 18
 	METADATA_KEY_VIDEO_HEIGHT = 19
 	METADATA_KEY_BITRATE = 20
+	METADATA_KEY_TIMED_TEXT_LANGUAGES = 21
+	METADATA_KEY_IS_DRM = 22
+	METADATA_KEY_LOCATION = 23
 	METADATA_KEY_VIDEO_ROTATION = 24
+	METADATA_KEY_CAPTURE_FRAMERATE = 25
+	METADATA_KEY_HAS_IMAGE = 26
+	METADATA_KEY_IMAGE_COUNT = 27
+	METADATA_KEY_IMAGE_PRIMARY = 28
+	METADATA_KEY_IMAGE_WIDTH = 29
+	METADATA_KEY_IMAGE_HEIGHT = 30
+	METADATA_KEY_IMAGE_ROTATION = 31
+	METADATA_KEY_VIDEO_FRAME_COUNT = 32
+	METADATA_KEY_EXIF_OFFSET = 33
+	METADATA_KEY_EXIF_LENGTH = 34
+	METADATA_KEY_COLOR_STANDARD = 35
+	METADATA_KEY_COLOR_TRANSFER = 36
+	METADATA_KEY_COLOR_RANGE = 37
+	METADATA_KEY_SAMPLERATE = 38
+	METADATA_KEY_XMP_OFFSET = 41
+	METADATA_KEY_XMP_LENGTH = 42
 
 	def __init__(self):
 		self._path = None
@@ -7635,6 +7665,8 @@ class _DesktopMediaMetadataRetriever:
 			values[key.lower()] = str(value)
 		for key, value in (video.get("tags") or {}).items():
 			values.setdefault(key.lower(), str(value))
+		values["num_tracks"] = str(len(streams))
+		values["mime_type"] = mimetypes.guess_type(path, strict=False)[0] or ""
 		if format_data.get("duration") is not None:
 			values["duration_ms"] = str(round(float(format_data["duration"]) * 1000))
 		elif video.get("duration") is not None:
@@ -7646,9 +7678,6 @@ class _DesktopMediaMetadataRetriever:
 		if format_data.get("bit_rate") is not None:
 			values.setdefault("bitrate", str(format_data["bit_rate"]))
 		if video.get("codec_type"):
-			format_name = (format_data.get("format_name") or "").lower()
-			values["mime_type"] = ("video/mp4" if "mp4" in format_name
-				or "mov" in format_name else str(video.get("codec_name", "")))
 			rotation = video.get("tags", {}).get("rotate")
 			if rotation is None:
 				for side_data in video.get("side_data_list", []):
@@ -7673,7 +7702,8 @@ class _DesktopMediaMetadataRetriever:
 			self.METADATA_KEY_TITLE: "title",
 			self.METADATA_KEY_YEAR: "year",
 			self.METADATA_KEY_DURATION: "duration_ms",
-			self.METADATA_KEY_NUM_TRACKS: "track",
+			self.METADATA_KEY_NUM_TRACKS: "num_tracks",
+			self.METADATA_KEY_WRITER: "writer",
 			self.METADATA_KEY_MIMETYPE: "mime_type",
 			self.METADATA_KEY_VIDEO_WIDTH: "width",
 			self.METADATA_KEY_VIDEO_HEIGHT: "height",
@@ -7681,14 +7711,18 @@ class _DesktopMediaMetadataRetriever:
 			self.METADATA_KEY_VIDEO_ROTATION: "rotation",
 		}.get(key, "__unsupported__"))
 
-	def getFrameAtTime(self, timeUs=0, option=0):
+	def getFrameAtTime(self, timeUs=0, option=OPTION_PREVIOUS_SYNC):
 		if self._path is None:
 			raise RuntimeError("Media data source has not been set")
+		if isinstance(timeUs, bool) or not isinstance(timeUs, (int, float)):
+			raise TypeError("frame time must be in microseconds")
+		if isinstance(option, bool) or option not in {
+				self.OPTION_PREVIOUS_SYNC, self.OPTION_NEXT_SYNC,
+				self.OPTION_CLOSEST_SYNC, self.OPTION_CLOSEST}:
+			raise ValueError("unsupported frame selection option")
 		ffmpeg = shutil.which("ffmpeg")
 		if not ffmpeg:
 			return None
-		if isinstance(timeUs, bool) or not isinstance(timeUs, (int, float)):
-			raise TypeError("frame time must be in microseconds")
 		args = [ffmpeg, "-v", "error"]
 		if timeUs > 0:
 			args.extend(("-ss", str(float(timeUs) / 1_000_000)))
@@ -7702,6 +7736,20 @@ class _DesktopMediaMetadataRetriever:
 		with Image.open(BytesIO(result.stdout)) as image:
 			image.load()
 			return _DesktopBitmap(image.copy())
+
+	def getScaledFrameAtTime(self, timeUs, option, dstWidth, dstHeight):
+		for value, name in ((dstWidth, "dstWidth"), (dstHeight, "dstHeight")):
+			if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
+				raise ValueError(f"{name} must be a positive integer")
+		frame = self.getFrameAtTime(timeUs, option)
+		if frame is None:
+			return None
+		from PIL import Image, ImageOps
+		image = frame._require_image()
+		scaled = ImageOps.contain(image, (dstWidth, dstHeight),
+			method=Image.Resampling.LANCZOS).copy()
+		frame.recycle()
+		return _DesktopBitmap(scaled)
 
 	def release(self):
 		self._path = None
