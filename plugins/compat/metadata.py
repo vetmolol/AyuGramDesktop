@@ -44,7 +44,7 @@ UNSUPPORTED_IMPORTS = {
 	"android.os": "Handler and Looper have Desktop shims; other Android OS services are unavailable.",
 	"android.view": "Android View support is partial; some widgets and listeners are bridged to Qt.",
 	"android.widget": "Android widget support is partial; some widgets and listeners are bridged to Qt.",
-	"androidx": "AndroidX APIs are unavailable in the Desktop runtime.",
+	"androidx": "AndroidX support is partial: ContextCompat.getDrawable and NestedScrollView are bridged; ContextCompat.getColor and other AndroidX APIs are unavailable.",
 	"com.exteragram.messenger.plugins.ui": "PluginSettingsActivity opens the native Desktop plugin settings panel; Android activity lifecycle and navigation APIs are unavailable.",
 	"com.exteragram": "ExteraGram APIs outside the bridged plugins package are unavailable.",
 	"dalvik.system": "The Android Dalvik runtime is unavailable on Desktop.",

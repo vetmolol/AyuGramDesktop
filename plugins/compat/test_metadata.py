@@ -127,6 +127,19 @@ class MetadataTests(unittest.TestCase):
                 encoding="utf-8")
             self.assertEqual(inspect_source(path).compatibility_warnings, [])
 
+    def test_androidx_warning_identifies_the_bridged_subset(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "androidx_plugin.plugin"
+            path.write_text(
+                'from androidx.core.content import ContextCompat\n'
+                '__id__ = "androidx_plugin"\n__name__ = "AndroidX Plugin"\n',
+                encoding="utf-8")
+            warnings = inspect_source(path).compatibility_warnings
+            self.assertEqual(len(warnings), 1)
+            self.assertIn("ContextCompat.getDrawable", warnings[0])
+            self.assertIn("NestedScrollView", warnings[0])
+            self.assertIn("ContextCompat.getColor", warnings[0])
+
     def test_plugin_settings_activity_import_reports_desktop_limit(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "plugin_activity.plugin"
