@@ -7903,6 +7903,8 @@ def install_modules():
 
 	messenger.MessageObject = _DesktopMessageObject
 	messenger.R = _DesktopResourceTable("org.telegram.messenger")
+	from client_utils import _DesktopDispatchQueue
+	messenger.DispatchQueue = _DesktopDispatchQueue
 	messenger.Utilities = SimpleNamespace(
 		Callback=_UtilitiesCallback,
 		pluginsQueue=_DesktopPluginsController.pluginsQueue)

@@ -1232,6 +1232,18 @@ class Plugin(BasePlugin):
         self.assertEqual(plugin.get_setting("mime_types"), [
             "image/jpeg", "jpg", "MP4", True, True, None])
 
+    def test_account_dispatch_queue_has_telegram_class_identity(self):
+        from android_telegram import install_modules
+        from client_utils import get_queue_by_name
+
+        install_modules()
+        from org.telegram.messenger import DispatchQueue
+
+        queue = get_queue_by_name("stageQueue")
+        self.assertIsInstance(queue, DispatchQueue)
+        self.assertTrue(queue.postRunnable(
+            lambda: queue.isDispatchThread()).result(timeout=3))
+
     def test_chaquopy_dynamic_proxy_import_paths(self):
         plugin = self._plugin('''
 from base_plugin import BasePlugin
