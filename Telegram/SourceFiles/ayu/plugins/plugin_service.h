@@ -87,6 +87,8 @@ QString DisplayShortNumber(int account, qint64 peerId, qint64 messageId,
 // Deliver observational update hooks without blocking Telegram's update loop.
 void DispatchHook(const QString &kind, int account, QString eventName,
 	QJsonValue payload);
+bool QueryCommandSuggestions(Main::Session &session, const QString &text,
+	std::function<void(QJsonObject)> callback);
 [[nodiscard]] bool HasIntentHandlers();
 bool DispatchIntent(const QString &url, std::function<void(QJsonObject)> callback);
 bool QueryPillStack(std::function<void(QJsonObject)> callback);

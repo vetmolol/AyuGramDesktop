@@ -2309,6 +2309,16 @@ void HistoryWidget::initFieldAutocomplete() {
 				session().api().finishForwarding(prepareSendAction({}));
 			}
 		},
+		.sendPluginCommand = [=](QString command) {
+			if (_peer) {
+				sendTextWithTags(
+					{ command, TextWithTags::Tags() },
+					false,
+					{},
+					nullptr,
+					true);
+			}
+		},
 		.processShortcut = processShortcut,
 		.moderateKeyActivateCallback = [=](int key) {
 			const auto context = [=](FullMsgId itemId) {

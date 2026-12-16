@@ -1776,6 +1776,57 @@ class PluginRuntime:
                 raise ValueError(f"Unsupported plugin UI transform: {event_name!r}")
             from client_utils import account_scope
             from hook_utils import find_class
+            if event_name == "command_suggestions":
+                text = payload.get("text")
+                if not isinstance(text, str) or not text.startswith(".") \
+                        or len(text) > 256:
+                    raise TypeError(
+                        "command_suggestions requires a dot-prefixed string")
+                target = find_class(
+                    "org.telegram.ui.Adapters.MentionsAdapter")
+                if target is None:
+                    raise RuntimeError(
+                        "Desktop command-suggestion adapter is unavailable")
+                from android_telegram import _JavaString, _MutableVector
+                from android_utils import dispatch_ui_callback
+                from desktop_effects import collect_effects
+                adapter = target()
+                # The adapter is a worker-owned data object. Its scheduled
+                # callback only updates that object, so complete zero-delay
+                # callbacks before returning the result to the Qt host.
+                with collect_effects() as effects:
+                    with account_scope(account):
+                        adapter.searchUsernameOrHashtag(
+                            _JavaString(text), 0, _MutableVector(), False, False)
+                for effect in effects:
+                    if effect.get("type") == "schedule_ui_callback" \
+                            and effect.get("delay_ms") == 0:
+                        dispatch_ui_callback(effect.get("callback_id"))
+
+                def strings(values, limit):
+                    if not isinstance(values, (list, tuple)):
+                        return []
+                    result = []
+                    for value in values[:limit]:
+                        value = value.toString() if hasattr(value, "toString") else str(value)
+                        result.append(value[:512])
+                    return result
+
+                commands = strings(adapter.searchResultCommands, 100)
+                help_text = strings(adapter.searchResultCommandsHelp, 100)
+                results = []
+                for index, command in enumerate(commands):
+                    if not command.startswith(".") or len(command) > 128:
+                        continue
+                    results.append({"command": command,
+                        "help": help_text[index] if index < len(help_text) else ""})
+                owner = getattr(target, "_target", target)
+                plugins = [plugin.id for plugin, _module_name in self._plugins.values()
+                    if any(handle.owner is owner
+                        and handle.name == "searchUsernameOrHashtag"
+                        for handle in getattr(plugin, "_method_hook_handles", ()))]
+                return {"commands": results, "plugins": plugins,
+                    "visible": bool(adapter.delegate.panelVisible)}
             if event_name == "peer_name":
                 name = payload.get("name")
                 if not isinstance(name, str) or len(name) > 4096:

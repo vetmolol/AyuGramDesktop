@@ -89,11 +89,16 @@ public:
 		QString command;
 		ChooseMethod method = ChooseMethod::ByEnter;
 	};
+	struct PluginCommandChosen {
+		QString command;
+		ChooseMethod method = ChooseMethod::ByEnter;
+	};
 	using StickerChosen = FileChosen;
 	enum class Type {
 		Mentions,
 		Hashtags,
 		BotCommands,
+		PluginCommands,
 		Stickers,
 	};
 
@@ -130,6 +135,7 @@ public:
 	[[nodiscard]] rpl::producer<MentionChosen> mentionChosen() const;
 	[[nodiscard]] rpl::producer<HashtagChosen> hashtagChosen() const;
 	[[nodiscard]] rpl::producer<BotCommandChosen> botCommandChosen() const;
+	[[nodiscard]] rpl::producer<PluginCommandChosen> pluginCommandChosen() const;
 	[[nodiscard]] rpl::producer<StickerChosen> stickerChosen() const;
 	[[nodiscard]] rpl::producer<Type> choosingProcesses() const;
 
@@ -142,16 +148,19 @@ private:
 	struct StickerSuggestion;
 	struct MentionRow;
 	struct BotCommandRow;
+	struct PluginCommandSuggestion;
 
 	using HashtagRows = std::vector<QString>;
 	using BotCommandRows = std::vector<BotCommandRow>;
 	using StickerRows = std::vector<StickerSuggestion>;
 	using MentionRows = std::vector<MentionRow>;
+	using PluginCommandRows = std::vector<PluginCommandSuggestion>;
 
 	void animationCallback();
 	void hideFinish();
 
 	void updateFiltered(bool resetScroll = false);
+	void requestPluginCommandSuggestions(const QString &query);
 	void recount(bool resetScroll = false);
 	[[nodiscard]] StickerRows getStickerSuggestions();
 	void createEphemeralHint(QRect rect);
@@ -197,6 +206,9 @@ private:
 	Ui::Animations::Simple _opacityAnimation;
 	rpl::event_stream<> _refreshRequests;
 	rpl::event_stream<> _stickersUpdateRequests;
+	PluginCommandRows _pluginCommands;
+	QString _pluginQuery;
+	int _pluginQueryGeneration = 0;
 
 	Fn<bool(int)> _moderateKeyActivateCallback;
 
@@ -214,6 +226,7 @@ struct FieldAutocompleteDescriptor {
 	Fn<void(FileChosen&&)> stickerChosen;
 	Fn<void(TextWithTags)> setText;
 	Fn<void(QString)> sendBotCommand;
+	Fn<void(QString)> sendPluginCommand;
 	Fn<void(QString)> processShortcut;
 	Fn<bool(int)> moderateKeyActivateCallback;
 };

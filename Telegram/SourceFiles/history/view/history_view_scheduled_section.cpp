@@ -446,6 +446,23 @@ void ScheduledWidget::setupComposeControls() {
 		listSendBotCommand(command, FullMsgId());
 	}, lifetime());
 
+	_composeControls->sendPluginCommandRequests(
+	) | rpl::on_next([=](const QString &command) {
+		const auto field = _composeControls->fieldForMention();
+		if (!field) {
+			return;
+		}
+		auto cursor = field->textCursor();
+		const auto text = field->getTextWithTags().text;
+		auto start = cursor.position();
+		while (start > 0 && !text.at(start - 1).isSpace()) --start;
+		auto end = cursor.position();
+		while (end < text.size() && !text.at(end).isSpace()) ++end;
+		cursor.setPosition(start);
+		cursor.setPosition(end, QTextCursor::KeepAnchor);
+		cursor.insertText(command + ' ');
+	}, lifetime());
+
 	const auto saveEditMsgRequestId = lifetime().make_state<mtpRequestId>(0);
 	_composeControls->editRequests(
 	) | rpl::on_next([=](auto data) {

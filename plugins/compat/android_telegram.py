@@ -3352,6 +3352,9 @@ class _JavaObject:
 
 
 class _JavaString(str):
+	def toString(self):
+		return str(self)
+
 	def length(self):
 		return len(self.encode("utf-16-le")) // 2
 
@@ -4248,6 +4251,55 @@ class _DesktopChatMessageCell:
 	@staticmethod
 	def measureTime(message_object):
 		return message_object.messageOwner.views
+
+
+class _DesktopMentionsDelegate:
+	"""Capture the visibility update used by plugin command suggestions."""
+
+	def __init__(self):
+		self.panelVisible = False
+
+	def needChangePanelVisibility(self, visible):
+		self.panelVisible = bool(visible)
+
+
+class _DesktopMentionsAdapter:
+	"""Synthetic Android adapter used by the desktop command-suggestion bridge."""
+
+	searchResultCommands = None
+	searchResultCommandsHelp = None
+	delegate = None
+	__java_method_overloads__ = {
+		"searchUsernameOrHashtag": ({
+			"return": "void",
+			"parameters": (
+				"java.lang.CharSequence",
+				"int",
+				"java.util.ArrayList",
+				"boolean",
+				"boolean",
+			),
+		},),
+	}
+
+	def __init__(self):
+		self.searchResultCommands = _MutableVector()
+		self.searchResultCommandsHelp = _MutableVector()
+		self.delegate = _DesktopMentionsDelegate()
+		self._lastSearch = ""
+		self._notifyCount = 0
+
+	def searchUsernameOrHashtag(
+			self,
+			text,
+			_scope,
+			_recipients,
+			_check_username,
+			_check_hashtag):
+		self._lastSearch = str(text)
+
+	def notifyDataSetChanged(self):
+		self._notifyCount += 1
 
 
 class _DesktopImageLocation:
@@ -7971,6 +8023,7 @@ def install_modules():
 	browser = package("org.telegram.messenger.browser")
 	tgnet = package("org.telegram.tgnet")
 	ui = package("org.telegram.ui")
+	adapters = package("org.telegram.ui.Adapters")
 	stories = package("org.telegram.ui.Stories")
 	stories_recorder = package("org.telegram.ui.Stories.recorder")
 	actionbar = package("org.telegram.ui.ActionBar")
@@ -7984,6 +8037,8 @@ def install_modules():
 	browser.Browser = _Browser
 	telegram.tgnet = tgnet
 	telegram.ui = ui
+	ui.Adapters = adapters
+	adapters.MentionsAdapter = _DesktopMentionsAdapter
 	ui.Stories = stories
 	stories.recorder = stories_recorder
 	stories_recorder.ButtonWithCounterView = _DesktopButtonWithCounterView
@@ -8481,7 +8536,7 @@ def install_modules():
 	elyxcore.gen2 = gen2
 	elyxcore.mvel_execute = mvel_execute
 	return ("org", "org.telegram", "org.telegram.messenger", "org.telegram.tgnet",
-		"org.telegram.ui", "org.telegram.ui.Stories",
+		"org.telegram.ui", "org.telegram.ui.Adapters", "org.telegram.ui.Stories",
 		"org.telegram.ui.Stories.recorder", "org.telegram.ui.ActionBar", "java", "java.lang",
 		"java.util", "java.io", "java.net",
 		"java.chaquopy", "java.chaquopy.dynamic_proxy",

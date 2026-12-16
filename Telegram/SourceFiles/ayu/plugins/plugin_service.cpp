@@ -1387,6 +1387,35 @@ bool HookMayExist(const QString &kind, const QString &eventName) {
 	return Instance()->mayHaveHook(kind, eventName);
 }
 
+bool QueryCommandSuggestions(
+		Main::Session &session,
+		const QString &text,
+		std::function<void(QJsonObject)> callback) {
+	if (text.size() > 256 || !text.startsWith(QLatin1Char('.'))) {
+		return false;
+	}
+	auto accountIndex = -1;
+	for (const auto &entry : session.account().domain().accounts()) {
+		if (entry.account.get() == &session.account()) {
+			accountIndex = entry.index;
+			break;
+		}
+	}
+	if (accountIndex < 0) {
+		return false;
+	}
+	const auto manager = Instance();
+	if (!manager->active()
+		|| !manager->mayHaveHook(QStringLiteral("ui_transform"),
+			QStringLiteral("command_suggestions"))) {
+		return false;
+	}
+	return manager->pluginHook(QStringLiteral("ui_transform"),
+		QStringLiteral("command_suggestions"), accountIndex,
+		QJsonObject{{QStringLiteral("text"), text}}, QJsonValue(),
+		std::move(callback));
+}
+
 QString DisplayPeerName(
 		int account,
 		qint64 peerId,

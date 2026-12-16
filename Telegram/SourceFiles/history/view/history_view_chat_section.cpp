@@ -1753,6 +1753,16 @@ void ChatWidget::setupComposeControls() {
 		session().api().finishForwarding(prepareSendAction({}));
 	}, lifetime());
 
+	_composeControls->sendPluginCommandRequests(
+	) | rpl::on_next([=](const QString &command) {
+		sendTextWithTags(
+			{ command, TextWithTags::Tags() },
+			false,
+			{},
+			nullptr,
+			true);
+	}, lifetime());
+
 	const auto saveEditMsgRequestId = lifetime().make_state<mtpRequestId>(0);
 	_composeControls->editRequests(
 	) | rpl::on_next([=](auto data) {

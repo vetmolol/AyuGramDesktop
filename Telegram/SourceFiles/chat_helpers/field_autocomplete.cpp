@@ -20,6 +20,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "chat_helpers/tabbed_selector.h" // ChatHelpers::FileChosen.
 #include "core/application.h"
 #include "core/core_settings.h"
+#include "ayu/plugins/plugin_service.h"
 #include "data/business/data_shortcut_messages.h"
 #include "data/components/recent_inline_bots.h"
 #include "data/components/top_peers.h"
@@ -61,6 +62,9 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "styles/style_widgets.h"
 
 #include <QtWidgets/QApplication>
+#include <QtCore/QJsonArray>
+#include <QtCore/QJsonObject>
+#include <QtCore/QPointer>
 
 // AyuGram includes
 #include "ayu/ayu_settings.h"
@@ -133,6 +137,8 @@ public:
 		-> rpl::producer<FieldAutocomplete::HashtagChosen>;
 	[[nodiscard]] auto botCommandChosen() const
 		-> rpl::producer<FieldAutocomplete::BotCommandChosen>;
+	[[nodiscard]] auto pluginCommandChosen() const
+		-> rpl::producer<FieldAutocomplete::PluginCommandChosen>;
 	[[nodiscard]] auto stickerChosen() const
 		-> rpl::producer<FieldAutocomplete::StickerChosen>;
 	[[nodiscard]] rpl::producer<ScrollTo> scrollToRequested() const;
@@ -207,6 +213,7 @@ private:
 	rpl::event_stream<FieldAutocomplete::MentionChosen> _mentionChosen;
 	rpl::event_stream<FieldAutocomplete::HashtagChosen> _hashtagChosen;
 	rpl::event_stream<FieldAutocomplete::BotCommandChosen> _botCommandChosen;
+	rpl::event_stream<FieldAutocomplete::PluginCommandChosen> _pluginCommandChosen;
 	rpl::event_stream<FieldAutocomplete::StickerChosen> _stickerChosen;
 	rpl::event_stream<ScrollTo> _scrollToRequested;
 	rpl::event_stream<QRect> _ephemeralIconHovered;
@@ -248,6 +255,12 @@ struct FieldAutocomplete::BotCommandRow {
 	Ui::PeerUserpicView userpic;
 	Ui::Text::String descriptionText;
 	bool ephemeral = false;
+	bool pluginCommand = false;
+};
+
+struct FieldAutocomplete::PluginCommandSuggestion {
+	QString command;
+	QString description;
 };
 
 FieldAutocomplete::FieldAutocomplete(
@@ -346,6 +359,11 @@ auto FieldAutocomplete::botCommandChosen() const
 	return _inner->botCommandChosen();
 }
 
+auto FieldAutocomplete::pluginCommandChosen() const
+-> rpl::producer<FieldAutocomplete::PluginCommandChosen> {
+	return _inner->pluginCommandChosen();
+}
+
 auto FieldAutocomplete::stickerChosen() const
 -> rpl::producer<FieldAutocomplete::StickerChosen> {
 	return _inner->stickerChosen();
@@ -361,6 +379,8 @@ auto FieldAutocomplete::choosingProcesses() const
 			? Type::Mentions
 			: !_hrows.empty()
 			? Type::Hashtags
+			: _type == Type::PluginCommands
+			? Type::PluginCommands
 			: !_brows.empty()
 			? Type::BotCommands
 			: !_srows.empty()
@@ -422,6 +442,10 @@ void FieldAutocomplete::showFiltered(
 		type = Type::BotCommands;
 		plainQuery = base::StringViewMid(query, 1);
 		break;
+	case '.':
+		type = Type::PluginCommands;
+		plainQuery = base::StringViewMid(query, 1);
+		break;
 	}
 	const auto resetScroll = (_type != type || _filter != plainQuery);
 	if (resetScroll) {
@@ -429,8 +453,44 @@ void FieldAutocomplete::showFiltered(
 		_filter = TextUtilities::RemoveAccents(plainQuery.toString());
 	}
 	_addInlineBots = addInlineBots;
+	if (type == Type::PluginCommands && _pluginQuery != query) {
+		requestPluginCommandSuggestions(query);
+	}
 
 	updateFiltered(resetScroll);
+}
+
+void FieldAutocomplete::requestPluginCommandSuggestions(
+		const QString &query) {
+	_pluginQuery = query;
+	const auto generation = ++_pluginQueryGeneration;
+	const auto weak = QPointer<FieldAutocomplete>(this);
+	_pluginCommands.clear();
+	if (!Ayu::Plugins::QueryCommandSuggestions(*_session, query,
+			[weak, generation](QJsonObject response) {
+		if (!weak || generation != weak->_pluginQueryGeneration
+			|| weak->_type != Type::PluginCommands) {
+			return;
+		}
+		const auto result = response.value(QStringLiteral("result")).toObject();
+		for (const auto &value : result.value(
+				QStringLiteral("commands")).toArray()) {
+			const auto object = value.toObject();
+			auto command = object.value(
+				QStringLiteral("command")).toString();
+			if (!command.startsWith(QLatin1Char('.'))
+				|| command.size() > 128) {
+				continue;
+			}
+			weak->_pluginCommands.push_back({
+				command.mid(1),
+				object.value(QStringLiteral("help")).toString().left(512),
+			});
+		}
+		weak->updateFiltered(true);
+	})) {
+		_pluginQuery.clear();
+	}
 }
 
 void FieldAutocomplete::showStickers(EmojiPtr emoji) {
@@ -682,6 +742,18 @@ void FieldAutocomplete::updateFiltered(bool resetScroll) {
 				continue;
 			}
 			hrows.push_back(tag);
+		}
+	} else if (_type == Type::PluginCommands) {
+		for (const auto &suggestion : _pluginCommands) {
+			if (!suggestion.command.startsWith(_filter, Qt::CaseInsensitive)) {
+				continue;
+			}
+			brows.push_back({
+				.user = _session->user(),
+				.command = suggestion.command,
+				.description = suggestion.description,
+				.pluginCommand = true,
+			});
 		}
 	} else if (_type == Type::BotCommands) {
 		const auto listAllSuggestions = _filter.isEmpty();
@@ -1422,7 +1494,9 @@ void FieldAutocomplete::Inner::paintRows(QPainter &p, QRect clip) {
 				width(),
 				st::mentionPhotoSize);
 
-			const auto commandText = '/' + toHighlight;
+			const auto commandText = row.pluginCommand
+				? (QStringLiteral(".") + row.command)
+				: ('/' + toHighlight);
 
 			p.setPen(selected ? st::mentionNameFgOver : st::mentionNameFg);
 			p.setFont(st::semiboldFont);
@@ -1626,6 +1700,14 @@ bool FieldAutocomplete::Inner::chooseAtIndex(
 		}
 	} else if (!_brows->empty()) {
 		if (index < _brows->size()) {
+			const auto &row = _brows->at(index);
+			if (row.pluginCommand) {
+				_pluginCommandChosen.fire({
+					QStringLiteral(".") + row.command,
+					method,
+				});
+				return true;
+			}
 			const auto user = _brows->at(index).user;
 			const auto &command = _brows->at(index).command;
 			const auto commandString = u"/%1%2"_q.arg(
@@ -1799,6 +1881,9 @@ int FieldAutocomplete::Inner::rowsCount() const {
 }
 
 bool FieldAutocomplete::Inner::commandsWithUsername() const {
+	if (_parent->_type == FieldAutocomplete::Type::PluginCommands) {
+		return false;
+	}
 	const auto botStatus = BotStatusFor(_parent->chat(), _parent->channel());
 	return (botStatus != Data::BotStatus::NoBots)
 		|| (_parent->filter().indexOf('@') > 0);
@@ -2012,6 +2097,11 @@ auto FieldAutocomplete::Inner::botCommandChosen() const
 	return _botCommandChosen.events();
 }
 
+auto FieldAutocomplete::Inner::pluginCommandChosen() const
+-> rpl::producer<FieldAutocomplete::PluginCommandChosen> {
+	return _pluginCommandChosen.events();
+}
+
 auto FieldAutocomplete::Inner::stickerChosen() const
 -> rpl::producer<FieldAutocomplete::StickerChosen> {
 	return _stickerChosen.events();
@@ -2055,6 +2145,7 @@ void InitFieldAutocomplete(
 	}, raw->lifetime());
 
 	const auto sendCommand = descriptor.sendBotCommand;
+	const auto sendPluginCommand = descriptor.sendPluginCommand;
 	const auto setText = descriptor.setText;
 
 	raw->hashtagChosen(
@@ -2088,6 +2179,23 @@ void InitFieldAutocomplete(
 			processShortcut(data.command.mid(1));
 		}
 	}, raw->lifetime());
+	raw->pluginCommandChosen(
+	) | rpl::on_next([=](FieldAutocomplete::PluginCommandChosen data) {
+		using Method = FieldAutocompleteChooseMethod;
+		if (data.method != Method::ByTab && sendPluginCommand) {
+			sendPluginCommand(data.command);
+			return;
+		}
+		auto cursor = field->textCursor();
+		const auto text = field->getTextWithTags().text;
+		auto start = cursor.position();
+		while (start > 0 && !text.at(start - 1).isSpace()) --start;
+		auto end = cursor.position();
+		while (end < text.size() && !text.at(end).isSpace()) ++end;
+		cursor.setPosition(start);
+		cursor.setPosition(end, QTextCursor::KeepAnchor);
+		cursor.insertText(data.command + ' ');
+	}, raw->lifetime());
 
 	raw->setModerateKeyActivateCallback(
 		std::move(descriptor.moderateKeyActivateCallback));
@@ -2115,6 +2223,22 @@ void InitFieldAutocomplete(
 
 	const auto check = [=] {
 		auto parsed = ParseMentionHashtagBotCommandQuery(field, features());
+		if (parsed.query.isEmpty()) {
+			const auto text = field->getTextWithTags().text;
+			const auto cursor = field->textCursor();
+			if (!cursor.hasSelection()) {
+				auto start = cursor.position();
+				while (start > 0 && !text.at(start - 1).isSpace()) {
+					--start;
+				}
+				const auto token = text.mid(start, cursor.position() - start);
+				if (features().autocompleteCommands
+					&& token.startsWith('.')
+					&& token.size() <= 256) {
+					parsed.query = token;
+				}
+			}
+		}
 		if (parsed.query.isEmpty()) {
 		} else if (parsed.query[0] == '#'
 			&& cRecentWriteHashtags().isEmpty()

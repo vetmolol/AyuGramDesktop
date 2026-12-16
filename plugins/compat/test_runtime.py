@@ -3294,6 +3294,66 @@ class Plugin(BasePlugin):
             3, {"number": 12_000})
         self.assertEqual(result, {"text": "12K", "plugins": []})
 
+    def test_ui_command_suggestions_dispatches_mentions_adapter_method_hook(self):
+        path = self.plugin("command_suggestions", '''
+from android_utils import run_on_ui_thread
+from base_plugin import BasePlugin, MethodHook
+from hook_utils import find_class, jarray
+from java.util import ArrayList, Arrays
+
+class CommandHook(MethodHook):
+    def __init__(self):
+        self.AdapterClass = find_class(
+            "org.telegram.ui.Adapters.MentionsAdapter").getClass()
+        self.StringClass = find_class("java.lang.String").getClass()
+        self.commands = self.AdapterClass.getDeclaredField(
+            "searchResultCommands")
+        self.help = self.AdapterClass.getDeclaredField(
+            "searchResultCommandsHelp")
+        self.delegate = self.AdapterClass.getDeclaredField("delegate")
+
+    def before_hooked_method(self, param):
+        text = str(param.args[0].toString()).lower()
+        adapter = param.thisObject
+        def update():
+            matches = [".members"] if ".members".startswith(text) else []
+            self.commands.set(adapter, ArrayList(Arrays.asList(
+                jarray(self.StringClass)(matches))))
+            self.help.set(adapter, ArrayList(Arrays.asList(
+                jarray(self.StringClass)(["Show member count"]
+                    if matches else []))))
+            adapter.notifyDataSetChanged()
+            delegate = self.delegate.get(adapter)
+            if delegate:
+                delegate.needChangePanelVisibility(bool(matches))
+        run_on_ui_thread(update)
+
+class Plugin(BasePlugin):
+    def on_plugin_load(self):
+        self.AdapterClass = find_class(
+            "org.telegram.ui.Adapters.MentionsAdapter").getClass()
+        target = self.AdapterClass.getDeclaredMethod(
+            "searchUsernameOrHashtag",
+            find_class("java.lang.CharSequence").getClass(),
+            find_class("java.lang.Integer").TYPE,
+            find_class("java.util.ArrayList").getClass(),
+            find_class("java.lang.Boolean").TYPE,
+            find_class("java.lang.Boolean").TYPE)
+        self.hook_method(target, CommandHook(), priority=10)
+''')
+        self.runtime.load(path)
+        result = self.runtime.dispatch_event_hook("ui_transform",
+            "command_suggestions", 2, {"text": ".memb"})
+        self.assertEqual(result, {"commands": [{"command": ".members",
+            "help": "Show member count"}], "plugins": ["command_suggestions"],
+            "visible": True})
+
+    def test_ui_command_suggestions_without_hook_returns_empty(self):
+        result = self.runtime.dispatch_event_hook("ui_transform",
+            "command_suggestions", 2, {"text": ".memb"})
+        self.assertEqual(result, {"commands": [], "plugins": [],
+            "visible": False})
+
     def test_registered_update_and_request_hooks_are_dispatched_in_priority_order(self):
         path = self.plugin("event_hooks", '''
 from base_plugin import BasePlugin, HookResult

@@ -2313,6 +2313,10 @@ rpl::producer<QString> ComposeControls::sendCommandRequests() const {
 	return _sendCommandRequests.events();
 }
 
+rpl::producer<QString> ComposeControls::sendPluginCommandRequests() const {
+	return _sendPluginCommandRequests.events();
+}
+
 rpl::producer<MessageToEdit> ComposeControls::editRequests() const {
 	auto toValue = rpl::map([=] { return _header->queryToEdit(); });
 	auto filter = rpl::filter([=] {
@@ -3581,6 +3585,9 @@ void ComposeControls::initFieldAutocomplete() {
 		.setText = [=](TextWithTags text) { setText(text); },
 		.sendBotCommand = [=](QString command) {
 			_sendCommandRequests.fire_copy(command);
+		},
+		.sendPluginCommand = [=](QString command) {
+			_sendPluginCommandRequests.fire_copy(command);
 		},
 		.processShortcut = (_processShortcut
 			? Fn<void(QString)>([=](QString shortcut) {

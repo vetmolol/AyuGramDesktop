@@ -40,6 +40,12 @@ def java_class(clazz):
 
     if isinstance(clazz, _JavaClassReflection):
         return clazz
+    if clazz is bool:
+        return _JavaClassReflection(bool, "boolean")
+    if clazz is int:
+        return _JavaClassReflection(int, "int")
+    if clazz is float:
+        return _JavaClassReflection(float, "double")
     primitives = {
         "boolean": (bool, "boolean"),
         "byte": (int, "byte"),
