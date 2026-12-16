@@ -579,6 +579,11 @@ class Probe(BasePlugin):
         self.assertEqual(seen, ["payload", "run", "view"])
         callback = Callback3Return(lambda instance, name, *args: (name, args))
         self.assertEqual(callback.run(object(), "work", [1, 2]), ("work", (1, 2)))
+        class Instance:
+            def SUPER_work(self, first, second):
+                return first + second
+        broken = Callback3Return(lambda *_args: (_ for _ in ()).throw(ValueError("hook error")))
+        self.assertEqual(broken.run(Instance(), "work", [4, 5]), 9)
 
 
 if __name__ == "__main__":
