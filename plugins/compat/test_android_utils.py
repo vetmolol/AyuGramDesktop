@@ -19,9 +19,11 @@ from extera_utils import lifecycle
 
 class AndroidUtilsTests(unittest.TestCase):
     def test_media_metadata_retriever_reads_metadata_and_preview(self):
-        from android_telegram import install_modules
+        from android_telegram import install_modules, jclass
         install_modules()
-        from android.media import MediaMetadataRetriever
+        MediaMetadataRetriever = jclass("android.media.MediaMetadataRetriever")
+        self.assertEqual(MediaMetadataRetriever.getName(),
+            "android.media.MediaMetadataRetriever")
         from PIL import Image
         with tempfile.TemporaryDirectory() as temp_dir:
             path = Path(temp_dir, "sample.mp4")
