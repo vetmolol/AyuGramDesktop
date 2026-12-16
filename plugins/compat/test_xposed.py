@@ -1212,6 +1212,26 @@ class Plugin(BasePlugin):
         self.assertEqual(plugin.get_setting("java_sdk_imports"), [
             True, True, [0, 127, -128], "_JavaArray", True, [0, 0, 0]])
 
+    def test_android_webkit_mime_type_map_matches_common_sdk_lookups(self):
+        plugin = self._plugin('''
+from android.webkit import MimeTypeMap
+from base_plugin import BasePlugin
+class Plugin(BasePlugin):
+    def on_plugin_load(self):
+        mime_types = MimeTypeMap.getSingleton()
+        self.set_setting("mime_types", [
+            mime_types.getMimeTypeFromExtension(".JPG"),
+            mime_types.getExtensionFromMimeType("image/jpeg"),
+            mime_types.getFileExtensionFromUrl(
+                "https://example.test/a%20b.MP4?download=1"),
+            mime_types.hasExtension("mp4"),
+            mime_types.hasMimeType("video/mp4"),
+            mime_types.getMimeTypeFromExtension("unknown-extension"),
+        ])
+''')
+        self.assertEqual(plugin.get_setting("mime_types"), [
+            "image/jpeg", "jpg", "MP4", True, True, None])
+
     def test_chaquopy_dynamic_proxy_import_paths(self):
         plugin = self._plugin('''
 from base_plugin import BasePlugin

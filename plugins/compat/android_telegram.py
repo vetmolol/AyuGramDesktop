@@ -7,6 +7,7 @@ import json
 import tempfile
 import inspect
 import io
+import mimetypes
 import threading
 import contextvars
 import gc
@@ -7018,6 +7019,50 @@ class _DesktopUri:
 		return self._value
 
 
+class _DesktopMimeTypeMap:
+	_instance = None
+
+	@classmethod
+	def getSingleton(cls):
+		if cls._instance is None:
+			cls._instance = cls()
+		return cls._instance
+
+	@staticmethod
+	def getMimeTypeFromExtension(extension):
+		if not isinstance(extension, str):
+			return None
+		extension = extension.strip().lstrip(".").casefold()
+		if not extension or any(char in extension for char in "/\\?#"):
+			return None
+		return mimetypes.guess_type(
+			"file." + extension, strict=False)[0]
+
+	@staticmethod
+	def getExtensionFromMimeType(mime_type):
+		if not isinstance(mime_type, str):
+			return None
+		extension = mimetypes.guess_extension(
+			mime_type.partition(";")[0].strip().casefold(), strict=False)
+		return extension[1:] if extension else None
+
+	@classmethod
+	def hasExtension(cls, extension):
+		return cls.getMimeTypeFromExtension(extension) is not None
+
+	@classmethod
+	def hasMimeType(cls, mime_type):
+		return cls.getExtensionFromMimeType(mime_type) is not None
+
+	@staticmethod
+	def getFileExtensionFromUrl(url):
+		if not isinstance(url, str):
+			return ""
+		path = urllib.parse.unquote(urllib.parse.urlparse(url).path)
+		name = path.rsplit("/", 1)[-1]
+		return name.rsplit(".", 1)[1] if "." in name else ""
+
+
 class _DesktopHttpConnection:
 	HTTP_OK = 200
 	HTTP_NOT_FOUND = 404
@@ -8088,6 +8133,7 @@ def install_modules():
 	android_text_method = package("android.text.method")
 	android_net = package("android.net")
 	android_net_nsd = package("android.net.nsd")
+	android_webkit = package("android.webkit")
 	androidx = package("androidx")
 	androidx_core = package("androidx.core")
 	androidx_core_content = package("androidx.core.content")
@@ -8114,6 +8160,7 @@ def install_modules():
 	android.text.method = android_text_method
 	android.net = android_net
 	android_net.nsd = android_net_nsd
+	android.webkit = android_webkit
 	androidx.core = androidx_core
 	androidx_core.content = androidx_core_content
 	androidx_core.widget = androidx_core_widget
@@ -8179,6 +8226,7 @@ def install_modules():
 	android_media.MediaPlayer = _DesktopMediaPlayer
 	android_media.AudioManager = _DesktopAudioManager
 	android_net.Uri = _DesktopUri
+	android_webkit.MimeTypeMap = _DesktopMimeTypeMap
 	android_net_nsd.NsdManager = NsdManager
 	android_net_nsd.NsdServiceInfo = NsdServiceInfo
 	android_content.ClipData = _DesktopClipboard
