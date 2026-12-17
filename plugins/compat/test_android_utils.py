@@ -466,10 +466,11 @@ class AndroidUtilsTests(unittest.TestCase):
     def test_common_android_visual_api_shims(self):
         from android_telegram import install_modules
         install_modules()
-        from android.graphics import Color, PorterDuff
-        from android.graphics.drawable import GradientDrawable, RippleDrawable
+        from android.graphics import Color, PorterDuff, Rect
+        from android.graphics.drawable import (
+            GradientDrawable, LayerDrawable, PaintDrawable, RippleDrawable)
         from android.os import Build
-        from android.text import SpannableString, TextUtils
+        from android.text import SpannableString, SpannableStringBuilder, TextUtils
         from android.text.style import StrikethroughSpan
         from android.view import MotionEvent
         from android.widget import ImageView
@@ -479,6 +480,8 @@ class AndroidUtilsTests(unittest.TestCase):
         self.assertEqual(Color.parseColor("#e0e0e0"), 0xFFE0E0E0)
         self.assertEqual(Color.BLUE, 0xFF0000FF)
         self.assertEqual(PorterDuff.Mode.SRC_IN, 5)
+        rect = Rect(2, 3, 10, 15)
+        self.assertEqual((rect.width(), rect.height()), (8, 12))
         shape = GradientDrawable()
         shape.setShape(GradientDrawable.RECTANGLE)
         shape.setColor(Color.WHITE)
@@ -494,12 +497,32 @@ class AndroidUtilsTests(unittest.TestCase):
         view.setBackground(ripple)
         self.assertEqual(view.serialize()["background"]["content"]["type"],
             "GradientDrawable")
+        layer = LayerDrawable([shape, GradientDrawable()])
+        layer.setLayerInset(1, 1, 2, 3, 4)
+        layer.setLayerHeight(1, 2)
+        layer.setLayerGravity(1, 0x50)
+        view.setBackground(layer)
+        self.assertEqual(view.serialize()["background"]["layers"][0]["type"],
+            "GradientDrawable")
+        self.assertEqual(view.serialize()["background"]["insets"],
+            {"1": [1, 2, 3, 4]})
+        self.assertEqual(view.serialize()["background"]["heights"], {"1": 2})
+        self.assertEqual(view.serialize()["background"]["gravities"],
+            {"1": 0x50})
+        paint = PaintDrawable(Color.RED)
+        paint.setIntrinsicWidth(2)
+        self.assertEqual(View._drawable_descriptor(paint), {
+            "type": "PaintDrawable", "color": Color.RED,
+            "intrinsic_width": 2, "intrinsic_height": -1})
         view.setBackgroundColor(Color.BLUE)
         self.assertIsNone(view.serialize()["background"])
         text = SpannableString("old new")
         span = StrikethroughSpan()
         text.setSpan(span, 0, 3, SpannableString.SPAN_EXCLUSIVE_EXCLUSIVE)
         self.assertEqual(text.getSpans(0, 3, StrikethroughSpan), [span])
+        builder = SpannableStringBuilder("old")
+        self.assertIs(builder.append(" new"), builder)
+        self.assertEqual(builder.toString(), "old new")
         self.assertEqual(TextUtils.TruncateAt.END, "end")
         self.assertEqual(MotionEvent.ACTION_CANCEL, 3)
         self.assertEqual(Build.MANUFACTURER, "AyuGram")
@@ -513,6 +536,27 @@ class AndroidUtilsTests(unittest.TestCase):
         self.assertEqual(image.translation_y, 10.0)
         image.setBackground(shape)
         self.assertEqual(image.serialize()["background"]["color"], Color.WHITE)
+
+    def test_exteragram_item_options_shows_action_dialog(self):
+        from android_telegram import install_modules
+        from client_utils import set_default_account
+        from desktop_effects import collect_effects
+        from plugin_settings import bind_plugin
+
+        install_modules()
+        from org.telegram.ui.Components import ItemOptions
+
+        class Plugin:
+            id = "item_options_smoke"
+
+        plugin = Plugin()
+        set_default_account(0)
+        with bind_plugin(plugin), collect_effects() as effects:
+            options = ItemOptions.makeOptions()
+            options.setOnTopOfScrim().add(0, "Copy", lambda: None).show()
+        self.assertEqual(effects[0]["type"], "alert_dialog")
+        self.assertEqual(effects[0]["buttons"], [
+            {"which": 0, "text": "Copy", "role": "item"}])
 
     def test_android_bottom_sheet_facade_renders_custom_view(self):
         from android_telegram import install_modules
@@ -878,6 +922,13 @@ class AndroidUtilsTests(unittest.TestCase):
         self.assertIsNone(dispatch_ui_callback(effects[0]["callback_id"]))
         self.assertEqual(seen, ["done"])
         self.assertFalse(handle.cancelled)
+
+    def test_android_utils_callback_forwards_java_run_argument(self):
+        from android_utils import Callback
+        seen = []
+        callback = Callback(seen.append)
+        callback.run("value")
+        self.assertEqual(seen, ["value"])
 
     def test_ui_thread_dispatch_discards_callback_return_value(self):
         with collect_effects() as effects:

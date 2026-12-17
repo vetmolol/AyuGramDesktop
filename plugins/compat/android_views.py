@@ -266,7 +266,8 @@ class View:
 			return None
 		result = {"type": drawable.__class__.__name__}
 		for key in ("shape", "color", "colors", "orientation", "stroke",
-				"corner_radius", "corner_radii"):
+				"corner_radius", "corner_radii", "intrinsic_width",
+				"intrinsic_height"):
 			value = getattr(drawable, key, None)
 			if value is not None:
 				result[key] = list(value) if isinstance(value, tuple) else value
@@ -278,6 +279,14 @@ class View:
 			result["color"] = _color(color)
 			result["content"] = View._drawable_descriptor(drawable.content)
 			result["mask"] = View._drawable_descriptor(drawable.mask)
+		elif drawable.__class__.__name__ == "LayerDrawable":
+			result["layers"] = [View._drawable_descriptor(item)
+				for item in drawable.layers]
+			for key, values in (("insets", drawable.insets),
+					("heights", drawable.heights), ("widths", drawable.widths),
+					("gravities", drawable.gravities)):
+				if values:
+					result[key] = {str(index): value for index, value in values.items()}
 		return result
 
 	def onMeasure(self, width_measure_spec, height_measure_spec):

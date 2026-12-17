@@ -2105,6 +2105,48 @@ class _DesktopPluginSettingsActivity:
 		self.plugin_id = plugin_id
 
 
+class _DesktopItemOptions:
+	"""Choice-menu subset used by plugins that rely on Telegram ItemOptions."""
+
+	def __init__(self, _container=None, _resource_provider=None, _anchor=None):
+		self.items = []
+		self.on_top_of_scrim = False
+
+	@classmethod
+	def makeOptions(cls, container=None, resource_provider=None, anchor=None):
+		return cls(container, resource_provider, anchor)
+
+	def setOnTopOfScrim(self, *_args):
+		self.on_top_of_scrim = True
+		return self
+
+	def add(self, _icon, text, *args):
+		if not isinstance(text, str):
+			raise TypeError("ItemOptions text must be a string")
+		if not args:
+			raise TypeError("ItemOptions.add requires an action callback")
+		callback = args[-1]
+		callback = getattr(callback, "run", callback)
+		if not callable(callback):
+			raise TypeError("ItemOptions action must be callable or Runnable")
+		self.items.append((text, callback))
+		return self
+
+	def show(self):
+		if not self.items:
+			return None
+		from client_utils import get_last_fragment
+		from ui.alert import AlertDialogBuilder
+		fragment = get_last_fragment()
+		context = fragment.getParentActivity() if fragment else None
+		builder = AlertDialogBuilder(context)
+		builder.set_title("Actions")
+		callbacks = [callback for _text, callback in self.items]
+		builder.set_items([text for text, _callback in self.items],
+			lambda _dialog, index: callbacks[index]())
+		return builder.show()
+
+
 class _DesktopUniversalFragment:
 	"""Importable subset of ExteraGram's delegate-backed fragment contract."""
 
@@ -4084,6 +4126,55 @@ class _AndroidDrawable:
 			self.content = content
 			self.mask = mask
 
+	class PaintDrawable:
+		def __init__(self, color=0):
+			self.color = int(color) & 0xFFFFFFFF
+			self.intrinsic_width = -1
+			self.intrinsic_height = -1
+
+		def setIntrinsicWidth(self, width):
+			self.intrinsic_width = int(width)
+
+		def setIntrinsicHeight(self, height):
+			self.intrinsic_height = int(height)
+
+	class LayerDrawable:
+		def __init__(self, layers):
+			self.layers = list(layers)
+			if any(layer is None for layer in self.layers):
+				raise TypeError("LayerDrawable layers cannot be None")
+			self.insets = {}
+			self.heights = {}
+			self.widths = {}
+			self.gravities = {}
+
+		def _index(self, index):
+			if isinstance(index, bool) or not isinstance(index, int):
+				raise TypeError("layer index must be an integer")
+			if not 0 <= index < len(self.layers):
+				raise IndexError("LayerDrawable index out of range")
+			return index
+
+		def setLayerInset(self, index, left, top, right, bottom):
+			index = self._index(index)
+			self.insets[index] = [int(value) for value in
+				(left, top, right, bottom)]
+
+		def setLayerHeight(self, index, height):
+			self.heights[self._index(index)] = int(height)
+
+		def setLayerWidth(self, index, width):
+			self.widths[self._index(index)] = int(width)
+
+		def setLayerGravity(self, index, gravity):
+			self.gravities[self._index(index)] = int(gravity)
+
+		def getNumberOfLayers(self):
+			return len(self.layers)
+
+		def getDrawable(self, index):
+			return self.layers[self._index(index)]
+
 
 class _AndroidSpannableString(str):
 	SPAN_EXCLUSIVE_EXCLUSIVE = 0x21
@@ -4100,6 +4191,42 @@ class _AndroidSpannableString(str):
 
 	def removeSpan(self, span):
 		self.spans = [entry for entry in self.spans if entry[0] is not span]
+
+	def getSpans(self, start, end, span_type):
+		return [span for span, span_start, span_end, _flags in self.spans
+			if span_start < end and span_end > start and isinstance(span, span_type)]
+
+
+class _AndroidSpannableStringBuilder:
+	SPAN_EXCLUSIVE_EXCLUSIVE = 0x21
+
+	def __init__(self, value=""):
+		self._text = str(value)
+		self.spans = []
+
+	def __str__(self):
+		return self._text
+
+	def __repr__(self):
+		return repr(self._text)
+
+	def __len__(self):
+		return len(self._text)
+
+	def __getitem__(self, index):
+		return self._text[index]
+
+	def toString(self):
+		return self._text
+
+	def append(self, value):
+		self._text += str(value)
+		return self
+
+	def setSpan(self, span, start, end, flags):
+		if not 0 <= start <= end <= len(self._text):
+			raise IndexError("span range is outside text")
+		self.spans.append((span, int(start), int(end), int(flags)))
 
 	def getSpans(self, start, end, span_type):
 		return [span for span, span_start, span_end, _flags in self.spans
@@ -4126,6 +4253,16 @@ class _AndroidTextStyle:
 	class StrikethroughSpan:
 		pass
 
+	class UnderlineSpan:
+		pass
+
+	class ForegroundColorSpan:
+		def __init__(self, color):
+			self.color = int(color) & 0xFFFFFFFF
+
+		def getForegroundColor(self):
+			return self.color
+
 	class URLSpan:
 		def __init__(self, url):
 			self.url = str(url)
@@ -4139,6 +4276,16 @@ class _AndroidTextStyle:
 
 		def getStyle(self):
 			return self.style
+
+
+class _AndroidMovementMethod:
+	_instance = None
+
+	@classmethod
+	def getInstance(cls):
+		if cls._instance is None:
+			cls._instance = cls()
+		return cls._instance
 
 
 class _AndroidMotionEvent:
@@ -4163,6 +4310,21 @@ class _AndroidBuild:
 		SDK_INT = 0
 
 
+class _AndroidRect:
+	def __init__(self, left=0, top=0, right=0, bottom=0):
+		self.set(left, top, right, bottom)
+
+	def set(self, left, top, right, bottom):
+		self.left, self.top, self.right, self.bottom = map(
+			int, (left, top, right, bottom))
+
+	def width(self):
+		return self.right - self.left
+
+	def height(self):
+		return self.bottom - self.top
+
+
 class _AndroidProcess:
 	@staticmethod
 	def myPid():
@@ -4172,6 +4334,17 @@ class _AndroidProcess:
 	def killProcess(_pid):
 		raise NotImplementedError(
 			"Android process termination is unavailable on AyuGram Desktop")
+
+
+class _AndroidEnvironment:
+	DIRECTORY_DOWNLOADS = "Downloads"
+
+	@staticmethod
+	def getExternalStoragePublicDirectory(directory_type):
+		if directory_type != _AndroidEnvironment.DIRECTORY_DOWNLOADS:
+			raise NotImplementedError(
+				"Only the public Downloads directory is available on Desktop")
+		return _DesktopFile(os.path.join(os.path.expanduser("~"), "Downloads"))
 
 
 class _DesktopContextCompat:
@@ -8074,6 +8247,7 @@ def install_modules():
 	actionbar.BottomSheet = _DesktopBottomSheet
 	components.LayoutHelper = _DesktopLayoutHelper
 	components.UItem = _DesktopUItem
+	components.ItemOptions = _DesktopItemOptions
 	components.EffectsTextView = TextView
 	components.BulletinFactory = _DesktopBulletinFactory
 	components.BackupImageView = BackupImageView
@@ -8279,6 +8453,7 @@ def install_modules():
 	tgnet.RequestDelegate = RequestDelegate
 	java = package("java")
 	java.jint = _JavaInteger
+	java.jlong = _JavaLong
 	java_lang = package("java.lang")
 	java.lang = java_lang
 	java_lang.Boolean = _JavaBoolean
@@ -8447,24 +8622,33 @@ def install_modules():
 		fromHtml=lambda value, *_args: str(value),
 		FROM_HTML_MODE_LEGACY=0,
 	)
-	android_text_method.LinkMovementMethod = SimpleNamespace(
-		getInstance=lambda: object())
+	android_text_method.LinkMovementMethod = type(
+		"LinkMovementMethod", (_AndroidMovementMethod,), {})
+	android_text_method.ArrowKeyMovementMethod = type(
+		"ArrowKeyMovementMethod", (_AndroidMovementMethod,), {})
 	android_graphics.BitmapFactory = _DesktopBitmapFactory
 	android_graphics.Bitmap = _DesktopBitmap
 	android_graphics.Matrix = _DesktopMatrix
+	android_graphics.Rect = _AndroidRect
 	android_graphics.Typeface = _DesktopTypeface
 	android_graphics.Color = _AndroidColor
 	android_graphics.PorterDuff = _AndroidPorterDuff
 	android_graphics_drawable.GradientDrawable = _AndroidDrawable.GradientDrawable
+	android_graphics_drawable.LayerDrawable = _AndroidDrawable.LayerDrawable
+	android_graphics_drawable.PaintDrawable = _AndroidDrawable.PaintDrawable
 	android_graphics_drawable.RippleDrawable = _AndroidDrawable.RippleDrawable
 	android_graphics.drawable = android_graphics_drawable
 	android_text.SpannableString = _AndroidSpannableString
+	android_text.SpannableStringBuilder = _AndroidSpannableStringBuilder
 	android_text.TextUtils = _AndroidTextUtils
 	android_text_style.StrikethroughSpan = _AndroidTextStyle.StrikethroughSpan
+	android_text_style.UnderlineSpan = _AndroidTextStyle.UnderlineSpan
+	android_text_style.ForegroundColorSpan = _AndroidTextStyle.ForegroundColorSpan
 	android_text_style.URLSpan = _AndroidTextStyle.URLSpan
 	android_text_style.StyleSpan = _AndroidTextStyle.StyleSpan
 	android_os.Build = _AndroidBuild
 	android_os.Process = _AndroidProcess
+	android_os.Environment = _AndroidEnvironment
 	androidx_core_widget.NestedScrollView = ScrollView
 	android_media.ExifInterface = _DesktopExifInterface
 	android_media.MediaMetadataRetriever = _DesktopMediaMetadataRetriever

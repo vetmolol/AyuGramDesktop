@@ -1188,7 +1188,7 @@ class Plugin(BasePlugin):
     def test_java_sdk_dynamic_proxy_and_byte_array_imports(self):
         plugin = self._plugin('''
 from base_plugin import BasePlugin
-from java import dynamic_proxy, jarray, jbyte
+from java import dynamic_proxy, jarray, jbyte, jint, jlong
 class Callback:
     def ready(self): raise NotImplementedError
 class Plugin(BasePlugin):
@@ -1200,6 +1200,8 @@ class Plugin(BasePlugin):
         listener = Listener()
         listener.ready()
         raw = jarray(jbyte)([0, 127, -128])
+        int_value = jint(42)
+        long_value = jlong(2 ** 40)
         invalid_byte = False
         try: jarray(jbyte)([128])
         except ValueError: invalid_byte = True
@@ -1207,10 +1209,13 @@ class Plugin(BasePlugin):
         self.set_setting("java_sdk_imports", [
             isinstance(listener, Callback), listener.called,
             list(raw), type(raw).__name__, invalid_byte, list(defaults),
+            type(int_value).__name__, int(int_value),
+            type(long_value).__name__, int(long_value),
         ])
 ''')
         self.assertEqual(plugin.get_setting("java_sdk_imports"), [
-            True, True, [0, 127, -128], "_JavaArray", True, [0, 0, 0]])
+            True, True, [0, 127, -128], "_JavaArray", True, [0, 0, 0],
+            "_JavaInteger", 42, "_JavaLong", 2 ** 40])
 
     def test_android_webkit_mime_type_map_matches_common_sdk_lookups(self):
         plugin = self._plugin('''

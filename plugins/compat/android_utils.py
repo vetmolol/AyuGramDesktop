@@ -128,6 +128,14 @@ class R(_Listener):
 	__call__ = run
 
 
+class Callback(_Listener):
+	"""Runnable callback adapter compatible with exteraGram's helper API."""
+	def run(self, *args):
+		return self.callback(*args)
+
+	__call__ = run
+
+
 class OnClickListener(_Listener):
 	"""Python-backed desktop counterpart of View.OnClickListener."""
 	def onClick(self, view):
@@ -158,7 +166,7 @@ def __getattr__(name):
 	if name.startswith("__"):
 		raise AttributeError(name)
 	if name in {"run_on_ui_thread", "run_on_ui_thread_async", "log", "copy_to_clipboard",
-			"R", "OnClickListener", "OnLongClickListener"}:
+			"R", "Callback", "OnClickListener", "OnLongClickListener"}:
 		return globals()[name]
 	raise NotImplementedError(
 		f"android_utils.{name} requires Android and is unavailable in AyuGram Desktop"
