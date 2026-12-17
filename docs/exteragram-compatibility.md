@@ -93,9 +93,12 @@ Status below is tied to current source evidence, not metadata inspection alone.
   hook. Its `ChatActivity.onTransitionAnimationEnd` hook also registers and
   receives the worker's account-scoped peer context when dispatched through
   `chat_transition`; the worker emits the two scheduled UI effects expected by
-  its callback. This validates plugin loading, both hook installations, and
-  the worker event paths. It does not validate native Qt rendering or a click
-  from the running client. Its other
+  its callback. In the packaged Release worker, both context-menu entries
+  registered, invoking Cutify on a synthetic outgoing message emitted an
+  account-bound `edit_message` effect and success bulletin, and invoking Undo
+  emitted an `edit_message` effect restoring the original text. Callback cleanup
+  and worker shutdown also succeeded. These checks use a synthetic message and
+  do not send a Telegram request or verify native Qt menu rendering. Its other
   `org.telegram`, `com.exteragram`, `java.util`, Telegram `TLRPC`, plugin UI,
   Android utility, and client utility paths are not thereby proven compatible.
 - `py-sato/Privacy-Cleaner/privacy_cleaner.plugin` (version `0.3.0`, upstream
