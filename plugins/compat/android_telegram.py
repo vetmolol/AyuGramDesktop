@@ -5836,6 +5836,27 @@ class _DesktopWindowManager:
 		return _DesktopDisplay()
 
 
+class _DesktopWindow:
+	class LayoutParams:
+		FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS = 0x80000000
+		FLAG_TRANSLUCENT_STATUS = 0x04000000
+		MATCH_PARENT = -1
+		WRAP_CONTENT = -2
+		def __init__(self): self.width = self.WRAP_CONTENT; self.height = self.WRAP_CONTENT; self.flags = 0
+	def __init__(self): self._decor_view = None; self._flags = 0; self._status_color = 0; self._navigation_color = 0; self._attributes = self.LayoutParams()
+	def getDecorView(self): return self._decor_view
+	def setDecorView(self, view): self._decor_view = view
+	def addFlags(self, flags): self._flags |= int(flags)
+	def clearFlags(self, flags): self._flags &= ~int(flags)
+	def getAttributes(self): return self._attributes
+	def setAttributes(self, attributes): self._attributes = attributes
+	def setStatusBarColor(self, color): self._status_color = int(color)
+	def getStatusBarColor(self): return self._status_color
+	def setNavigationBarColor(self, color): self._navigation_color = int(color)
+	def getNavigationBarColor(self): return self._navigation_color
+	def setFlags(self, flags, mask): self._flags = (self._flags & ~int(mask)) | (int(flags) & int(mask))
+
+
 class _DesktopResourceId(int):
 	"""Integer-compatible Android resource id retaining its drawable name."""
 	def __new__(cls, namespace, resource_type, name):
@@ -7682,7 +7703,7 @@ class _DesktopApplication:
 class _DesktopActivity(_DesktopApplication):
 	RESULT_OK = -1
 	RESULT_CANCELED = 0
-	def __init__(self): self._content_view = None; self._finishing = False; self._fragment_manager = None
+	def __init__(self): self._content_view = None; self._finishing = False; self._fragment_manager = None; self._window = _DesktopWindow()
 	def onCreate(self, *_args): return None
 	def onStart(self): return None
 	def onResume(self): return None
@@ -7697,6 +7718,7 @@ class _DesktopActivity(_DesktopApplication):
 	def isDestroyed(self): return self._finishing
 	def getApplication(self): return self
 	def getApplicationContext(self): return self
+	def getWindow(self): return self._window
 	def getFragmentManager(self):
 		if self._fragment_manager is None: self._fragment_manager = _DesktopFragmentManager(self)
 		return self._fragment_manager
@@ -11689,6 +11711,7 @@ def install_modules():
 	android_content.ClipboardManager = _DesktopClipboard.Manager
 	android_content.Context = _AndroidContext
 	android_view.WindowManager = _DesktopWindowManager
+	android_view.Window = _DesktopWindow
 	android_content.SharedPreferences = _DesktopSharedPreferences
 	android_content.Intent = _DesktopIntent
 	com = package("com")

@@ -311,6 +311,19 @@ class AndroidUtilsTests(unittest.TestCase):
         self.assertTrue(surface.isValid()); self.assertIsInstance(surface, Surface)
         texture_view = TextureView(); self.assertIsNotNone(texture_view.getSurfaceTexture())
 
+    def test_android_activity_window_facade(self):
+        from android_telegram import install_modules
+        install_modules()
+        from android.app import Activity
+        from android.view import Window
+
+        activity = Activity(); window = activity.getWindow()
+        self.assertIsInstance(window, Window)
+        window.addFlags(Window.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS)
+        window.setStatusBarColor(0xff000001); window.setNavigationBarColor(0xff000002)
+        self.assertEqual(window.getStatusBarColor(), 0xff000001)
+        self.assertEqual(window.getNavigationBarColor(), 0xff000002)
+
     def test_android_media_format_and_codec_buffers(self):
         from android_telegram import install_modules
         install_modules()
