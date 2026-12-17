@@ -288,6 +288,22 @@ class AndroidUtilsTests(unittest.TestCase):
         rect = RectF(1, 2, 4, 6)
         self.assertEqual((rect.width(), rect.height()), (3.0, 4.0))
 
+    def test_android_media_format_and_codec_buffers(self):
+        from android_telegram import install_modules
+        install_modules()
+        from android.media import MediaCodec, MediaFormat
+
+        fmt = MediaFormat.createVideoFormat("video/av01", 320, 240)
+        fmt.setInteger("frame-rate", 30)
+        self.assertTrue(fmt.containsKey("mime"))
+        self.assertEqual(fmt.getInteger("width"), 320)
+        codec = MediaCodec.createDecoderByType("video/av01")
+        codec.configure(fmt, None, None, 0); codec.start()
+        buf = codec.getInputBuffer(codec.dequeueInputBuffer(0))
+        buf.put(b"abc"); self.assertEqual(buf.array(), b"abc")
+        info = MediaCodec.BufferInfo(); self.assertEqual(codec.dequeueOutputBuffer(info, 0), -1)
+        codec.release()
+
     def test_android_intent_extras_use_bundle_semantics(self):
         from android_telegram import install_modules
         install_modules()

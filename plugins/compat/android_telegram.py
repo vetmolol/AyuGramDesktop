@@ -7360,6 +7360,53 @@ class _DesktopMediaCodecInfo:
 		return self.CodecCapabilities(mime)
 
 
+class _DesktopByteBuffer:
+	def __init__(self, capacity=0): self._data = bytearray(int(capacity)); self._position = 0; self._limit = len(self._data)
+	@classmethod
+	def allocate(cls, capacity): return cls(capacity)
+	def capacity(self): return len(self._data)
+	def position(self, value=None):
+		if value is None: return self._position
+		self._position = max(0, min(int(value), self._limit)); return self
+	def limit(self, value=None):
+		if value is None: return self._limit
+		self._limit = max(0, min(int(value), len(self._data))); self._position = min(self._position, self._limit); return self
+	def remaining(self): return self._limit - self._position
+	def clear(self): self._position = 0; self._limit = len(self._data); return self
+	def flip(self): self._limit = self._position; self._position = 0; return self
+	def rewind(self): self._position = 0; return self
+	def put(self, value, offset=0, length=None):
+		payload = bytes(value)
+		if length is not None: payload = payload[int(offset):int(offset) + int(length)]
+		end = self._position + len(payload)
+		if end > len(self._data): self._data.extend(b"\0" * (end - len(self._data)))
+		self._data[self._position:end] = payload; self._position = end; self._limit = max(self._limit, end); return self
+	def get(self, target=None):
+		if target is None:
+			if self._position >= self._limit: raise IndexError("ByteBuffer exhausted")
+			value = self._data[self._position]; self._position += 1; return value
+		count = min(len(target), self.remaining()); target[:count] = self._data[self._position:self._position + count]; self._position += count; return target
+	def array(self): return bytes(self._data[:self._limit])
+
+
+class _DesktopMediaFormat(_AndroidBundle):
+	KEY_MIME = "mime"
+	KEY_WIDTH = "width"
+	KEY_HEIGHT = "height"
+	KEY_COLOR_FORMAT = "color-format"
+	KEY_FRAME_RATE = "frame-rate"
+	KEY_BIT_RATE = "bitrate"
+	@classmethod
+	def createVideoFormat(cls, mime, width, height): return cls({cls.KEY_MIME: str(mime), cls.KEY_WIDTH: int(width), cls.KEY_HEIGHT: int(height)})
+	@classmethod
+	def createAudioFormat(cls, mime, sample_rate, channel_count): return cls({cls.KEY_MIME: str(mime), "sample-rate": int(sample_rate), "channel-count": int(channel_count)})
+	def setInteger(self, key, value): self.putInt(key, value)
+	def getInteger(self, key): return int(self.get(key, 0))
+	def setString(self, key, value): self.putString(key, value)
+	def containsKey(self, key): return key in self
+	def __str__(self): return dict.__repr__(self)
+
+
 class _DesktopMediaCodecList:
 	ALL_CODECS = 1
 	REGULAR_CODECS = 0
@@ -7388,6 +7435,9 @@ class _DesktopMediaCodec:
 	BUFFER_FLAG_END_OF_STREAM = 4
 	CONFIGURE_FLAG_ENCODE = 1
 	def __init__(self, name): self.name = name; self._format = None; self._started = False; self._released = False
+	class BufferInfo:
+		def __init__(self): self.offset = 0; self.size = 0; self.presentationTimeUs = 0; self.flags = 0
+		def set(self, offset, size, presentation_time_us, flags): self.offset, self.size, self.presentationTimeUs, self.flags = int(offset), int(size), int(presentation_time_us), int(flags)
 	@classmethod
 	def createDecoderByType(cls, mime):
 		name = _DesktopMediaCodecList.findDecoderForFormat(_AndroidBundle({"mime": mime}))
@@ -7395,7 +7445,7 @@ class _DesktopMediaCodec:
 		return cls(name)
 	@classmethod
 	def createEncoderByType(cls, mime): raise ValueError("desktop codec facade has no encoder")
-	def configure(self, format, *_args): self._format = format
+	def configure(self, format, *_args): self._format = format; self._input = _DesktopByteBuffer(0); self._output = _DesktopByteBuffer(0)
 	def start(self):
 		if self._released: raise RuntimeError("MediaCodec has been released")
 		self._started = True
@@ -7403,9 +7453,13 @@ class _DesktopMediaCodec:
 	def flush(self): return None
 	def release(self): self.stop(); self._released = True
 	def dequeueInputBuffer(self, *_args): return 0 if self._started else self.INFO_TRY_AGAIN_LATER
+	def getInputBuffer(self, index): return self._input if int(index) == 0 else None
+	def getOutputBuffer(self, index): return self._output if int(index) == 0 else None
+	def getInputBuffers(self): return [self._input]
+	def getOutputBuffers(self): return [self._output]
 	def queueInputBuffer(self, *_args):
 		if not self._started: raise RuntimeError("MediaCodec is not started")
-	def dequeueOutputBuffer(self, *_args): return self.INFO_TRY_AGAIN_LATER
+	def dequeueOutputBuffer(self, info, *_args): return self.INFO_TRY_AGAIN_LATER
 	def getOutputFormat(self): return self._format or _AndroidBundle()
 
 
@@ -11268,6 +11322,7 @@ def install_modules():
 	android_media.MediaCodecInfo = _DesktopMediaCodecInfo
 	android_media.MediaCodecList = _DesktopMediaCodecList
 	android_media.MediaCodec = _DesktopMediaCodec
+	android_media.MediaFormat = _DesktopMediaFormat
 	android_media.AudioManager = _DesktopAudioManager
 	android_net.Uri = _DesktopUri
 	android_webkit.MimeTypeMap = _DesktopMimeTypeMap
