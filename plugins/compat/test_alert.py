@@ -452,6 +452,32 @@ class Dialog(BasePlugin):
 		dispatch(self.runtime, {"op": "alert_dialog_closed",
 			"dialog_id": effects[0]["dialog_id"], "cancelled": False})
 
+	def test_android_scroll_listener_receives_native_scroll_position(self):
+		from runtime import _plugin_scope
+		from ui.alert import AlertDialogBuilder
+		from android_views import ScrollView
+		plugin = self.runtime._plugins["dialog"][0]
+		seen = []
+		view = ScrollView()
+		class ScrollListener:
+			def onScrollChange(self, target, x, y, old_x, old_y):
+				seen.append((target, x, y, old_x, old_y))
+		view.setOnScrollChangeListener(ScrollListener())
+		builder = AlertDialogBuilder(None).set_view(view)
+		with collect_effects() as effects, _plugin_scope(plugin):
+			builder.show()
+		self.assertTrue(effects[0]["view"]["scroll_listener"])
+		with collect_effects():
+			self.assertEqual(dispatch(self.runtime, {
+				"op": "alert_dialog_view_action",
+				"dialog_id": effects[0]["dialog_id"], "view_id": view.view_id,
+				"action": "scroll", "value": {"x": 3, "y": 8,
+					"width": 120, "height": 90}}), {"delivered": True})
+		self.assertEqual(seen, [(view, 3, 8, 0, 0)])
+		self.assertEqual((view.getScrollX(), view.getScrollY()), (3, 8))
+		dispatch(self.runtime, {"op": "alert_dialog_closed",
+			"dialog_id": effects[0]["dialog_id"], "cancelled": False})
+
 	def test_android_focusable_request_and_clear_focus_are_bridged(self):
 		from runtime import _plugin_scope
 		from ui.alert import AlertDialogBuilder

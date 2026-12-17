@@ -418,7 +418,17 @@ def dispatch_view_action(dialog_id, view_id, value=None, action=None):
 	from runtime import _plugin_scope
 	with _plugin_scope(plugin):
 		from android_views import CompoundButton, EditText
-		if action == "touch":
+		if action == "scroll":
+			if not isinstance(value, dict):
+				raise TypeError("scroll view action requires an event object")
+			from android_views import ScrollView
+			if not isinstance(view, ScrollView):
+				return {"delivered": False}
+			x = value.get("x", view.scroll_x)
+			y = value.get("y", view.scroll_y)
+			view.dispatchScrollChange(x, y, view.scroll_x, view.scroll_y,
+				value.get("width"), value.get("height"))
+		elif action == "touch":
 			if not isinstance(value, dict):
 				raise TypeError("touch view action requires an event object")
 			from android_telegram import _AndroidMotionEvent

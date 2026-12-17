@@ -70,6 +70,7 @@
 #include <QtWidgets/QLineEdit>
 #include <QtWidgets/QCheckBox>
 #include <QtWidgets/QScrollArea>
+#include <QtWidgets/QScrollBar>
 #include <QtWidgets/QApplication>
 #include <QtWidgets/QStyle>
 #include <QtWidgets/QWidget>
@@ -1196,6 +1197,20 @@ QWidget *BuildAlertView(
 	} else if (type == QStringLiteral("scroll_view")) {
 		auto scroll = new QScrollArea();
 		scroll->setWidgetResizable(true);
+		if (spec.value(QStringLiteral("scroll_listener")).toBool()) {
+			const auto workerGuard = worker;
+			const auto viewId = *id;
+			QObject::connect(scroll->verticalScrollBar(), &QScrollBar::valueChanged,
+				scroll, [workerGuard, dialogId, viewId, scroll](int value) {
+				RequestAlertDialogViewAction(workerGuard, dialogId, viewId,
+					QJsonObject{
+						{QStringLiteral("x"), scroll->horizontalScrollBar()->value()},
+						{QStringLiteral("y"), value},
+						{QStringLiteral("width"), scroll->viewport()->width()},
+						{QStringLiteral("height"), scroll->viewport()->height()},
+					}, QStringLiteral("scroll"));
+			});
+		}
 		const auto children = spec.value(QStringLiteral("children")).toArray();
 		if (!children.isEmpty()) {
 			const auto child = BuildAlertView(children.at(0).toObject(),
@@ -1206,6 +1221,20 @@ QWidget *BuildAlertView(
 	} else if (type == QStringLiteral("horizontal_scroll_view")) {
 		auto scroll = new QScrollArea();
 		scroll->setWidgetResizable(true);
+		if (spec.value(QStringLiteral("scroll_listener")).toBool()) {
+			const auto workerGuard = worker;
+			const auto viewId = *id;
+			QObject::connect(scroll->horizontalScrollBar(), &QScrollBar::valueChanged,
+				scroll, [workerGuard, dialogId, viewId, scroll](int value) {
+				RequestAlertDialogViewAction(workerGuard, dialogId, viewId,
+					QJsonObject{
+						{QStringLiteral("x"), value},
+						{QStringLiteral("y"), scroll->verticalScrollBar()->value()},
+						{QStringLiteral("width"), scroll->viewport()->width()},
+						{QStringLiteral("height"), scroll->viewport()->height()},
+					}, QStringLiteral("scroll"));
+			});
+		}
 		scroll->setHorizontalScrollBarPolicy(
 			spec.value(QStringLiteral("horizontal_scrollbar_enabled")).toBool(true)
 				? Qt::ScrollBarAsNeeded : Qt::ScrollBarAlwaysOff);
