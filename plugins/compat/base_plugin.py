@@ -1,6 +1,7 @@
 """Desktop implementations of the portable exteraGram plugin interfaces."""
 
 import uuid
+import functools
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from enum import Enum
@@ -8,6 +9,27 @@ from typing import Any, Optional, List
 
 __version__ = "1.4.6.5-desktop.1"
 __compat_sdk_version__ = "1.4.6.5"
+
+
+_HOOK_ACCOUNT_ARG = {
+    "pre_request_hook": 1,
+    "post_request_hook": 1,
+    "on_update_hook": 1,
+    "on_updates_hook": 1,
+    "on_send_message_hook": 0,
+}
+
+
+def _account_scoped_hook(function, account_index):
+    @functools.wraps(function)
+    def wrapper(self, *args, **kwargs):
+        from client_utils import account_scope
+        account = (args[account_index] if len(args) > account_index
+            else kwargs.get("account"))
+        with account_scope(account):
+            return function(self, *args, **kwargs)
+    wrapper.__extera_account_scoped__ = True
+    return wrapper
 
 
 @dataclass
@@ -214,6 +236,15 @@ class MenuItemData:
 
 
 class BasePlugin:
+    def __init_subclass__(cls, **kwargs):
+        super().__init_subclass__(**kwargs)
+        for name, account_index in _HOOK_ACCOUNT_ARG.items():
+            function = cls.__dict__.get(name)
+            if function is None or getattr(function,
+                    "__extera_account_scoped__", False):
+                continue
+            setattr(cls, name, _account_scoped_hook(function, account_index))
+
     def __init__(self):
         self.id = ""
         self.name = ""

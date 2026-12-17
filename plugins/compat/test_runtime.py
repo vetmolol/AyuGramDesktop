@@ -990,6 +990,37 @@ class Plugin(BasePlugin):
         self.assertEqual(plugin.get_setting("selected"), 6)
         self.assertEqual(plugin.get_setting("client_account"), 6)
 
+    def test_account_scoped_sdk_hooks_bind_account_and_restore_nested_scope(self):
+        from base_plugin import BasePlugin
+        from client_utils import account_scope, get_hook_account
+
+        class ScopedPlugin(BasePlugin):
+            def on_send_message_hook(self, account, params):
+                return get_hook_account()
+
+            def pre_request_hook(self, request_name, account, request):
+                return get_hook_account()
+
+            def post_request_hook(self, request_name, account, response, error):
+                return get_hook_account()
+
+            def on_update_hook(self, update_name, account, update):
+                return get_hook_account()
+
+            def on_updates_hook(self, container_name, account, updates):
+                return get_hook_account()
+
+        plugin = ScopedPlugin()
+        with account_scope(99):
+            self.assertEqual(plugin.on_send_message_hook(2, {}), 2)
+            self.assertEqual(plugin.pre_request_hook("x", 3, {}), 3)
+            self.assertEqual(plugin.post_request_hook("x", 4, {}, None), 4)
+            self.assertEqual(plugin.on_update_hook("x", 5, {}), 5)
+            self.assertEqual(plugin.on_updates_hook("x", 6, []), 6)
+            self.assertEqual(plugin.pre_request_hook("x", account=7,
+                request={}), 7)
+            self.assertEqual(get_hook_account(), 99)
+
     def test_global_notification_uses_plugin_scope_and_selected_account(self):
         path = self.plugin("active_account_notification", '''
 from base_plugin import BasePlugin
