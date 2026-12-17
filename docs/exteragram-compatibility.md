@@ -71,11 +71,15 @@ Status below is tied to current source evidence, not metadata inspection alone.
   for compatibility work and recheck it before releases.
 - `makarworld/awesome-telegram-plugins/ListOfCommands/list_of_commands.plugin`
   (version `1.0.8`, SHA-256
-  `a24aebe0cdb6b2d43827b5eec690682773459073a0601f8955f40f8c3623cb03`):
-  static metadata/import inspection passed. It imports `java.util`, resolves
-  `org.telegram.ui.Adapters.MentionsAdapter`, reads Java reflection fields,
-  installs an Xposed method hook, and schedules Android UI work. Runtime was
-  not run because those Android/JVM APIs are absent.
+  `0f6eb5acde97359b2e959383f9058d4f15ea0809109cf3ce33693da0bca4bb0a`):
+  the unmodified public source loaded in an isolated `PluginRuntime`. With a
+  separate `.members` companion plugin enabled, its reflection hook harvested
+  that command and the Desktop `command_suggestions` bridge returned the
+  expected command, help text, and visible state. This exposed and fixed
+  missing Java-style `Map.keySet()`, `Plugin.isEnabled()`, and
+  `Plugin.hasError()` adapters. Runtime tests cover the controller methods;
+  the full compatibility suite passes. The probe uses a synthetic companion
+  and does not verify native Qt typing, settings interaction, or a live chat.
 - `makarworld/awesome-telegram-plugins/CuteMessages/cutemessagesenhanced.plugin`
   (version `1.8.0`, SHA-256
   `c2f2b6f1d05c9e8cd57a9db14217bb0fdd1199fdc7d0e9a1fa42d6f9361e914f`):

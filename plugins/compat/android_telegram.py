@@ -6046,6 +6046,9 @@ class _DesktopJavaCollection(list):
 
 
 class _DesktopPluginMap(dict):
+	def keySet(self):
+		return _DesktopJavaCollection(super().keys())
+
 	def values(self):
 		return _DesktopJavaCollection(super().values())
 
@@ -6355,6 +6358,19 @@ class _DesktopPlugin:
 			return int(icon.rsplit("/", 1)[1])
 		except ValueError:
 			return -1
+
+	def isEnabled(self):
+		"""Report whether this plugin is currently loaded by the Desktop runtime."""
+		controller = _DesktopPluginsController.getInstance()
+		runtime = controller._runtime
+		if runtime is None:
+			return False
+		entry = runtime._plugins.get(self._plugin.id)
+		return bool(entry and entry[0] is self._plugin)
+
+	def hasError(self):
+		"""Loaded plugins have no controller-level error state on Desktop."""
+		return False
 
 
 class AndroidUtilities:

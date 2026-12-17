@@ -400,6 +400,10 @@ class ControllerModel(BasePlugin):
         self.assertEqual(info.getVersion(), "2.3.1")
         self.assertEqual(info.getPack(), "exteraPlugins")
         self.assertEqual(info.getIndex(), 7)
+        self.assertTrue(info.isEnabled())
+        self.assertFalse(info.hasError())
+        self.assertEqual(controller.plugins.keySet().toArray(),
+            ["controller_model"])
         from android_telegram import DesktopFragment
         from com.exteragram.messenger.plugins.ui import PluginSettingsActivity
         from desktop_effects import collect_effects
@@ -410,6 +414,7 @@ class ControllerModel(BasePlugin):
             "plugin_id": "controller_model"}])
         self.runtime.unload("controller_model")
         self.assertEqual(controller.plugins.values().toArray(), [])
+        self.assertFalse(info.isEnabled())
 
     def test_exteragram_python_engine_installs_and_updates_plugins(self):
         from registry import PluginRegistry
