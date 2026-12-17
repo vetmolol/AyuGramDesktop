@@ -56,6 +56,34 @@ class BulletinCompatibilityTests(unittest.TestCase):
 			BulletinHelper.show_with_button("Notice", 0, "Open", lambda: None,
 				duration=60001)
 
+	def test_undo_bulletin_button_cancels_fallback(self):
+		called = []
+		with collect_effects() as effects:
+			self.assertTrue(BulletinHelper.show_undo("Removed", 
+				lambda: called.append("undo"), lambda: called.append("action"),
+				subtitle="Tap to restore"))
+		self.assertEqual(effects[0]["text"], "Removed\nTap to restore")
+		self.assertEqual(effects[0]["button_text"], "Undo")
+		self.assertEqual(effects[1]["delay_ms"], 5000)
+		dispatch_ui_callback(effects[0]["callback_id"])
+		dispatch_ui_callback(effects[1]["callback_id"])
+		self.assertEqual(called, ["undo"])
+
+	def test_undo_bulletin_fallback_cancels_button(self):
+		called = []
+		with collect_effects() as effects:
+			BulletinHelper.show_undo("Removed", lambda: called.append("undo"),
+				lambda: called.append("action"))
+		dispatch_ui_callback(effects[1]["callback_id"])
+		dispatch_ui_callback(effects[0]["callback_id"])
+		self.assertEqual(called, ["action"])
+
+	def test_undo_bulletin_validates_callbacks(self):
+		with self.assertRaises(TypeError):
+			BulletinHelper.show_undo("Removed", None)
+		with self.assertRaises(TypeError):
+			BulletinHelper.show_undo("Removed", lambda: None, on_action=3)
+
 	def test_action_callback_is_removed_when_plugin_unloads(self):
 		class Plugin:
 			id = "bulletin_action_lifecycle"

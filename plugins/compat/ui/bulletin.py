@@ -95,6 +95,44 @@ class BulletinHelper(metaclass=_BulletinMeta):
 		return True
 
 	@classmethod
+	def show_undo(cls, text, on_undo, on_action=None, subtitle=None,
+			fragment=None):
+		"""Show an undo action and run the fallback after the bulletin expires."""
+		if not callable(on_undo):
+			raise TypeError("on_undo must be callable")
+		if on_action is not None and not callable(on_action):
+			raise TypeError("on_action must be callable or None")
+		text = str(text) if subtitle is None else f"{text}\n{subtitle}"
+		from android_utils import register_ui_callback, run_on_ui_thread
+		state = {"finished": False, "timer": None}
+		def undo():
+			if state["finished"]:
+				return
+			state["finished"] = True
+			if state["timer"] is not None:
+				state["timer"].cancel()
+			on_undo()
+		callback_id, callback = register_ui_callback(undo)
+		try:
+			emit_effect({"type": "bulletin", "text": text, "kind": "info",
+				"duration": cls.DURATION_PROLONG, "button_text": "Undo",
+				"callback_id": callback_id})
+			if on_action is not None:
+				def finish_action():
+					if not state["finished"]:
+						state["finished"] = True
+						callback.cancel()
+						on_action()
+				state["timer"] = run_on_ui_thread(
+					finish_action, cls.DURATION_PROLONG)
+		except BaseException:
+			callback.cancel()
+			if state["timer"] is not None:
+				state["timer"].cancel()
+			raise
+		return True
+
+	@classmethod
 	def show_file_saved_to_gallery(cls, is_video=False, amount=1, fragment=None):
 		if isinstance(amount, bool) or not isinstance(amount, int) or amount < 1:
 			raise ValueError("amount must be a positive integer")
