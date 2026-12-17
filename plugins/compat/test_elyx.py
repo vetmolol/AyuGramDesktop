@@ -220,6 +220,20 @@ class Probe(BasePlugin):
             self.assertEqual(strings("only_ru"), "Да")
             self.assertEqual(strings("missing"), "missing")
 
+    def test_elyx_pluralize_uses_locale_rule_and_validates_forms(self):
+        from elyxcore.localization import Strings
+        slavic = Strings({"ru": {"files": ["файл", "файла", "файлов"]}})
+        english = Strings({"en": {"files": ["file", "files", "files"]}})
+        with patch("elyxcore.localization._get_plugin_setting", return_value="ru"):
+            self.assertEqual(slavic.pluralize(21, "files"), "21 файл")
+            self.assertEqual(slavic.pluralize(24, "files"), "24 файла")
+            self.assertEqual(slavic.pluralize(11, "files"), "11 файлов")
+        with patch("elyxcore.localization._get_plugin_setting", return_value="en"):
+            self.assertEqual(english.pluralize(1, "files"), "1 file")
+            self.assertEqual(english.pluralize(21, "files"), "21 files")
+        with self.assertRaises(TypeError):
+            Strings.pluralization_string(True, ["one", "many"])
+
     def test_public_elyx_environment_exposes_assets_strings_metadata_and_settings(self):
         from android_telegram import install_modules
         install_modules()

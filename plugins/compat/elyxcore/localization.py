@@ -67,11 +67,25 @@ class Strings:
 
 	@staticmethod
 	def pluralization_string(number, words):
-		if number % 10 == 1 and number % 100 != 11:
+		if isinstance(number, bool) or not isinstance(number, (int, float)):
+			raise TypeError("pluralization number must be numeric")
+		if not isinstance(words, (list, tuple)) or not words:
+			raise TypeError("plural forms must be a non-empty list or tuple")
+		if len(words) == 1:
 			return f"{number} {words[0]}"
-		if 2 <= number % 10 <= 4 and not 12 <= number % 100 <= 14:
-			return f"{number} {words[1]}"
-		return f"{number} {words[2]}"
+		language = Strings.get_current_language()
+		if language in {"ru", "uk", "be", "sr", "hr", "bs"} and len(words) >= 3:
+			absolute = abs(number)
+			integer = int(absolute)
+			if absolute == integer and integer % 10 == 1 and integer % 100 != 11:
+				return f"{number} {words[0]}"
+			if absolute == integer and 2 <= integer % 10 <= 4 \
+					and not 12 <= integer % 100 <= 14:
+				return f"{number} {words[1]}"
+			return f"{number} {words[2]}"
+		if len(words) >= 2:
+			return f"{number} {words[0] if number == 1 else words[1]}"
+		return f"{number} {words[0]}"
 
 	def pluralize(self, number, key):
 		return self.pluralization_string(number, self(key))
