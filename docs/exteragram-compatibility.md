@@ -34,6 +34,10 @@ can be read or its Python module imports.
 6. Exercise real plugins end to end on a test profile, track each capability
    and failure, and verify that the existing desktop features still work.
 
+The desktop launcher accepts `-many` for isolated plugin UI smoke tests. It
+keeps the existing single-instance behavior by default and explicitly marks
+only the requested process as a multi-instance client.
+
 ## Observed compatibility status
 
 Status below is tied to current source evidence, not metadata inspection alone.
