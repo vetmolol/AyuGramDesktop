@@ -150,13 +150,17 @@ Status below is tied to current source evidence, not metadata inspection alone.
   `PluginRuntime` on Python 3.11. It cancelled `.members`, emitted
   `channels.getFullChannel` with the channel ID and access hash, accepted a
   simulated response with 1,234 members, and emitted the expected bulletin.
-  This validates the Python runtime/worker path only; it does not exercise
-  AyuGram's in-app UI, native MTProto transport, or a live Telegram account.
+  The same source and SHA-256 also passed through the packaged Debug worker:
+  it cancelled the outgoing message, produced the expected RPC effect, accepted
+  a simulated response, and emitted `👥 Probe — 1 234 members.` This validates
+  both source and packaged worker behavior; RPC delivery was simulated, so the
+  live AyuGram UI, native MTProto transport, and an authenticated Telegram
+  account remain unverified.
 
 The two `makarworld` probes establish package/metadata compatibility only;
-they were not run. Chat Member Count and Privacy Cleaner both pass selected
-worker-level behavior, while native Qt UI behavior and live Telegram requests
-remain unverified in AyuGram Desktop.
+they were not run. Chat Member Count and Privacy Cleaner pass selected
+worker-level behavior. The native Qt UI and live Telegram requests still need
+verification in AyuGram Desktop.
 
 - `ListOfCommands` (public source, version `1.0.8`, SHA-256
   `0f6eb5acde97359b2e959383f9058d4f15ea0809109cf3ce33693da0bca4bb0a`): the
