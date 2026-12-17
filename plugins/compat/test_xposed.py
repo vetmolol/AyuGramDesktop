@@ -472,7 +472,7 @@ class Plugin(BasePlugin):
 ''')
         chat = SimpleNamespace(is_channel=False)
         self.assertTrue(ChatObject.isChannel(chat))
-        self.assertTrue(plugin.unhook_method(plugin.handle))
+        self.assertTrue(plugin.handle.unhook())
         self.assertFalse(ChatObject.isChannel(chat))
 
     def test_constructor_reflection_instantiation_and_hook(self):

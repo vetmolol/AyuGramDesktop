@@ -155,6 +155,9 @@ class HookHandle:
     name: str
     token: int
 
+    def unhook(self):
+        return unhook_method_for_handle(self)
+
 
 class MethodHookParam:
     """The useful, mutable part of Xposed's MethodHookParam contract."""
@@ -1028,6 +1031,32 @@ def unhook_method(plugin, handle):
     _cleanup_target(key)
     return True
 
+
+
+def unhook_method_for_handle(handle):
+    if not isinstance(handle, HookHandle):
+        return False
+    key = (handle.owner, handle.name)
+    target = _targets.get(key)
+    if target is not None:
+        for record in target["records"]:
+            if record.handle.token == handle.token:
+                return unhook_method(record.plugin, handle)
+        for record in (*target["partial_records"], *target["call_site_records"]):
+            if record.handle.token == handle.token:
+                return unhook_partial(record.plugin, handle)
+    string_state = _string_targets.get(key)
+    if string_state:
+        for record in string_state["records"]:
+            if record.handle.token == handle.token:
+                return unhook_partial(record.plugin, handle)
+    field_target = _field_targets.get(key)
+    if field_target:
+        for kind in ("read", "write"):
+            for record in field_target[kind]:
+                if record.handle.token == handle.token:
+                    return unhook_partial(record.plugin, handle)
+    return False
 
 def unhook_all(plugin):
     handles = tuple(plugin._method_hook_handles)
