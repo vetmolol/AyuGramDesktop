@@ -69,6 +69,24 @@ class MetadataTests(unittest.TestCase):
                 encoding="utf-8")
             self.assertEqual(inspect_source(path).compatibility_warnings, [])
 
+    def test_dynamic_java_class_lookup_reports_declared_package_families(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "dynamic_classes.plugin"
+            path.write_text(
+                'from java.lang import Class\n'
+                'EXOPLAYER_PACKAGES = ("com.google.android.exoplayer2", '
+                '"androidx.media3.exoplayer")\n'
+                'def load_class(name):\n'
+                '    return Class.forName(name, False, None)\n'
+                '__id__ = "dynamic_classes"\n'
+                '__name__ = "Dynamic classes"\n',
+                encoding="utf-8")
+            warnings = inspect_source(path).compatibility_warnings
+            self.assertTrue(any("com.google.android.exoplayer2" in warning
+                and "not shipped" in warning for warning in warnings), warnings)
+            self.assertTrue(any("androidx.media3.exoplayer" in warning
+                and "not shipped" in warning for warning in warnings), warnings)
+
     def test_metadata_without_execution(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "sample.plugin"

@@ -64,7 +64,9 @@ UNSUPPORTED_IMPORTS = {
 	"android.util": "Log, Base64 and its streams, TypedValue, DisplayMetrics, SparseArray, and LongSparseArray have Desktop shims; other Android utility APIs are unavailable.",
 	"android.view": "Android View support is partial; some widgets and listeners are bridged to Qt.",
 	"android.widget": "Android widget support is partial; some widgets and listeners are bridged to Qt.",
+	"androidx.media3.exoplayer": "AndroidX Media3 ExoPlayer classes are not shipped with AyuGram Desktop.",
 	"androidx": "AndroidX support is partial: ContextCompat.getDrawable, named Android and Telegram color resources, and NestedScrollView are bridged; other AndroidX APIs are unavailable.",
+	"com.google.android.exoplayer2": "Google ExoPlayer classes are not shipped with AyuGram Desktop.",
 	"com.exteragram.messenger.plugins.ui": "PluginSettingsActivity opens the native Desktop plugin settings panel; Android activity lifecycle and navigation APIs are unavailable.",
 	"com.exteragram": "ExteraGram APIs outside the bridged plugins package are unavailable.",
 	"dalvik.system": "The Android Dalvik runtime is unavailable on Desktop.",
@@ -147,52 +149,7 @@ def inspect_source(path: Path) -> Inspection:
                 for alias in node.names
             )
     references = set(imports) | imported_symbols
-
-    # Resolve simple module-level class-name constants without executing code.
-    # This catches the common SDK style `TARGET = "..."; get_method(TARGET, ...)`
-    # while deliberately leaving computed/runtime values unknown.
-    constants: dict[str, str] = {}
-    for statement in tree.body:
-        if isinstance(statement, ast.Assign):
-            value = _static_string(statement.value, constants)
-            for target in statement.targets:
-                if isinstance(target, ast.Name):
-                    if value is None:
-                        constants.pop(target.id, None)
-                    else:
-                        constants[target.id] = value
-        elif isinstance(statement, ast.AnnAssign) and isinstance(statement.target, ast.Name):
-            value = _static_string(statement.value, constants) if statement.value is not None else None
-            if value is None:
-                constants.pop(statement.target.id, None)
-            else:
-                constants[statement.target.id] = value
-
-    for node in ast.walk(tree):
-        if not isinstance(node, ast.Call) or not node.args:
-            continue
-        function = node.func
-        function_name = function.id if isinstance(function, ast.Name) else getattr(function, "attr", None)
-        if function_name in {"get_method", "get_field", "get_constructor"}:
-            owner = node.args[0]
-            value = _static_string(owner, constants)
-            if value is not None:
-                target = value.replace("$", ".")
-                if function_name == "get_method" and len(node.args) > 1:
-                    method = _static_string(node.args[1], constants)
-                    if method:
-                        target += "." + method
-                elif function_name == "get_field" and len(node.args) > 1:
-                    field = _static_string(node.args[1], constants)
-                    if field:
-                        target += "." + field
-                hook_targets.add(target)
-        if function_name in {"find_class", "java_class", "jclass", "forName"}:
-            value = _static_string(node.args[0], constants)
-            if value is not None and value.startswith((
-                    "android.", "androidx.", "com.", "java.", "org.")):
-                references.add(value)
-            continue
+    _scan_python_tree(tree, imports, references, hook_targets)
     if "min_version" in metadata and "app_version" not in metadata:
         metadata["app_version"] = ">=" + str(metadata["min_version"])
     if not metadata.get("id"):
@@ -249,21 +206,42 @@ def _scan_python_tree(tree: ast.AST, imports: set[str], references: set[str],
 			)
 	references.update(imports)
 	constants: dict[str, str] = {}
+	package_prefixes = set()
+	dynamic_class_lookup = False
 	for statement in tree.body:
 		if isinstance(statement, ast.Assign):
 			value = _static_string(statement.value, constants)
+			sequence = (tuple(_static_string(item, constants)
+				for item in statement.value.elts)
+				if isinstance(statement.value, (ast.Tuple, ast.List)) else ())
 			for target in statement.targets:
 				if isinstance(target, ast.Name):
 					if value is None:
 						constants.pop(target.id, None)
 					else:
 						constants[target.id] = value
+				if (isinstance(target, ast.Name)
+						and target.id.upper().endswith("_PACKAGES")
+						and sequence and all(isinstance(item, str)
+							for item in sequence)):
+					package_prefixes.update(item for item in sequence
+						if item.startswith(("android.", "androidx.", "com.",
+							"java.", "org.")))
 		elif isinstance(statement, ast.AnnAssign) and isinstance(statement.target, ast.Name):
 			value = _static_string(statement.value, constants) if statement.value is not None else None
 			if value is None:
 				constants.pop(statement.target.id, None)
 			else:
 				constants[statement.target.id] = value
+			sequence = (tuple(_static_string(item, constants)
+				for item in statement.value.elts)
+				if isinstance(statement.value, (ast.Tuple, ast.List)) else ())
+			if (statement.target.id.upper().endswith("_PACKAGES")
+					and sequence and all(isinstance(item, str)
+						for item in sequence)):
+				package_prefixes.update(item for item in sequence
+					if item.startswith(("android.", "androidx.", "com.",
+						"java.", "org.")))
 	for node in ast.walk(tree):
 		if not isinstance(node, ast.Call) or not node.args:
 			continue
@@ -287,6 +265,10 @@ def _scan_python_tree(tree: ast.AST, imports: set[str], references: set[str],
 			if value is not None and value.startswith((
 					"android.", "androidx.", "com.", "java.", "org.")):
 				references.add(value)
+			elif value is None and function_name in {"jclass", "forName"}:
+				dynamic_class_lookup = True
+	if dynamic_class_lookup:
+		references.update(package_prefixes)
 
 
 def _compatibility_warnings(references: set[str]) -> list[str]:
