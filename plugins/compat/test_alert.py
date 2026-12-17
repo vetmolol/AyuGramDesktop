@@ -347,6 +347,22 @@ class Dialog(BasePlugin):
 		dispatch(self.runtime, {"op": "alert_dialog_closed",
 			"dialog_id": effects[0]["dialog_id"], "cancelled": False})
 
+	def test_top_image_resource_is_mapped_to_desktop_icon(self):
+		from android_telegram import _DesktopResourceId
+		from runtime import _plugin_scope
+		from ui.alert import AlertDialogBuilder
+		plugin = self.runtime._plugins["dialog"][0]
+		resource = _DesktopResourceId(
+			"org.telegram.messenger", "drawable", "ic_plugin")
+		builder = AlertDialogBuilder(None).set_top_image(resource, 0xFF102030)
+		with collect_effects() as effects, _plugin_scope(plugin):
+			builder.show()
+		self.assertEqual(effects[0]["top_image_data"], {
+			"resource": int(resource), "name": "ic_plugin"})
+		self.assertEqual(effects[0]["top_background_color"], 0xFF102030)
+		dispatch(self.runtime, {"op": "alert_dialog_closed",
+			"dialog_id": effects[0]["dialog_id"], "cancelled": False})
+
 	def test_android_custom_view_serializes_and_routes_native_actions(self):
 		self.runtime.set_selected_account(0)
 		effect = self._show(row=4)
@@ -412,10 +428,11 @@ class Dialog(BasePlugin):
 		self.assertIs(builder.set_view(TextView(None)), builder)
 		with self.assertRaises(TypeError):
 			builder.set_view(object())
+		with self.assertRaises(TypeError):
+			builder.set_top_image(True, 0)
 		with self.assertRaisesRegex(NotImplementedError, "drawable resource IDs"):
 			builder.set_items(["One"], icons=[123])
 		for operation in (
-			lambda: builder.set_top_image(1, 0),
 			lambda: builder.set_top_drawable(object(), 0),
 			lambda: builder.set_top_animation(1, 32, True, 0),
 			lambda: builder.set_dim_enabled(False),

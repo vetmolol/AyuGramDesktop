@@ -171,8 +171,20 @@ class AlertDialogBuilder:
 		return None
 
 	def set_top_image(self, res_id, background_color):
-		raise NotImplementedError(
-			"Android drawable resources are unavailable in the Desktop dialog")
+		from android_telegram import _DesktopResources
+		from android_views import _image_resource_descriptor
+		if isinstance(res_id, bool) or not isinstance(res_id, int):
+			raise TypeError("res_id must be an Android drawable resource ID")
+		if isinstance(background_color, bool) or not isinstance(background_color, int):
+			raise TypeError("background_color must be a 32-bit ARGB integer")
+		if not -(1 << 31) <= background_color <= 0xFFFFFFFF:
+			raise ValueError("background_color must be a 32-bit ARGB integer")
+		drawable = _DesktopResources.getDrawable(res_id)
+		if drawable is None:
+			raise ValueError("res_id must identify an Android drawable")
+		self._top_image_data = _image_resource_descriptor(drawable)
+		self._top_background_color = background_color & 0xFFFFFFFF
+		return self
 
 	def set_top_drawable(self, drawable, background_color):
 		from android_views import _bitmap_png_data
@@ -323,7 +335,8 @@ class AlertDialogBuilder:
 			raise RuntimeError("A dismissed dialog builder cannot be shown again")
 		view = self._view.serialize(self) if self._view is not None else None
 		_validate_view_image_payload(view)
-		if self._top_image_data is not None and len(self._top_image_data) > 7 * 1024 * 1024:
+		if (isinstance(self._top_image_data, str)
+				and len(self._top_image_data) > 7 * 1024 * 1024):
 			raise ValueError("Android dialog top image exceeds the payload limit")
 		self._dialog_id = next(_ids)
 		_dialogs[self._dialog_id] = (plugin, self)
