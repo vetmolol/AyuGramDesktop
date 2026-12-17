@@ -4174,6 +4174,32 @@ class _DesktopFile:
 		return self.getAbsolutePath()
 
 
+class _DesktopSettingsStore:
+	_values = {}
+	@classmethod
+	def getString(cls, _resolver, name): return cls._values.get(str(name))
+	@classmethod
+	def putString(cls, _resolver, name, value): cls._values[str(name)] = None if value is None else str(value); return True
+	@classmethod
+	def getInt(cls, resolver, name, default=0):
+		try: return int(cls.getString(resolver, name))
+		except (TypeError, ValueError): return int(default)
+	@classmethod
+	def putInt(cls, resolver, name, value): return cls.putString(resolver, name, int(value))
+	@classmethod
+	def getFloat(cls, resolver, name, default=0.0):
+		try: return float(cls.getString(resolver, name))
+		except (TypeError, ValueError): return float(default)
+	@classmethod
+	def putFloat(cls, resolver, name, value): return cls.putString(resolver, name, float(value))
+
+
+class _DesktopSettings:
+	Secure = _DesktopSettingsStore
+	System = _DesktopSettingsStore
+	Global = _DesktopSettingsStore
+
+
 class _AndroidContext:
 	CLIPBOARD_SERVICE = "clipboard"
 	NSD_SERVICE = "servicediscovery"
@@ -11422,6 +11448,7 @@ def install_modules():
 	android_net = package("android.net")
 	android_net_nsd = package("android.net.nsd")
 	android_webkit = package("android.webkit")
+	android_provider = package("android.provider")
 	androidx = package("androidx")
 	androidx_core = package("androidx.core")
 	androidx_core_content = package("androidx.core.content")
@@ -11463,6 +11490,8 @@ def install_modules():
 	android.net = android_net
 	android_net.nsd = android_net_nsd
 	android.webkit = android_webkit
+	android.provider = android_provider
+	android_provider.Settings = _DesktopSettings
 	androidx.core = androidx_core
 	androidx_core.content = androidx_core_content
 	androidx_core.widget = androidx_core_widget
@@ -11720,7 +11749,7 @@ def install_modules():
 		"android", "android.app", "android.graphics", "android.graphics.drawable",
 		"android.media", "android.os",
 		"android.widget", "android.view", "android.util", "android.content",
-		"android.content.res", "android.text", "android.text.style",
+		"android.content.res", "android.text", "android.text.style", "android.provider",
 		"android.text.method", "androidx", "androidx.core",
 		"androidx.core.content",
 		"androidx.core.widget", "androidx.media3", "androidx.media3.common",

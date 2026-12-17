@@ -405,6 +405,16 @@ class AndroidUtilsTests(unittest.TestCase):
         dialog = DialogFragment(); dialog.show(activity.getSupportFragmentManager(), "sample")
         self.assertTrue(dialog.getDialog().isShowing()); dialog.dismiss(); self.assertFalse(dialog.getDialog().isShowing())
 
+    def test_android_provider_settings_round_trip(self):
+        from android_telegram import install_modules
+        install_modules()
+        from android.provider import Settings
+        self.assertTrue(Settings.Secure.putString(None, "demo", "value"))
+        self.assertEqual(Settings.Secure.getString(None, "demo"), "value")
+        Settings.System.putInt(None, "count", 7)
+        self.assertEqual(Settings.System.getInt(None, "count", 0), 7)
+        self.assertEqual(Settings.Global.getFloat(None, "missing", 1.5), 1.5)
+
     def test_android_intent_extras_use_bundle_semantics(self):
         from android_telegram import install_modules
         install_modules()
