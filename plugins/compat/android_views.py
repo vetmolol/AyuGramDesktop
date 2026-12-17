@@ -348,7 +348,15 @@ class View:
 		self.touch_listener = listener
 
 	def setOnFocusChangeListener(self, listener):
-		self.focus_change_listener = listener
+		self.focus_change_listener = (_listener(listener, "onFocusChange")
+			if listener else None)
+		self._changed(focus_listener=self.focus_change_listener is not None)
+
+	def dispatchFocusChange(self, has_focus):
+		if type(has_focus) is not bool:
+			raise TypeError("focus state must be a boolean")
+		if self.enabled and self.focus_change_listener:
+			self.focus_change_listener(self, has_focus)
 
 	def setOnScrollChangeListener(self, listener):
 		self.scroll_change_listener = _listener(listener, "onScrollChange")
@@ -404,7 +412,8 @@ class View:
 			"scale_y": self.scale_y, "translation_x": self.translation_x,
 			"translation_y": self.translation_y,
 			"background": self._drawable_descriptor(self.background_drawable),
-			"layout_listener": bool(self.layout_change_listeners)}
+			"layout_listener": bool(self.layout_change_listeners),
+			"focus_listener": self.focus_change_listener is not None}
 
 	def serialize(self, builder=None, depth=0):
 		if depth > 32:

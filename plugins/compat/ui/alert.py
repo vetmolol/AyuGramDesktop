@@ -407,7 +407,7 @@ def dispatch_action(dialog_id, which):
 	return {"delivered": True}
 
 
-def dispatch_view_action(dialog_id, view_id, value=None):
+def dispatch_view_action(dialog_id, view_id, value=None, action=None):
 	entry = _dialogs.get(dialog_id)
 	if entry is None:
 		return {"delivered": False}
@@ -418,7 +418,9 @@ def dispatch_view_action(dialog_id, view_id, value=None):
 	from runtime import _plugin_scope
 	with _plugin_scope(plugin):
 		from android_views import CompoundButton, EditText
-		if isinstance(view, CompoundButton):
+		if action == "focus":
+			view.dispatchFocusChange(value)
+		elif isinstance(view, CompoundButton):
 			if type(value) is not bool:
 				raise TypeError("checkbox view action requires a boolean")
 			view.setChecked(value)

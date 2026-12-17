@@ -42,6 +42,7 @@
 
 #include <QtCore/QJsonDocument>
 #include <QtCore/QJsonArray>
+#include <QtCore/QEvent>
 #include <QtCore/QJsonParseError>
 #include <QtCore/QHash>
 #include <QtCore/QPointer>
@@ -950,7 +951,8 @@ void RequestAlertDialogViewAction(
 		QPointer<Worker> worker,
 		qint64 dialogId,
 		qint64 viewId,
-		QJsonValue value = {}) {
+		QJsonValue value = {},
+		QString action = {}) {
 	if (!worker) return;
 	if ((dialogId & 0xFFFF000000000000LL)
 		== kPillViewDialogMarker) {
@@ -958,13 +960,16 @@ void RequestAlertDialogViewAction(
 			{QStringLiteral("op"), QStringLiteral("invoke_pill_view_action")},
 			{QStringLiteral("pill_id"), int(quint32(dialogId))},
 			{QStringLiteral("view_id"), double(viewId)},
-			{QStringLiteral("action"), QStringLiteral("click")},
+			{QStringLiteral("action"), action.isEmpty()
+				? QStringLiteral("click") : action},
 		};
-		if (value.isBool()) {
+		if (action.isEmpty() && value.isBool()) {
 			request.insert(QStringLiteral("action"), QStringLiteral("checked"));
 			request.insert(QStringLiteral("value"), value);
-		} else if (value.isString()) {
+		} else if (action.isEmpty() && value.isString()) {
 			request.insert(QStringLiteral("action"), QStringLiteral("text"));
+			request.insert(QStringLiteral("value"), value);
+		} else if (!value.isUndefined()) {
 			request.insert(QStringLiteral("value"), value);
 		}
 		worker->request(std::move(request), [](QJsonObject response) {
@@ -983,6 +988,9 @@ void RequestAlertDialogViewAction(
 	if (!value.isUndefined()) {
 		request.insert(QStringLiteral("value"), std::move(value));
 	}
+	if (!action.isEmpty()) {
+		request.insert(QStringLiteral("action"), action);
+	}
 	worker->request(std::move(request), [](QJsonObject response) {
 		if (!response.value(QStringLiteral("ok")).toBool()) {
 			qWarning() << "Plugin alert view callback failed:"
@@ -990,6 +998,36 @@ void RequestAlertDialogViewAction(
 		}
 	}, 30000);
 }
+
+class PluginViewFocusFilter final : public QObject {
+public:
+	PluginViewFocusFilter(
+			QPointer<Worker> worker,
+			qint64 dialogId,
+			qint64 viewId,
+			QObject *parent)
+	: QObject(parent)
+	, _worker(std::move(worker))
+	, _dialogId(dialogId)
+	, _viewId(viewId) {
+	}
+
+protected:
+	bool eventFilter(QObject *watched, QEvent *event) override {
+		if (event->type() == QEvent::FocusIn
+			|| event->type() == QEvent::FocusOut) {
+			RequestAlertDialogViewAction(_worker, _dialogId, _viewId,
+				QJsonValue(event->type() == QEvent::FocusIn),
+				QStringLiteral("focus"));
+		}
+		return QObject::eventFilter(watched, event);
+	}
+
+private:
+	QPointer<Worker> _worker;
+	qint64 _dialogId = 0;
+	qint64 _viewId = 0;
+};
 
 Qt::Alignment PluginGravityAlignment(qint64 gravity) {
 	auto result = Qt::Alignment();
@@ -1241,6 +1279,10 @@ QWidget *BuildAlertView(
 		widget = new QWidget();
 	} else {
 		return nullptr;
+	}
+	if (spec.value(QStringLiteral("focus_listener")).toBool()) {
+		widget->installEventFilter(new PluginViewFocusFilter(
+			worker, dialogId, *id, widget));
 	}
 	widget->setProperty("ayugramViewType", type);
 	views.insert(*id, widget);

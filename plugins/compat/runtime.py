@@ -1550,7 +1550,7 @@ class PluginRuntime:
         if (isinstance(pill_id, bool) or not isinstance(pill_id, int)
                 or isinstance(view_id, bool) or not isinstance(view_id, int)):
             raise TypeError("Pill and view IDs must be integers")
-        if action not in {"click", "checked", "text"}:
+        if action not in {"click", "checked", "text", "focus"}:
             raise ValueError("Unknown pill view action")
         from android_telegram import _AndroidContext, _DesktopPillRegistry
         info = _DesktopPillRegistry._pills.get(pill_id)
@@ -1576,7 +1576,11 @@ class PluginRuntime:
             return {"invoked": False}
         plugin = self._plugins[info.plugin_id][0]
         with _plugin_scope(plugin):
-            if action == "checked":
+            if action == "focus":
+                if type(value) is not bool:
+                    raise TypeError("Focus action requires a boolean")
+                target.dispatchFocusChange(value)
+            elif action == "checked":
                 if not isinstance(target, CompoundButton) or type(value) is not bool:
                     raise TypeError("Checked action requires a CompoundButton and boolean")
                 target.setChecked(value)

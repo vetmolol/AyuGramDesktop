@@ -400,6 +400,29 @@ class Dialog(BasePlugin):
 		dispatch(self.runtime, {"op": "alert_dialog_closed",
 			"dialog_id": effects[0]["dialog_id"], "cancelled": False})
 
+	def test_android_focus_listener_is_dispatched_from_native_view_event(self):
+		from runtime import _plugin_scope
+		from ui.alert import AlertDialogBuilder
+		plugin = self.runtime._plugins["dialog"][0]
+		seen = []
+		edit = EditText()
+		class FocusListener:
+			def onFocusChange(self, view, has_focus):
+				seen.append((view, has_focus))
+		edit.setOnFocusChangeListener(FocusListener())
+		builder = AlertDialogBuilder(None).set_view(edit)
+		with collect_effects() as effects, _plugin_scope(plugin):
+			builder.show()
+		self.assertTrue(effects[0]["view"]["focus_listener"])
+		self.assertEqual(dispatch(self.runtime, {
+			"op": "alert_dialog_view_action",
+			"dialog_id": effects[0]["dialog_id"],
+			"view_id": edit.view_id,
+			"action": "focus", "value": True}), {"delivered": True})
+		self.assertEqual(seen, [(edit, True)])
+		dispatch(self.runtime, {"op": "alert_dialog_closed",
+			"dialog_id": effects[0]["dialog_id"], "cancelled": False})
+
 	def test_android_custom_view_serializes_and_routes_native_actions(self):
 		self.runtime.set_selected_account(0)
 		effect = self._show(row=4)

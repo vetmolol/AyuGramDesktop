@@ -404,6 +404,10 @@ class AndroidUtilsTests(unittest.TestCase):
                         invoked.append(("checked", value))
                 checkbox.setOnCheckedChangeListener(CheckedListener())
                 edit = EditText()
+                class FocusListener:
+                    def onFocusChange(self, _view, has_focus):
+                        invoked.append(("focus", has_focus))
+                edit.setOnFocusChangeListener(FocusListener())
                 root.addView(button)
                 root.addView(checkbox)
                 root.addView(edit)
@@ -449,12 +453,15 @@ class AndroidUtilsTests(unittest.TestCase):
                     pill_id, edit.view_id, "text", "hello")["invoked"])
             self.assertEqual(effects, [{"type": "pill_stack_changed"}])
             self.assertEqual(edit.getText(), "hello")
+            self.assertTrue(runtime.invoke_pill_view_action(
+                pill_id, edit.view_id, "focus", True)["invoked"])
             self.assertEqual(invoked[:2], ["view_click", ("checked", True)])
             self.assertEqual(runtime.invoke_pill_view_action(
                 pill_id, 999999, "click"), {"invoked": False})
             self.assertEqual(runtime.invoke_pill(pill_id),
                 {"invoked": True, "handled": True})
-            self.assertEqual(invoked, ["view_click", ("checked", True), "click"])
+            self.assertEqual(invoked, ["view_click", ("checked", True),
+                ("focus", True), "click"])
             self.assertEqual(runtime.invoke_pill(pill_id, "long_click"),
                 {"invoked": True, "handled": True})
         finally:
