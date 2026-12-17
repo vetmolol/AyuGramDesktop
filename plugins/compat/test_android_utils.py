@@ -290,6 +290,18 @@ class AndroidUtilsTests(unittest.TestCase):
         rect = RectF(1, 2, 4, 6)
         self.assertEqual((rect.width(), rect.height()), (3.0, 4.0))
 
+    def test_android_drawable_color_and_bounds(self):
+        from android_telegram import install_modules
+        install_modules()
+        from android.graphics import Canvas
+        from android.graphics.drawable import ColorDrawable
+
+        drawable = ColorDrawable(0xff123456); drawable.setBounds(0, 0, 10, 10)
+        drawable.setAlpha(128); canvas = Canvas(20, 20); drawable.draw(canvas)
+        self.assertEqual(drawable.getColor(), 0xff123456)
+        self.assertEqual(drawable.getAlpha(), 128)
+        self.assertEqual(canvas.operations[0][0], "color")
+
     def test_android_media_format_and_codec_buffers(self):
         from android_telegram import install_modules
         install_modules()

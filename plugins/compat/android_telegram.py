@@ -4538,6 +4538,26 @@ class _AndroidPorterDuff:
 
 
 class _AndroidDrawable:
+	class Drawable:
+		def __init__(self): self._bounds = _AndroidRect(); self._alpha = 255
+		def setBounds(self, *args): self._bounds.set(*args)
+		def getBounds(self): return self._bounds
+		def setAlpha(self, alpha): self._alpha = int(alpha)
+		def getAlpha(self): return self._alpha
+		def draw(self, canvas): return None
+
+	class ColorDrawable(Drawable):
+		def __init__(self, color=0): super().__init__(); self._color = int(color)
+		def setColor(self, color): self._color = int(color)
+		def getColor(self): return self._color
+		def draw(self, canvas):
+			return canvas.drawColor(self._color)
+
+	class BitmapDrawable(Drawable):
+		def __init__(self, _resources=None, bitmap=None): super().__init__(); self._bitmap = bitmap
+		def getBitmap(self): return self._bitmap
+		def draw(self, canvas): return canvas.drawBitmap(self._bitmap, self._bounds, None)
+
 	class GradientDrawable:
 		RECTANGLE = 0
 		OVAL = 1
@@ -11604,6 +11624,9 @@ def install_modules():
 	android_graphics.Color = _AndroidColor
 	android_graphics.PorterDuff = _AndroidPorterDuff
 	android_graphics_drawable.GradientDrawable = _AndroidDrawable.GradientDrawable
+	android_graphics_drawable.Drawable = _AndroidDrawable.Drawable
+	android_graphics_drawable.ColorDrawable = _AndroidDrawable.ColorDrawable
+	android_graphics_drawable.BitmapDrawable = _AndroidDrawable.BitmapDrawable
 	android_graphics_drawable.LayerDrawable = _AndroidDrawable.LayerDrawable
 	android_graphics_drawable.PaintDrawable = _AndroidDrawable.PaintDrawable
 	android_graphics_drawable.RippleDrawable = _AndroidDrawable.RippleDrawable
