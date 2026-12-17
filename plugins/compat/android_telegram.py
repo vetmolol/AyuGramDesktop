@@ -7675,6 +7675,17 @@ class _DesktopFragmentManager:
 	def getFragments(self): return list(self.fragments)
 
 
+class _DesktopFragmentActivity(_DesktopActivity):
+	def getSupportFragmentManager(self): return self.getFragmentManager()
+
+
+class _DesktopDialogFragment(_DesktopFragment):
+	def __init__(self): super().__init__(); self._dialog = _DesktopDialog()
+	def show(self, manager, tag=None): self.tag = tag; self._dialog.show(); self._added = True; return self
+	def dismiss(self): self._dialog.dismiss(); self._added = False
+	def getDialog(self): return self._dialog
+
+
 class _DesktopDialog:
 	def __init__(self, *_args): self._showing = False; self._content = None
 	def setContentView(self, view): self._content = view
@@ -11417,6 +11428,8 @@ def install_modules():
 	androidx_core_widget = package("androidx.core.widget")
 	androidx_fragment = package("androidx.fragment")
 	androidx_fragment_app = package("androidx.fragment.app")
+	androidx_appcompat = package("androidx.appcompat")
+	androidx_appcompat_app = package("androidx.appcompat.app")
 	androidx_media3 = package("androidx.media3")
 	androidx_media3_common = package("androidx.media3.common")
 	androidx_media3_exoplayer = package("androidx.media3.exoplayer")
@@ -11465,6 +11478,11 @@ def install_modules():
 	androidx.fragment.app = androidx_fragment_app
 	androidx_fragment_app.Fragment = _DesktopFragment
 	androidx_fragment_app.FragmentManager = _DesktopFragmentManager
+	androidx_fragment_app.FragmentActivity = _DesktopFragmentActivity
+	androidx_fragment_app.DialogFragment = _DesktopDialogFragment
+	androidx.appcompat = androidx_appcompat
+	androidx.appcompat.app = androidx_appcompat_app
+	androidx_appcompat_app.AppCompatActivity = _DesktopFragmentActivity
 	google.android = google_android
 	google_android.exoplayer2 = google_exoplayer2
 	google_exoplayer2.ExoPlayer = _DesktopExoPlayer
@@ -11708,6 +11726,7 @@ def install_modules():
 		"androidx.core.widget", "androidx.media3", "androidx.media3.common",
 		"androidx.media3.exoplayer", "com.google", "com.google.android",
 		"com.google.android.exoplayer2", "androidx.fragment", "androidx.fragment.app",
+		"androidx.appcompat", "androidx.appcompat.app",
 		"android.net", "android.net.nsd", "com", "com.exteragram", "com.exteragram.messenger",
 		"com.exteragram.messenger.plugins",
 		"com.exteragram.messenger.plugins.ui",

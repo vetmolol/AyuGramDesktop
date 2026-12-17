@@ -395,6 +395,16 @@ class AndroidUtilsTests(unittest.TestCase):
         self.assertIs(fragment.getActivity(), activity)
         self.assertIs(activity.getFragmentManager().findFragmentById(1), fragment)
 
+    def test_androidx_fragment_activity_and_dialog_facades(self):
+        from android_telegram import install_modules
+        install_modules()
+        from androidx.appcompat.app import AppCompatActivity
+        from androidx.fragment.app import DialogFragment
+
+        activity = AppCompatActivity(); self.assertIs(activity.getSupportFragmentManager(), activity.getFragmentManager())
+        dialog = DialogFragment(); dialog.show(activity.getSupportFragmentManager(), "sample")
+        self.assertTrue(dialog.getDialog().isShowing()); dialog.dismiss(); self.assertFalse(dialog.getDialog().isShowing())
+
     def test_android_intent_extras_use_bundle_semantics(self):
         from android_telegram import install_modules
         install_modules()
