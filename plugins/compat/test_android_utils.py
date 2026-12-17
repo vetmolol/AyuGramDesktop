@@ -41,6 +41,57 @@ class AndroidUtilsTests(unittest.TestCase):
         self.assertIn("plugin started", logs.output[0])
         self.assertEqual(Log.println(99, "test", "ignored"), -1)
 
+    def test_android_bundle_typed_values_nested_bundles_and_arrays(self):
+        from android_telegram import install_modules
+        install_modules()
+        from android.os import Bundle
+
+        bundle = Bundle()
+        bundle.putBoolean("enabled", True)
+        bundle.putInt("count", 7)
+        bundle.putLong("timestamp", 2**40)
+        bundle.putFloat("ratio", 1.25)
+        bundle.putString("label", "hello")
+        bundle.putString("nullable", None)
+        bundle.putStringArrayList("names", ["A", "B"])
+        child = Bundle({"child": "value"})
+        bundle.putBundle("nested", child)
+
+        self.assertIs(bundle.getBoolean("enabled"), True)
+        self.assertEqual(bundle.getInt("count"), 7)
+        self.assertEqual(bundle.getLong("timestamp"), 2**40)
+        self.assertAlmostEqual(bundle.getFloat("ratio"), 1.25)
+        self.assertEqual(bundle.getString("label"), "hello")
+        self.assertIsNone(bundle.getString("nullable", "fallback"))
+        self.assertEqual(list(bundle.getStringArrayList("names")), ["A", "B"])
+        self.assertEqual(bundle.getStringArrayList("names").size(), 2)
+        self.assertEqual(bundle.getBundle("nested").getString("child"), "value")
+        self.assertEqual(bundle.getInt("label", 42), 42)
+        self.assertTrue(bundle.containsKey("nested"))
+        self.assertEqual(bundle.size(), 8)
+        self.assertEqual(bundle.clone().getString("label"), "hello")
+
+    def test_android_intent_extras_use_bundle_semantics(self):
+        from android_telegram import install_modules
+        install_modules()
+        from android.content import Intent
+        from android.os import Bundle
+
+        intent = Intent("example.action")
+        self.assertIsNone(intent.getExtras())
+        intent.putExtra("count", 12).putExtra("enabled", True)
+        nested = Bundle({"name": "nested"})
+        intent.putExtra("nested", nested)
+        self.assertEqual(intent.getIntExtra("count", -1), 12)
+        self.assertIs(intent.getBooleanExtra("enabled"), True)
+        self.assertEqual(intent.getBundleExtra("nested").getString("name"), "nested")
+        self.assertTrue(intent.hasExtra("count"))
+        self.assertEqual(intent.getExtras().size(), 3)
+        intent.removeExtra("count")
+        self.assertFalse(intent.hasExtra("count"))
+        intent.replaceExtras(Bundle({"replacement": "yes"}))
+        self.assertEqual(intent.getStringExtra("replacement"), "yes")
+
     def test_media_metadata_retriever_reads_metadata_and_preview(self):
         from android_telegram import install_modules, jclass
         install_modules()

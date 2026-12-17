@@ -3303,6 +3303,134 @@ class _JavaMap(dict):
 		return _MutableVector(_JavaMapEntry(self, key) for key in self)
 
 
+class _AndroidBundle(_JavaMap):
+	"""Python-backed Android Bundle with the common typed value API."""
+	def __init__(self, source=None):
+		super().__init__()
+		if source is None:
+			return
+		if isinstance(source, bool):
+			raise TypeError("Bundle capacity must be an integer")
+		if isinstance(source, int):
+			if source < 0:
+				raise ValueError("Bundle capacity must be non-negative")
+			return
+		if isinstance(source, dict):
+			self.putAll(source)
+			return
+		raise TypeError("Bundle expects a capacity, mapping, or None")
+
+	@staticmethod
+	def _check_key(key):
+		if not isinstance(key, str):
+			raise TypeError("Bundle keys must be strings")
+		return key
+
+	def _put(self, key, value):
+		return self.put(self._check_key(key), value)
+
+	def _get_typed(self, key, default, expected):
+		value = self.get(key)
+		if isinstance(value, expected):
+			return value
+		return default
+
+	def putBoolean(self, key, value):
+		if type(value) is not bool: raise TypeError("Bundle boolean value must be bool")
+		return self._put(key, value)
+	def getBoolean(self, key, default=False): return self._get_typed(key, default, bool)
+	def putByte(self, key, value): return self._put(key, _JavaByte(value))
+	def getByte(self, key, default=0): return self._get_typed(key, default, _JavaByte)
+	def putShort(self, key, value): return self._put(key, _JavaShort(value))
+	def getShort(self, key, default=0): return self._get_typed(key, default, _JavaShort)
+	def putInt(self, key, value): return self._put(key, _JavaInteger(value))
+	def getInt(self, key, default=0): return self._get_typed(key, default, _JavaInteger)
+	def putLong(self, key, value): return self._put(key, _JavaLong(value))
+	def getLong(self, key, default=0): return self._get_typed(key, default, _JavaLong)
+	def putFloat(self, key, value): return self._put(key, _JavaFloat(value))
+	def getFloat(self, key, default=0.0): return self._get_typed(key, default, _JavaFloat)
+	def putDouble(self, key, value): return self._put(key, _JavaDouble(value))
+	def getDouble(self, key, default=0.0): return self._get_typed(key, default, _JavaDouble)
+	def putChar(self, key, value): return self._put(key, _JavaCharacter(value))
+	def getChar(self, key, default="\\0"):
+		return str(self._get_typed(key, default, _JavaCharacter))
+
+	def putString(self, key, value):
+		if value is not None and not isinstance(value, str):
+			raise TypeError("Bundle string value must be str or None")
+		return self._put(key, value)
+	def getString(self, key, default=None):
+		if key not in self:
+			return default
+		value = self.get(key)
+		return value if value is None or isinstance(value, str) else default
+	def putCharSequence(self, key, value): return self._put(key, value)
+	def getCharSequence(self, key): return self.get(key)
+	def putBundle(self, key, value):
+		if value is not None and not isinstance(value, _AndroidBundle):
+			raise TypeError("Bundle value must be Bundle or None")
+		return self._put(key, value)
+	def getBundle(self, key):
+		value = self.get(key)
+		return value if value is None or isinstance(value, _AndroidBundle) else None
+	def putParcelable(self, key, value): return self._put(key, value)
+	def getParcelable(self, key, *_args): return self.get(key)
+	def putSerializable(self, key, value): return self._put(key, value)
+	def getSerializable(self, key, *_args): return self.get(key)
+
+	def _put_array(self, key, value):
+		if value is not None and not isinstance(value, (list, tuple, _MutableVector)):
+			raise TypeError("Bundle array value must be a sequence or None")
+		return self._put(key, None if value is None else _MutableVector(value))
+
+	def _get_array(self, key):
+		value = self.get(key)
+		return value if isinstance(value, (list, tuple, _MutableVector)) else None
+
+	def putBooleanArray(self, key, value): return self._put_array(key, value)
+	def getBooleanArray(self, key): return self._get_array(key)
+	def putByteArray(self, key, value): return self._put_array(key, value)
+	def getByteArray(self, key): return self._get_array(key)
+	def putShortArray(self, key, value): return self._put_array(key, value)
+	def getShortArray(self, key): return self._get_array(key)
+	def putCharArray(self, key, value): return self._put_array(key, value)
+	def getCharArray(self, key): return self._get_array(key)
+	def putIntArray(self, key, value): return self._put_array(key, value)
+	def getIntArray(self, key): return self._get_array(key)
+	def putLongArray(self, key, value): return self._put_array(key, value)
+	def getLongArray(self, key): return self._get_array(key)
+	def putFloatArray(self, key, value): return self._put_array(key, value)
+	def getFloatArray(self, key): return self._get_array(key)
+	def putDoubleArray(self, key, value): return self._put_array(key, value)
+	def getDoubleArray(self, key): return self._get_array(key)
+	def putStringArray(self, key, value): return self._put_array(key, value)
+	def getStringArray(self, key): return self._get_array(key)
+	def putCharSequenceArray(self, key, value): return self._put_array(key, value)
+	def getCharSequenceArray(self, key): return self._get_array(key)
+	def putParcelableArray(self, key, value): return self._put_array(key, value)
+	def getParcelableArray(self, key): return self._get_array(key)
+	def putStringArrayList(self, key, value): return self._put_array(key, value)
+	def getStringArrayList(self, key): return self._get_array(key)
+	def putIntegerArrayList(self, key, value): return self._put_array(key, value)
+	def getIntegerArrayList(self, key): return self._get_array(key)
+	def putCharSequenceArrayList(self, key, value): return self._put_array(key, value)
+	def getCharSequenceArrayList(self, key): return self._get_array(key)
+	def putParcelableArrayList(self, key, value): return self._put_array(key, value)
+	def getParcelableArrayList(self, key, *_args): return self._get_array(key)
+
+	def get(self, key, default=None):
+		return super().get(self._check_key(key), default)
+
+	def putAll(self, values):
+		if not isinstance(values, dict):
+			raise TypeError("Bundle.putAll expects a mapping")
+		for key, value in values.items():
+			self._put(key, value)
+
+	def clone(self):
+		return _AndroidBundle(self)
+
+
 class _JavaSet(set):
 	def add(self, value):
 		if value in self:
@@ -8953,7 +9081,7 @@ class _DesktopIntent:
 	def __init__(self, action=None, uri=None):
 		self.action = action
 		self.data = uri
-		self.extras = {}
+		self.extras = _AndroidBundle()
 
 	def setData(self, uri):
 		self.data = uri
@@ -8965,16 +9093,69 @@ class _DesktopIntent:
 	def getAction(self):
 		return self.action
 
+	def setAction(self, action):
+		self.action = action
+		return self
+
 	def getDataString(self):
 		return None if self.data is None else str(self.data)
 
 	def putExtra(self, key, value):
-		self.extras[key] = value
+		self.extras.put(key, value)
 		return self
 
 	def getStringExtra(self, key):
 		value = self.extras.get(key)
 		return value if isinstance(value, str) else None
+
+	def getBooleanExtra(self, key, default=False):
+		value = self.extras.get(key)
+		return value if type(value) is bool else default
+
+	def getIntExtra(self, key, default=0):
+		value = self.extras.get(key)
+		return int(value) if isinstance(value, int) and not isinstance(value, bool) else default
+
+	def getLongExtra(self, key, default=0):
+		return self.getIntExtra(key, default)
+
+	def getFloatExtra(self, key, default=0.0):
+		value = self.extras.get(key)
+		return float(value) if isinstance(value, float) else default
+
+	def getDoubleExtra(self, key, default=0.0):
+		return self.getFloatExtra(key, default)
+
+	def getCharSequenceExtra(self, key):
+		value = self.extras.get(key)
+		return value if isinstance(value, str) else None
+
+	def getBundleExtra(self, key):
+		value = self.extras.get(key)
+		return value if isinstance(value, _AndroidBundle) else None
+
+	def getParcelableExtra(self, key, *_args):
+		return self.extras.get(key)
+
+	def hasExtra(self, key):
+		return self.extras.containsKey(key)
+
+	def removeExtra(self, key):
+		self.extras.remove(key)
+		return self
+
+	def getExtras(self):
+		return self.extras if self.extras else None
+
+	def putExtras(self, extras):
+		if not isinstance(extras, dict):
+			raise TypeError("Intent.putExtras expects a Bundle or mapping")
+		self.extras.putAll(extras)
+		return self
+
+	def replaceExtras(self, extras):
+		self.extras = _AndroidBundle(extras)
+		return self
 
 
 class _DesktopFileOutputStream:
@@ -9987,6 +10168,7 @@ def install_modules():
 	android_os.Handler = _DesktopHandler
 	android_os.Looper = _DesktopLooper
 	android_os.SystemClock = _AndroidSystemClock
+	android_os.Bundle = _AndroidBundle
 	android_graphics = package("android.graphics")
 	android_graphics_drawable = package("android.graphics.drawable")
 	android_media = package("android.media")
