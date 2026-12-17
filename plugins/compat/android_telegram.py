@@ -3489,18 +3489,79 @@ class _AndroidBundle(_JavaMap):
 	def getCharSequenceArrayList(self, key): return self._get_array(key)
 	def putParcelableArrayList(self, key, value): return self._put_array(key, value)
 	def getParcelableArrayList(self, key, *_args): return self._get_array(key)
-
-	def get(self, key, default=None):
-		return super().get(self._check_key(key), default)
-
+	def get(self, key, default=None): return super().get(self._check_key(key), default)
 	def putAll(self, values):
-		if not isinstance(values, dict):
-			raise TypeError("Bundle.putAll expects a mapping")
-		for key, value in values.items():
-			self._put(key, value)
+		if not isinstance(values, dict): raise TypeError("Bundle.putAll expects a mapping")
+		for key, value in values.items(): self._put(key, value)
+	def clone(self): return _AndroidBundle(self)
 
-	def clone(self):
-		return _AndroidBundle(self)
+
+class _AndroidParcel:
+	"""Small in-process Parcel facade for Python-backed Android shims."""
+	class Parcelable:
+		class Creator:
+			def createFromParcel(self, parcel): raise NotImplementedError
+			def newArray(self, size): return [None] * int(size)
+	def __init__(self): self._values = []; self._position = 0
+	@classmethod
+	def obtain(cls, *_args): return cls()
+	def recycle(self): self._values.clear(); self._position = 0
+	def dataPosition(self): return self._position
+	def dataSize(self): return len(self._values)
+	def setDataPosition(self, position):
+		position = int(position)
+		if position < 0 or position > len(self._values): raise IndexError("Parcel data position out of range")
+		self._position = position
+	def _write(self, value):
+		if self._position == len(self._values): self._values.append(value)
+		else: self._values[self._position] = value
+		self._position += 1
+	def _read(self):
+		if self._position >= len(self._values): raise IndexError("Parcel data exhausted")
+		value = self._values[self._position]; self._position += 1; return value
+	def writeInt(self, value): self._write(int(value))
+	def readInt(self): return int(self._read())
+	def writeLong(self, value): self._write(int(value))
+	def readLong(self): return int(self._read())
+	def writeFloat(self, value): self._write(float(value))
+	def readFloat(self): return float(self._read())
+	def writeDouble(self, value): self._write(float(value))
+	def readDouble(self): return float(self._read())
+	def writeByte(self, value): self._write(int(value) & 0xff)
+	def readByte(self): return self._read()
+	def writeBoolean(self, value): self._write(bool(value))
+	def readBoolean(self): return bool(self._read())
+	def writeString(self, value): self._write(None if value is None else str(value))
+	def readString(self): return self._read()
+	def writeByteArray(self, value): self._write(None if value is None else bytes(value))
+	def createByteArray(self):
+		value = self._read(); return None if value is None else bytes(value)
+	def writeStringList(self, values): self._write(None if values is None else list(values))
+	def createStringArrayList(self):
+		value = self._read(); return None if value is None else list(value)
+	def readStringList(self, output):
+		values = self.createStringArrayList()
+		if values is not None: output.extend(values)
+	def writeBundle(self, bundle): self._write(bundle)
+	def readBundle(self, *_args): return self._read()
+	def writeParcelable(self, value, *_args): self._write(value)
+	def readParcelable(self, *_args): return self._read()
+	def marshall(self): return repr(self._values).encode("utf-8")
+	def unmarshall(self, data, offset=0, length=None):
+		payload = bytes(data)[int(offset):]
+		if length is not None: payload = payload[:int(length)]
+		self._values = list(ast.literal_eval(payload.decode("utf-8"))); self._position = 0
+
+
+class _AndroidBinder:
+	INTERFACE_TRANSACTION = 0x5f4e5446
+	def __init__(self): self._descriptor = None; self._owner = None
+	def attachInterface(self, owner, descriptor): self._owner, self._descriptor = owner, descriptor
+	def queryLocalInterface(self, descriptor): return self._owner if descriptor == self._descriptor else None
+	def getInterfaceDescriptor(self): return self._descriptor
+	def asBinder(self): return self
+	def transact(self, code, data, reply, flags=0): return bool(self.onTransact(code, data, reply, flags))
+	def onTransact(self, *_args): return False
 
 
 class _JavaSet(set):
@@ -10840,6 +10901,10 @@ def install_modules():
 	android.os = android_os
 	android_os.Handler = _DesktopHandler
 	android_os.Message = _AndroidMessage
+	android_os.Parcel = _AndroidParcel
+	android_os.Parcelable = _AndroidParcel.Parcelable
+	android_os.Binder = _AndroidBinder
+	android_os.IBinder = _AndroidBinder
 	android_os.Looper = _DesktopLooper
 	android_os.MessageQueue = _DesktopMessageQueue
 	android_os.SystemClock = _AndroidSystemClock

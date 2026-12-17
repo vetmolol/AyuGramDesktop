@@ -186,6 +186,27 @@ class AndroidUtilsTests(unittest.TestCase):
         self.assertEqual(bundle.size(), 8)
         self.assertEqual(bundle.clone().getString("label"), "hello")
 
+    def test_android_parcel_and_binder_facades_round_trip(self):
+        from android_telegram import install_modules
+        install_modules()
+        from android.os import Binder, Bundle, Parcel
+
+        parcel = Parcel.obtain()
+        parcel.writeInt(7); parcel.writeString("hello"); parcel.writeBoolean(True)
+        parcel.writeByteArray(b"abc"); parcel.setDataPosition(0)
+        self.assertEqual(parcel.readInt(), 7)
+        self.assertEqual(parcel.readString(), "hello")
+        self.assertTrue(parcel.readBoolean())
+        self.assertEqual(parcel.createByteArray(), b"abc")
+
+        parcel = Parcel.obtain(); parcel.writeBundle(Bundle({"name": "value"})); parcel.setDataPosition(0)
+        self.assertEqual(parcel.readBundle().getString("name"), "value")
+
+        binder = Binder(); owner = object(); binder.attachInterface(owner, "sample")
+        self.assertIs(binder.queryLocalInterface("sample"), owner)
+        self.assertIsNone(binder.queryLocalInterface("other"))
+        self.assertIs(binder.asBinder(), binder)
+
     def test_android_intent_extras_use_bundle_semantics(self):
         from android_telegram import install_modules
         install_modules()
