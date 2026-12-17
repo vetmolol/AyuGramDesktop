@@ -764,6 +764,27 @@ class AndroidUtilsTests(unittest.TestCase):
         self.assertEqual(info.getAttributes(), {"device": b"desktop"})
         self.assertIsInstance(Context().getSystemService(Context.NSD_SERVICE), NsdManager)
 
+    def test_android_window_service_exposes_desktop_display_metrics(self):
+        from android_telegram import install_modules, _DesktopDisplayMetrics
+        install_modules()
+        from android.content import Context
+        from android.util import DisplayMetrics
+        from android.view import WindowManager
+
+        with patch.object(_DesktopDisplayMetrics, "_read_system_metrics",
+                return_value=(1920, 1080, 144.0, 144.0)):
+            manager = Context().getSystemService(Context.WINDOW_SERVICE)
+            self.assertIsInstance(manager, WindowManager)
+            display = manager.getDefaultDisplay()
+            self.assertEqual((display.getWidth(), display.getHeight()),
+                (1920, 1080))
+            metrics = DisplayMetrics()
+            display.getMetrics(metrics)
+            self.assertEqual((metrics.widthPixels, metrics.heightPixels),
+                (1920, 1080))
+            self.assertEqual(metrics.densityDpi, 144)
+            self.assertEqual(metrics.density, 0.9)
+
     def test_android_nsd_manager_registers_and_unregisters_dns_sd_service(self):
         from android_telegram import NsdManager, NsdServiceInfo
 

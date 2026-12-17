@@ -3916,6 +3916,7 @@ class _DesktopFile:
 class _AndroidContext:
 	CLIPBOARD_SERVICE = "clipboard"
 	NSD_SERVICE = "servicediscovery"
+	WINDOW_SERVICE = "window"
 	MODE_PRIVATE = 0
 	MODE_WORLD_READABLE = 1
 	MODE_WORLD_WRITEABLE = 2
@@ -3935,6 +3936,8 @@ class _AndroidContext:
 			return _DesktopClipboard.Manager()
 		if name == self.NSD_SERVICE:
 			return NsdManager.getInstance()
+		if name == self.WINDOW_SERVICE:
+			return _DesktopWindowManager()
 		return None
 
 	def getSharedPreferences(self, name, mode=MODE_PRIVATE):
@@ -5307,8 +5310,65 @@ class _DesktopActivityContext(_AndroidContext):
 
 
 class _DesktopDisplayMetrics:
-	density = 1.0
-	scaledDensity = 1.0
+	def __init__(self):
+		width, height, dpi_x, dpi_y = self._read_system_metrics()
+		self.widthPixels = width
+		self.heightPixels = height
+		self.xdpi = dpi_x
+		self.ydpi = dpi_y
+		self.densityDpi = round((dpi_x + dpi_y) / 2)
+		self.density = self.densityDpi / 160.0
+		self.scaledDensity = self.density
+
+	@staticmethod
+	def _read_system_metrics():
+		if os.name == "nt":
+			try:
+				import ctypes
+				user32 = ctypes.windll.user32
+				width = int(user32.GetSystemMetrics(0))
+				height = int(user32.GetSystemMetrics(1))
+				get_dpi = getattr(user32, "GetDpiForSystem", None)
+				dpi = int(get_dpi()) if get_dpi else 96
+				if width > 0 and height > 0 and dpi > 0:
+					return width, height, float(dpi), float(dpi)
+			except (AttributeError, OSError, TypeError, ValueError):
+				pass
+		return 0, 0, 96.0, 96.0
+
+
+class _DesktopDisplay:
+	@staticmethod
+	def _copy_metrics(target):
+		metrics = _DesktopDisplayMetrics()
+		for name in ("widthPixels", "heightPixels", "xdpi", "ydpi",
+				"densityDpi", "density", "scaledDensity"):
+			setattr(target, name, getattr(metrics, name))
+		return metrics
+
+	def getMetrics(self, out_metrics):
+		return self._copy_metrics(out_metrics)
+
+	def getRealMetrics(self, out_metrics):
+		return self._copy_metrics(out_metrics)
+
+	def getWidth(self):
+		return _DesktopDisplayMetrics().widthPixels
+
+	def getHeight(self):
+		return _DesktopDisplayMetrics().heightPixels
+
+	def getSize(self, point):
+		metrics = _DesktopDisplayMetrics()
+		point.x, point.y = metrics.widthPixels, metrics.heightPixels
+
+	def getRealSize(self, point):
+		self.getSize(point)
+
+
+class _DesktopWindowManager:
+	def getDefaultDisplay(self):
+		return _DesktopDisplay()
 
 
 class _DesktopResourceId(int):
@@ -9533,6 +9593,7 @@ def install_modules():
 	android_view.KeyEvent = _AndroidKeyEvent
 	android_view.ViewTreeObserver = _DesktopViewTreeObserver
 	android_util.TypedValue = _TypedValue
+	android_util.DisplayMetrics = _DesktopDisplayMetrics
 	android_content_res.ColorStateList = ColorStateList
 	android_content.DialogInterface = SimpleNamespace(
 		OnClickListener=_DialogOnClickListener,
@@ -9590,6 +9651,7 @@ def install_modules():
 	android_content.ClipData = _DesktopClipboard
 	android_content.ClipboardManager = _DesktopClipboard.Manager
 	android_content.Context = _AndroidContext
+	android_view.WindowManager = _DesktopWindowManager
 	android_content.SharedPreferences = _DesktopSharedPreferences
 	android_content.Intent = _DesktopIntent
 	com = package("com")
