@@ -848,6 +848,132 @@ def java_subclass(java_class, *interfaces, methods=None, constructors=None,
 	return decorate
 
 
+class ClassInterceptor:
+	"""Callback dispatcher used by desktop class proxies."""
+	def __init__(self, fn=None, pyclass=None, **kwargs):
+		if fn is None and pyclass is None:
+			raise ValueError("fn or pyclass must be provided")
+		if fn is not None and not callable(fn):
+			raise TypeError("fn must be callable")
+		self.fn = fn
+		self.pyclass = pyclass
+		self.kwargs = kwargs
+
+	def run(self, instance, method_name, args, fallback=None):
+		raw_name = method_name or ""
+		simple_name = raw_name.split("(", 1)[0]
+		try:
+			if self.fn is not None:
+				return self.fn(instance, raw_name, *args, **self.kwargs)
+			method = getattr(self.pyclass, raw_name, None)
+			if not callable(method):
+				method = getattr(self.pyclass, simple_name, None)
+			if callable(method):
+				return method(instance, *args, **self.kwargs)
+			method = getattr(self.pyclass, "jintercept", None)
+			if callable(method):
+				return method(instance, raw_name, *args, **self.kwargs)
+		except Exception:
+			from android_utils import log
+			log(f"Error in class proxy interceptor ({raw_name})")
+		if fallback is not None:
+			return fallback()
+		return None
+
+
+def _class_proxy_method_names(target, methods):
+	if methods is None:
+		return tuple(name for name in dir(target)
+			if not name.startswith("_") and callable(getattr(target, name, None)))
+	if isinstance(methods, str):
+		methods = (methods,)
+	try:
+		methods = tuple(methods)
+	except TypeError as error:
+		raise TypeError("methods must be an iterable of method names or metadata") from error
+	result = []
+	for method in methods:
+		name = method if isinstance(method, str) else getattr(method, "java_name", None)
+		if not isinstance(name, str) or not name:
+			name = getattr(method, "name", None)
+		if not isinstance(name, str) or not name:
+			name = getattr(method, "__name__", None)
+		if not isinstance(name, str) or not name or name.startswith("_"):
+			raise TypeError("proxy methods need a public Java or Python method name")
+		if name not in result:
+			result.append(name)
+	return tuple(result)
+
+
+def class_proxy(clazz, *, fn=None, interceptor=None, methods=None,
+		constructors=None, custom_name=None, **kwargs):
+	"""Create a proxy subclass for a Python-backed Desktop compatibility class."""
+	target = getattr(clazz, "_target", clazz)
+	if not isinstance(target, type):
+		raise ValueError("clazz must be a Python-backed Desktop class")
+	if fn is None and interceptor is None:
+		raise ValueError("fn or interceptor must be provided")
+	if isinstance(interceptor, type) and issubclass(interceptor, Base):
+		bound = java_subclass(target, methods=methods,
+			constructors=constructors, custom_name=custom_name)(interceptor)
+		proxy = bound.__dict__.get("__extera_proxy_class__")
+		if proxy is None:
+			return target
+		parent_init = target.__init__
+		def initialize(instance, *args, **call_kwargs):
+			constructor_args = tuple(args)
+			for method_name, _spec in _matching_constructor(
+					bound, "preconstructor", constructor_args):
+				handler = inspect_static(bound, method_name)
+				replacement = handler.__get__(bound, bound)(*constructor_args)
+				if replacement is not None:
+					if isinstance(replacement, (tuple, list)):
+						constructor_args = tuple(replacement)
+					elif len(constructor_args) == 1:
+						constructor_args = (replacement,)
+					else:
+						raise TypeError("A preconstructor must return a sequence for multiple arguments")
+					break
+			parent_init(instance, *constructor_args, **call_kwargs)
+			peer = bound.from_java(instance, init_args=constructor_args)
+			for method_name, _spec in _matching_constructor(
+					bound, "constructor", constructor_args):
+				getattr(peer, method_name)(*constructor_args)
+			post_init = getattr(peer, "on_post_init", None)
+			if callable(post_init):
+				post_init(*constructor_args)
+		def new_instance(proxy_class, *args, **call_kwargs):
+			return proxy_class(*args, **call_kwargs)
+		initialize.__name__ = "__init__"
+		setattr(proxy, "__init__", initialize)
+		setattr(proxy, "newInstance", classmethod(new_instance))
+		return proxy
+	if isinstance(interceptor, Base):
+		raise ValueError("Managed proxy classes must be passed as a class")
+	if custom_name is not None and (not isinstance(custom_name, str) or not custom_name):
+		raise ValueError("custom_name must be a non-empty string")
+	dispatcher = ClassInterceptor(fn, interceptor, **kwargs)
+	proxy_name = custom_name or f"{target.__name__}DesktopProxy"
+	proxy_ref = {}
+	namespace = {"__module__": target.__module__}
+	for name in _class_proxy_method_names(target, methods):
+		original = getattr(target, name, None)
+		if not callable(original):
+			continue
+		def make_proxy(method_name):
+			def invoke(instance, *args, **call_kwargs):
+				def call_parent():
+					return getattr(super(proxy_ref["type"], instance), method_name)(
+						*args, **call_kwargs)
+				return dispatcher.run(instance, method_name, args, call_parent)
+			invoke.__name__ = method_name
+			return invoke
+		namespace[name] = make_proxy(name)
+	proxy = type(proxy_name, (target,), namespace)
+	proxy_ref["type"] = proxy
+	return proxy
+
+
 class _JavaHelper:
 	Override = staticmethod(joverride)
 	Overload = staticmethod(joverload)

@@ -5,7 +5,8 @@ install_modules()
 
 from extera_utils.classes import (
 	Base, JHelper, java_subclass, jfield, jgetmethod, jsetmethod, jmethod,
-	JField, JMvelMethod, jMVELmethod, joverload, joverride,
+	ClassInterceptor, JField, JMvelMethod, class_proxy, jMVELmethod,
+	joverload, joverride,
 )
 from java.util import ArrayList
 
@@ -132,6 +133,36 @@ class ExteraClassesTests(unittest.TestCase):
 			value = JField("int", default=4)
 		self.assertEqual(Holder().value, 4)
 		self.assertIsInstance(jMVELmethod(code="return 1;"), JMvelMethod)
+
+	def test_class_proxy_intercepts_python_backed_desktop_methods(self):
+		calls = []
+		def intercept(instance, method_name, *args):
+			calls.append((instance, method_name, args))
+			return "intercepted"
+		Proxy = class_proxy(ArrayList, fn=intercept, methods=["add"])
+		value = Proxy()
+		self.assertEqual(value.add("one"), "intercepted")
+		self.assertEqual(calls, [(value, "add", ("one",))])
+
+	def test_class_proxy_interceptor_falls_through_to_python_parent(self):
+		class Interceptor:
+			pass
+		Proxy = class_proxy(ArrayList, interceptor=Interceptor(), methods=["add"])
+		value = Proxy()
+		self.assertTrue(value.add("one"))
+		self.assertEqual(list(value), ["one"])
+
+	def test_class_proxy_accepts_managed_base_interceptor_class(self):
+		class Managed(Base):
+			@joverride("size")
+			def size_override(self):
+				return 42
+		Proxy = class_proxy(ArrayList, interceptor=Managed)
+		self.assertTrue(issubclass(Proxy, ArrayList))
+		value = Proxy.newInstance()
+		self.assertEqual(value.size(), 42)
+		self.assertIsNotNone(value._extera_peer_owner)
+		value._extera_peer_owner.jrelease()
 
 	def test_plugin_unload_releases_managed_class_proxy_peers(self):
 		import tempfile
