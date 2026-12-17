@@ -8981,6 +8981,11 @@ setattr(_JavaThread, "yield", staticmethod(_JavaThread.yield_))
 
 class _DesktopLooper:
 	_main = None
+	_local = threading.local()
+
+	def __init__(self):
+		self._thread = threading.current_thread()
+		self._quit_requested = False
 
 	@classmethod
 	def getMainLooper(cls):
@@ -8990,7 +8995,34 @@ class _DesktopLooper:
 
 	@classmethod
 	def myLooper(cls):
-		return cls.getMainLooper()
+		return getattr(cls._local, "looper", None) or cls.getMainLooper()
+
+	@classmethod
+	def prepare(cls):
+		if getattr(cls._local, "looper", None) is not None:
+			raise RuntimeError("Only one Looper may be created per thread")
+		cls._local.looper = cls()
+		return cls._local.looper
+
+	@classmethod
+	def loop(cls):
+		# Desktop callbacks are driven by Qt's event loop. Do not block a
+		# plugin worker waiting for an Android MessageQueue that does not exist.
+		return None
+
+	def getThread(self):
+		return _JavaThread.currentThread() if self._thread is threading.current_thread() \
+			else self._thread
+
+	def isCurrentThread(self):
+		return self._thread is threading.current_thread()
+
+	def quit(self):
+		self._quit_requested = True
+		return True
+
+	def quitSafely(self):
+		return self.quit()
 
 
 _HANDLER_ANY_OBJECT = object()

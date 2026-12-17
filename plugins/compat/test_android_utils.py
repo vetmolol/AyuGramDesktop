@@ -125,6 +125,24 @@ class AndroidUtilsTests(unittest.TestCase):
             | InputType.TYPE_NUMBER_FLAG_DECIMAL)
         self.assertEqual(edit.serialize()["input_type"], 0x3002)
 
+    def test_android_looper_lifecycle_methods_are_desktop_safe(self):
+        from android_telegram import _DesktopLooper, install_modules
+        install_modules()
+        from android.os import Looper
+
+        main = Looper.getMainLooper()
+        self.assertIs(Looper.myLooper(), main)
+        self.assertTrue(main.isCurrentThread())
+        self.assertIsNotNone(main.getThread())
+        self.assertIsNone(Looper.loop())
+        self.assertTrue(main.quitSafely())
+        self.assertTrue(main._quit_requested)
+        prepared = _DesktopLooper.prepare()
+        self.assertIs(Looper.myLooper(), prepared)
+        with self.assertRaisesRegex(RuntimeError, "Only one Looper"):
+            _DesktopLooper.prepare()
+        _DesktopLooper._local.looper = None
+
     def test_android_bundle_typed_values_nested_bundles_and_arrays(self):
         from android_telegram import install_modules
         install_modules()
