@@ -5729,6 +5729,76 @@ class _TypedValue:
 		return float(value) * density
 
 
+class _AndroidSystemClock:
+	"""Monotonic Android clock subset used by portable plugins."""
+	_boot_ns = time.monotonic_ns()
+
+	@staticmethod
+	def uptimeMillis():
+		return (time.monotonic_ns() - _AndroidSystemClock._boot_ns) // 1_000_000
+
+	@staticmethod
+	def elapsedRealtime():
+		return _AndroidSystemClock.uptimeMillis()
+
+	@staticmethod
+	def elapsedRealtimeNanos():
+		return time.monotonic_ns() - _AndroidSystemClock._boot_ns
+
+	@staticmethod
+	def currentThreadTimeMillis():
+		return getattr(time, "thread_time_ns", time.process_time_ns)() // 1_000_000
+
+	@staticmethod
+	def sleep(milliseconds):
+		time.sleep(max(0, float(milliseconds)) / 1000)
+
+
+class _AndroidLog:
+	VERBOSE, DEBUG, INFO, WARN, ERROR, ASSERT = 2, 3, 4, 5, 6, 7
+	_levels = {2: 5, 3: 10, 4: 20, 5: 30, 6: 40, 7: 50}
+
+	@staticmethod
+	def println(priority, tag, message):
+		import logging
+		level = _AndroidLog._levels.get(int(priority))
+		if level is None:
+			return -1
+		text = "null" if message is None else str(message)
+		logging.getLogger("ayugram.plugin.android." + str(tag)).log(
+			level, text)
+		return len(text)
+
+	@staticmethod
+	def _write(priority, tag, message, throwable=None):
+		import traceback
+		text = "null" if message is None else str(message)
+		if throwable is not None:
+			text += "\\n" + "".join(traceback.format_exception(throwable))
+		return _AndroidLog.println(priority, tag, text)
+
+	@staticmethod
+	def v(tag, message, throwable=None): return _AndroidLog._write(2, tag, message, throwable)
+	@staticmethod
+	def d(tag, message, throwable=None): return _AndroidLog._write(3, tag, message, throwable)
+	@staticmethod
+	def i(tag, message, throwable=None): return _AndroidLog._write(4, tag, message, throwable)
+	@staticmethod
+	def w(tag, message, throwable=None): return _AndroidLog._write(5, tag, message, throwable)
+	@staticmethod
+	def e(tag, message, throwable=None): return _AndroidLog._write(6, tag, message, throwable)
+	@staticmethod
+	def wtf(tag, message, throwable=None): return _AndroidLog._write(7, tag, message, throwable)
+
+	@staticmethod
+	def isLoggable(_tag, priority): return int(priority) >= _AndroidLog.VERBOSE
+
+	@staticmethod
+	def getStackTraceString(throwable):
+		import traceback
+		return "".join(traceback.format_exception(throwable)) if throwable else ""
+
+
 class _DesktopLayoutHelper:
 	MATCH_PARENT = -1
 	WRAP_CONTENT = -2
@@ -9876,6 +9946,7 @@ def install_modules():
 	android.os = android_os
 	android_os.Handler = _DesktopHandler
 	android_os.Looper = _DesktopLooper
+	android_os.SystemClock = _AndroidSystemClock
 	android_graphics = package("android.graphics")
 	android_graphics_drawable = package("android.graphics.drawable")
 	android_media = package("android.media")
@@ -9912,6 +9983,7 @@ def install_modules():
 	android_view_inputmethod.EditorInfo = SimpleNamespace(
 		IME_ACTION_SEARCH=3, IME_ACTION_DONE=6)
 	android.util = android_util
+	android_util.Log = _AndroidLog
 	android.content = android_content
 	android_content.res = android_content_res
 	android.text = android_text

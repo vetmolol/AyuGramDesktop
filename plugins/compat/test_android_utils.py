@@ -20,6 +20,23 @@ from extera_utils import lifecycle
 
 
 class AndroidUtilsTests(unittest.TestCase):
+    def test_android_system_clock_and_log_compatibility(self):
+        from android_telegram import install_modules
+        install_modules()
+        from android.os import SystemClock
+        from android.util import Log
+
+        before = SystemClock.elapsedRealtime()
+        SystemClock.sleep(2)
+        after = SystemClock.elapsedRealtime()
+        self.assertGreaterEqual(after, before)
+        self.assertGreater(SystemClock.elapsedRealtimeNanos(), 0)
+        self.assertGreaterEqual(SystemClock.currentThreadTimeMillis(), 0)
+        with self.assertLogs("ayugram.plugin.android.test", level="INFO") as logs:
+            self.assertEqual(Log.i("test", "plugin started"), len("plugin started"))
+        self.assertIn("plugin started", logs.output[0])
+        self.assertEqual(Log.println(99, "test", "ignored"), -1)
+
     def test_media_metadata_retriever_reads_metadata_and_preview(self):
         from android_telegram import install_modules, jclass
         install_modules()
