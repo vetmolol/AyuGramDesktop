@@ -1385,6 +1385,15 @@ class AccountClient:
 	def __init__(self, account):
 		self.account = account
 
+	def __eq__(self, other):
+		return isinstance(other, AccountClient) and self.account == other.account
+
+	def __hash__(self):
+		return hash(self.account)
+
+	def __repr__(self):
+		return f"AccountClient(account={self.account})"
+
 	def get_account_instance(self):
 		return get_account_instance(self.account)
 

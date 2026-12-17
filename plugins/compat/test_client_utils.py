@@ -9,6 +9,15 @@ from text_formatting import parse_text
 
 
 class ClientUtilsTests(unittest.TestCase):
+    def test_account_client_identity(self):
+        first = get_client(6)
+        same = get_client(6)
+        other = get_client(7)
+        self.assertEqual(first, same)
+        self.assertNotEqual(first, other)
+        self.assertEqual(hash(first), hash(same))
+        self.assertEqual(repr(first), "AccountClient(account=6)")
+
     class MessageProxy:
         _data = {"account": 4}
 
