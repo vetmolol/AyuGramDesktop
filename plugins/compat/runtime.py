@@ -26,7 +26,9 @@ from metadata import (
 	MAX_ARCHIVE_BYTES,
 	MAX_ARCHIVE_ENTRIES,
 	_safe_member,
+	is_elyx_archive,
 	inspect_source,
+	plugin_file_suffix,
 	validate_sdk_version,
 )
 from ui.settings import Custom, EditText, Input, Text
@@ -786,7 +788,7 @@ class PluginRuntime:
             if dependency_requirements is None else dependency_requirements)
         extraction = None
         plugin_source = path
-        if Path(path).suffix.lower() in {".elyx", ".eaf"}:
+        if is_elyx_archive(path):
             extraction = self._extract_elyx(Path(path), inspection.sha256)
             plugin_source = extraction / (inspection.main_file or "main.py")
         package_name = "_ayugram_plugin_" + uuid.uuid4().hex
@@ -813,8 +815,8 @@ class PluginRuntime:
                 source = source_file.read()
             # Fail if the inspected file changed before execution.
             source_digest = hashlib.sha256(source).hexdigest()
-            if Path(path).suffix.lower() not in {".elyx", ".eaf"} \
-					and source_digest != inspection.sha256:
+            if not is_elyx_archive(path) \
+                    and source_digest != inspection.sha256:
                 raise ValueError("Plugin changed during loading")
             try:
                 if plugin_source.suffix.lower() == ".pyc":
@@ -981,14 +983,15 @@ class PluginRuntime:
     def _load_plugin_from_file(self, path, registry, plugin_metadata=None):
         """Install or update a plugin using exteraGram's engine contract."""
         source_path = Path(path).resolve(strict=True)
-        archive_source = source_path.suffix.lower() in {".elyx", ".eaf"}
+        archive_source = is_elyx_archive(source_path)
         max_source_bytes = 512 * 1024 * 1024 if archive_source else 64 * 1024 * 1024
         if source_path.stat().st_size > max_source_bytes:
             raise ValueError("Plugin source exceeds its supported size limit")
 
         inspection_path = source_path
         temporary_inspection = None
-        if source_path.suffix.lower() not in {".plugin", ".py", ".elyx", ".eaf"}:
+        source_suffix = plugin_file_suffix(source_path)
+        if source_suffix is None:
             descriptor, name = tempfile.mkstemp(suffix=".plugin")
             temporary_inspection = Path(name)
             try:
@@ -1036,14 +1039,11 @@ class PluginRuntime:
             (loaded_plugin.export_settings() if loaded_plugin else {}))
         if previous_entry is not None:
             target = Path(previous_entry["path"]).resolve()
-            if target.suffix.lower() not in {".plugin", ".py", ".elyx", ".eaf"}:
+            if plugin_file_suffix(target) is None:
                 raise ValueError("Unsupported installed plugin format")
         else:
             target_dir = Path(controller.pluginsDir.getAbsolutePath())
-            extension = source_path.suffix.lower()
-            target = (target_dir / (plugin_id + (extension
-                if extension in {".plugin", ".py", ".elyx", ".eaf"}
-                else ".plugin"))).resolve()
+            target = (target_dir / (plugin_id + (source_suffix or ".plugin"))).resolve()
         target.parent.mkdir(parents=True, exist_ok=True)
 
         staged = None
@@ -1053,9 +1053,10 @@ class PluginRuntime:
         if previous_entry is not None and hashlib.sha256(
                 original_bytes).hexdigest() != previous_entry.get("sha256"):
             raise ValueError("Installed plugin changed since it was registered")
+        target_suffix = plugin_file_suffix(target) or ".plugin"
         try:
             descriptor, staged_name = tempfile.mkstemp(
-                prefix=".plugin-update-", suffix=target.suffix, dir=target.parent)
+                prefix=".plugin-update-", suffix=target_suffix, dir=target.parent)
             staged = Path(staged_name)
             with os.fdopen(descriptor, "wb") as destination, source_path.open("rb") as source:
                 shutil.copyfileobj(source, destination, length=1024 * 1024)
@@ -1087,7 +1088,7 @@ class PluginRuntime:
                     target.unlink(missing_ok=True)
                 else:
                     descriptor, restore_name = tempfile.mkstemp(
-                        prefix=".plugin-restore-", suffix=target.suffix,
+                        prefix=".plugin-restore-", suffix=target_suffix,
                         dir=target.parent)
                     with os.fdopen(descriptor, "wb") as destination:
                         destination.write(original_bytes)

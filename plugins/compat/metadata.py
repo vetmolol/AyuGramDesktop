@@ -68,12 +68,25 @@ class Inspection:
         return asdict(self)
 
 
+def plugin_file_suffix(path: str | Path) -> str | None:
+	"""Return the supported full suffix, including Elyx ZIP suffixes."""
+	name = Path(path).name.casefold()
+	for suffix in (".elyx.zip", ".eaf.zip", ".plugin", ".elyx", ".eaf", ".py"):
+		if name.endswith(suffix):
+			return suffix
+	return None
+
+
+def is_elyx_archive(path: str | Path) -> bool:
+	return plugin_file_suffix(path) in {".elyx", ".eaf", ".elyx.zip", ".eaf.zip"}
+
+
 def inspect_source(path: Path) -> Inspection:
     """Inspect a Python or Elyx plugin; never execute or import its code."""
     path = Path(path)
-    if path.suffix.lower() in {".elyx", ".eaf"}:
+    if is_elyx_archive(path):
         return inspect_elyx(path)
-    if path.suffix.lower() not in {".plugin", ".py"}:
+    if plugin_file_suffix(path) not in {".plugin", ".py"}:
         raise ValueError(f"Unsupported plugin format: {path.suffix}")
     with path.open("rb") as source_file:
         raw = source_file.read(MAX_SOURCE_BYTES + 1)

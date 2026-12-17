@@ -6201,7 +6201,8 @@ class _DesktopPluginsController:
 
 	def showInstallDialog(self, _fragment, file_path, _from_plugin=False):
 		engine = self.getPluginEngine(file_path)
-		if engine is None and str(file_path).lower().endswith((".elyx", ".eaf")):
+		if engine is None and str(file_path).lower().endswith(
+				(".elyx", ".eaf", ".elyx.zip", ".eaf.zip")):
 			engine = self.elyx_engine
 		if engine is None:
 			raise ValueError("No plugin engine supports this file")

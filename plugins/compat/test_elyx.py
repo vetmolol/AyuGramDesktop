@@ -62,6 +62,22 @@ class Probe(BasePlugin):
         self.assertEqual(result.main_file, "src/main.py")
         self.assertFalse(marker.exists())
 
+    def test_elyx_zip_suffixes_are_inspected_and_loaded(self):
+        self.write_archive()
+        for suffix in (".elyx.zip", ".eaf.zip"):
+            with self.subTest(suffix=suffix):
+                archive = self.root / ("portable" + suffix)
+                archive.write_bytes(self.archive.read_bytes())
+                inspection = inspect_source(archive)
+                self.assertEqual(inspection.metadata["id"], "elyx_probe")
+                runtime = PluginRuntime()
+                try:
+                    runtime.load(archive, dependency_requirements=[])
+                    self.assertEqual(runtime.send_message(0, "hello")["message"],
+                        "hello from elyx")
+                finally:
+                    runtime.close()
+
     def test_elyx_compatibility_inventory_scans_helper_modules_without_execution(self):
         marker = self.root / "helper_executed"
         self.write_archive({
@@ -543,6 +559,7 @@ class Probe(BasePlugin):
         controller._registry = registry
         controller.pluginsDir = _DesktopFile(str(plugins_dir))
         try:
+            self.archive = self.root / "portable.elyx.zip"
             self.write_archive({
                 "metainfo.yaml": json.dumps({
                     "__id__": "elyx_probe", "__name__": "Elyx Probe",
@@ -561,6 +578,8 @@ class Probe(BasePlugin):
             self.assertTrue(runtime.is_loaded("elyx_probe"))
             self.assertEqual(runtime.send_message(0, "hello")["message"],
                 "hello from elyx")
+            self.assertEqual(Path(registry.entries["elyx_probe"]["path"]).name,
+                "elyx_probe.elyx.zip")
 
             self.write_archive({
                 "metainfo.yaml": json.dumps({
@@ -656,7 +675,7 @@ class Probe(BasePlugin):
         helper_bytecode = self.root / "helper.pyc"
         py_compile.compile(str(source), cfile=str(bytecode), doraise=True)
         py_compile.compile(str(helper), cfile=str(helper_bytecode), doraise=True)
-        self.archive = self.root / "compiled.eaf"
+        self.archive = self.root / "compiled.eaf.zip"
         with zipfile.ZipFile(self.archive, "w", zipfile.ZIP_DEFLATED) as output:
             output.writestr("refmap.yml", json.dumps({
                 "metainfo": "metainfo.yml", "main": "src/main.pyc"}))

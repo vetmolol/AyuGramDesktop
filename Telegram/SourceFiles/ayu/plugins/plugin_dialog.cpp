@@ -1318,7 +1318,7 @@ private:
 
 	void addPlugin() {
 		const auto path = QFileDialog::getOpenFileName(this, QStringLiteral("Выберите плагин"), {},
-			QStringLiteral("Плагины exteraGram (*.plugin *.py *.elyx *.eaf)"));
+			QStringLiteral("Плагины exteraGram (*.plugin *.py *.elyx *.eaf *.elyx.zip *.eaf.zip)"));
 		if (path.isEmpty()) return;
 		auto guard = QPointer<Dialog>(this);
 		if (!_manager->registerPlugin(path, [guard](QJsonObject response) {
