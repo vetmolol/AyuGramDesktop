@@ -6262,6 +6262,9 @@ class _DesktopResources:
 			raise TypeError("Android drawable resource id must be an integer")
 		if resource_id <= 0:
 			return None
+		entry = _desktop_resource_names.get(int(resource_id))
+		if entry is not None and entry[1] != "drawable":
+			raise TypeError(f"Expected Android drawable resource, got {entry[1]}")
 		return _DesktopResourceDrawable(resource_id)
 
 	@staticmethod
@@ -6283,6 +6286,11 @@ class _DesktopResources:
 			raise ValueError(f"No desktop color mapping for R.color.{name}")
 		raise ValueError(
 			f"No desktop color mapping for {namespace}.R.color.{name}")
+
+	@classmethod
+	def getColorStateList(cls, resource_id, _theme=None):
+		color = cls.getColor(resource_id, _theme)
+		return ColorStateList.valueOf(color)
 
 
 class _DesktopSharedPreferences:

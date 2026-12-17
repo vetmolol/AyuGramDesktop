@@ -419,6 +419,20 @@ class AndroidUtilsTests(unittest.TestCase):
         with self.assertRaisesRegex(TypeError, "Expected Android bool resource"):
             resources.getBoolean(resource_id)
 
+    def test_android_resources_color_state_list_and_drawable_type(self):
+        from android_telegram import install_modules
+        install_modules()
+        from android import R
+        from android.content.res import Resources, ColorStateList
+        resources = Resources()
+        color_list = resources.getColorStateList(R.color.black)
+        self.assertIsInstance(color_list, ColorStateList)
+        self.assertEqual(color_list.states, ((),))
+        self.assertEqual(color_list.colors, (0xFF000000,))
+        self.assertEqual(ColorStateList.valueOf(0xFF123456).colors, (0xFF123456,))
+        with self.assertRaisesRegex(TypeError, "Expected Android drawable resource"):
+            resources.getDrawable(R.color.black)
+
     def test_android_media_format_and_codec_buffers(self):
         from android_telegram import install_modules
         install_modules()

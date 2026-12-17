@@ -1685,6 +1685,10 @@ class ColorStateList:
 		self.states = tuple(tuple(state) for state in states)
 		self.colors = tuple(_color(color) for color in colors)
 
+	@classmethod
+	def valueOf(cls, color):
+		return cls([()], [color])
+
 
 class Toast:
 	LENGTH_SHORT = 0
