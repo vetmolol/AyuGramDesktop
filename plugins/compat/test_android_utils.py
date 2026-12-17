@@ -402,6 +402,23 @@ class AndroidUtilsTests(unittest.TestCase):
             Configuration.ORIENTATION_PORTRAIT, Configuration.ORIENTATION_LANDSCAPE))
         self.assertEqual(resources.getAssets().list(""), [])
 
+    def test_android_resources_resolve_symbolic_names_and_report_unmapped_values(self):
+        from android_telegram import install_modules
+        install_modules()
+        from android import R
+        from android.content.res import Resources
+        resource_id = R.string.plugin_title
+        resources = Resources()
+        self.assertEqual(resources.getResourceName(resource_id), "android:string/plugin_title")
+        self.assertEqual(resources.getResourcePackageName(resource_id), "android")
+        self.assertEqual(resources.getResourceTypeName(resource_id), "string")
+        self.assertEqual(resources.getResourceEntryName(resource_id), "plugin_title")
+        self.assertEqual(resources.getIdentifier("plugin_title", "string", "android"), resource_id)
+        with self.assertRaisesRegex(ValueError, "No desktop string mapping"):
+            resources.getString(resource_id)
+        with self.assertRaisesRegex(TypeError, "Expected Android bool resource"):
+            resources.getBoolean(resource_id)
+
     def test_android_media_format_and_codec_buffers(self):
         from android_telegram import install_modules
         install_modules()

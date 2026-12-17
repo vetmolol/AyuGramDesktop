@@ -6059,6 +6059,11 @@ class _DesktopResourceTable:
 	def __init__(self, namespace):
 		self.drawable = _DesktopResourceNamespace(namespace, "drawable")
 		self.color = _DesktopResourceNamespace(namespace, "color")
+		self.string = _DesktopResourceNamespace(namespace, "string")
+		self.bool = _DesktopResourceNamespace(namespace, "bool")
+		self.integer = _DesktopResourceNamespace(namespace, "integer")
+		self.dimen = _DesktopResourceNamespace(namespace, "dimen")
+		self.array = _DesktopResourceNamespace(namespace, "array")
 
 
 class _DesktopResourceDrawable:
@@ -6132,6 +6137,10 @@ _ANDROID_RESOURCE_COLORS = {
 	"holo_purple": 0xFF9933CC,
 }
 
+# Android framework string resources have no host-side equivalents unless a
+# specific value is deliberately mapped here.
+_ANDROID_RESOURCE_STRINGS = {}
+
 
 
 class _DesktopConfiguration:
@@ -6176,6 +6185,58 @@ class _DesktopResources:
 	def __init__(self): self._configuration = _DesktopConfiguration(); self._assets = _DesktopAssetManager()
 	def getConfiguration(self): return self._configuration
 	def getAssets(self): return self._assets
+	@staticmethod
+	def _entry(resource_id):
+		if isinstance(resource_id, bool) or not isinstance(resource_id, int):
+			raise TypeError("Android resource id must be an integer")
+		entry = _desktop_resource_names.get(int(resource_id))
+		if entry is None:
+			raise ValueError(f"Unknown desktop resource id: {resource_id}")
+		return entry
+	@classmethod
+	def getResourceName(cls, resource_id):
+		namespace, resource_type, name = cls._entry(resource_id)
+		return f"{namespace}:{resource_type}/{name}"
+	@classmethod
+	def getResourcePackageName(cls, resource_id): return cls._entry(resource_id)[0]
+	@classmethod
+	def getResourceTypeName(cls, resource_id): return cls._entry(resource_id)[1]
+	@classmethod
+	def getResourceEntryName(cls, resource_id): return cls._entry(resource_id)[2]
+	@classmethod
+	def getString(cls, resource_id, *_args):
+		entry = cls._entry(resource_id)
+		if entry[1] == "string" and entry[0] == "android":
+			value = _ANDROID_RESOURCE_STRINGS.get(entry[2])
+			if value is not None: return value
+		raise ValueError(f"No desktop string mapping for {entry[0]}.R.{entry[1]}.{entry[2]}")
+	getText = getString
+	@classmethod
+	def _typed_entry(cls, resource_id, resource_type):
+		entry = cls._entry(resource_id)
+		if entry[1] != resource_type:
+			raise TypeError(f"Expected Android {resource_type} resource, got {entry[1]}")
+		return entry
+	@classmethod
+	def getBoolean(cls, resource_id):
+		entry = cls._typed_entry(resource_id, "bool")
+		raise ValueError(f"No desktop boolean mapping for {entry[0]}.R.bool.{entry[2]}")
+	@classmethod
+	def getInteger(cls, resource_id):
+		entry = cls._typed_entry(resource_id, "integer")
+		raise ValueError(f"No desktop integer mapping for {entry[0]}.R.integer.{entry[2]}")
+	@classmethod
+	def getDimension(cls, resource_id):
+		entry = cls._typed_entry(resource_id, "dimen")
+		raise ValueError(f"No desktop dimension mapping for {entry[0]}.R.dimen.{entry[2]}")
+	@classmethod
+	def getDimensionPixelSize(cls, resource_id): return int(round(cls.getDimension(resource_id)))
+	@classmethod
+	def getDimensionPixelOffset(cls, resource_id): return int(cls.getDimension(resource_id))
+	@classmethod
+	def getStringArray(cls, resource_id):
+		entry = cls._typed_entry(resource_id, "array")
+		raise ValueError(f"No desktop string-array mapping for {entry[0]}.R.array.{entry[2]}")
 	@staticmethod
 	def getDisplayMetrics():
 		return _DesktopDisplayMetrics()
