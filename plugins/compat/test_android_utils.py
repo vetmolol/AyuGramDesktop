@@ -23,7 +23,8 @@ class AndroidUtilsTests(unittest.TestCase):
     def test_android_system_clock_and_log_compatibility(self):
         from android_telegram import install_modules
         install_modules()
-        from android.os import SystemClock
+        from android.os import Build, SystemClock
+        VERSION_CODES = Build.VERSION_CODES
         from android.util import Log
 
         before = SystemClock.elapsedRealtime()
@@ -32,6 +33,9 @@ class AndroidUtilsTests(unittest.TestCase):
         self.assertGreaterEqual(after, before)
         self.assertGreater(SystemClock.elapsedRealtimeNanos(), 0)
         self.assertGreaterEqual(SystemClock.currentThreadTimeMillis(), 0)
+        self.assertEqual(VERSION_CODES.M, 23)
+        self.assertEqual(VERSION_CODES.CINNAMON_BUN, 37)
+        self.assertEqual(Build.VERSION.SDK_INT, 0)
         with self.assertLogs("ayugram.plugin.android.test", level="INFO") as logs:
             self.assertEqual(Log.i("test", "plugin started"), len("plugin started"))
         self.assertIn("plugin started", logs.output[0])
