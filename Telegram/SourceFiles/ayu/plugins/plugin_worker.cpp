@@ -1106,6 +1106,7 @@ protected:
 				{QStringLiteral("key"), key->key()},
 				{QStringLiteral("text"), key->text()},
 				{QStringLiteral("repeat"), key->isAutoRepeat()},
+				{QStringLiteral("repeat_count"), key->count()},
 				{QStringLiteral("modifiers"), int(key->modifiers())},
 			}, QStringLiteral("key"));
 		return QObject::eventFilter(watched, event);

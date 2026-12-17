@@ -463,7 +463,8 @@ class Dialog(BasePlugin):
 			def onKey(self, target, key_code, event):
 				seen.append((target, key_code, event.getAction(),
 					event.getUnicodeChar(), event.getCharacters(),
-					event.isCtrlPressed(), event.isRepeat()))
+					event.isCtrlPressed(), event.isRepeat(),
+					event.getRepeatCount()))
 				return True
 		view.setOnKeyListener(KeyListener())
 		builder = AlertDialogBuilder(None).set_view(view)
@@ -474,10 +475,25 @@ class Dialog(BasePlugin):
 			"op": "alert_dialog_view_action",
 			"dialog_id": effects[0]["dialog_id"], "view_id": view.view_id,
 			"action": "key", "value": {"action": 0, "key": ord('A'),
-				"text": "A", "repeat": True, "modifiers": 0x04000000}}),
+				"text": "A", "repeat": True, "repeat_count": 3,
+				"modifiers": 0x04000000}}),
 			{"delivered": True})
 		self.assertEqual(seen, [(view, 29, KeyEvent.ACTION_DOWN, ord('A'),
-			"A", True, True)])
+			"A", True, True, 3)])
+		event = KeyEvent(qt_key=0x01000000, modifiers=0x02000000)
+		self.assertEqual(event.getKeyCode(), KeyEvent.KEYCODE_ESCAPE)
+		self.assertEqual(KeyEvent(qt_key=0x01000012).getKeyCode(),
+			KeyEvent.KEYCODE_DPAD_LEFT)
+		self.assertEqual(KeyEvent(qt_key=0x01000010).getKeyCode(),
+			KeyEvent.KEYCODE_MOVE_HOME)
+		self.assertEqual(event.getMetaState(), KeyEvent.META_SHIFT_ON)
+		self.assertEqual(event.getRepeatCount(), 0)
+		self.assertEqual(KeyEvent(qt_key=ord('A'), repeat=True,
+			repeat_count=3).getRepeatCount(), 3)
+		self.assertEqual(KeyEvent.keyCodeToString(KeyEvent.KEYCODE_A),
+			"KEYCODE_A")
+		self.assertTrue(KeyEvent.isModifierKey(KeyEvent.KEYCODE_CTRL_LEFT))
+		self.assertFalse(KeyEvent.isModifierKey(KeyEvent.KEYCODE_A))
 		dispatch(self.runtime, {"op": "alert_dialog_closed",
 			"dialog_id": effects[0]["dialog_id"], "cancelled": False})
 

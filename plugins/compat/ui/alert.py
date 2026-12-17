@@ -448,7 +448,8 @@ def dispatch_view_action(dialog_id, view_id, value=None, action=None):
 				action=value.get("action", _AndroidKeyEvent.ACTION_DOWN),
 				qt_key=value.get("key", 0), text=value.get("text", ""),
 				repeat=value.get("repeat", False),
-				modifiers=value.get("modifiers", 0))
+				modifiers=value.get("modifiers", 0),
+				repeat_count=value.get("repeat_count"))
 			view.dispatchKeyEvent(event)
 		elif action == "focus":
 			view.dispatchFocusChange(value)
