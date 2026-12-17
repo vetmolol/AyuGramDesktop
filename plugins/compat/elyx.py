@@ -12,6 +12,7 @@ from __future__ import annotations
 import inspect
 import importlib
 import runpy
+import traceback
 from pathlib import Path
 
 from elyxcore import (
@@ -27,9 +28,56 @@ from elyxcore import (
 	mvel_execute,
 )
 
+
+class _CallbackAdapter:
+	_returns_value = False
+
+	def __init__(self, callback, *args, **kwargs):
+		if not callable(callback):
+			raise TypeError("callback must be callable")
+		self.callback = callback
+		self.args = args
+		self.kwargs = kwargs
+
+	def _invoke(self, *java_args):
+		try:
+			result = self.callback(*java_args, *self.args, **self.kwargs)
+			return result if self._returns_value else None
+		except Exception:
+			from android_utils import log
+			log("[Elyx callback error] " + traceback.format_exc())
+			return None
+
+
+class Callback(_CallbackAdapter):
+	def run(self, value): return self._invoke(value)
+
+
+class Callback2(_CallbackAdapter):
+	def run(self, first, second): return self._invoke(first, second)
+
+
+class Callback3(_CallbackAdapter):
+	def run(self, first, second, third): return self._invoke(first, second, third)
+
+
+class CallbackReturn(_CallbackAdapter):
+	_returns_value = True
+
+	def run(self, *args): return self._invoke(*args)
+
+
+class OnClickListener(_CallbackAdapter):
+	def onClick(self, view): return self._invoke(view)
+
+
+class Runnable(_CallbackAdapter):
+	def run(self): return self._invoke()
+
 _PUBLIC = {
 	"Asset", "AssetNotFoundException", "Assets", "AssetsDirNotFoundException",
-	"LazyDict", "SettingsController", "Strings", "gen", "gen2",
+	"Callback", "Callback2", "Callback3", "CallbackReturn", "LazyDict",
+	"OnClickListener", "Runnable", "SettingsController", "Strings", "gen", "gen2",
 	"get_environment", "import_module", "mvel_execute",
 }
 

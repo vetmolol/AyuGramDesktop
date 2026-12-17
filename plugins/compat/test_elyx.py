@@ -774,20 +774,36 @@ class Probe(BasePlugin):
 
     def test_public_callback_helpers_use_desktop_adapters(self):
         import android_telegram
-        from elyxcore import Callback, Callback3Return, OnClickListener, Runnable
+        android_telegram.install_modules()
+        import elyx as public_elyx
+        from elyxcore import Callback3Return
+        from elyx import (Callback, Callback2, Callback3, CallbackReturn,
+            OnClickListener, Runnable)
 
         seen = []
-        listener = OnClickListener(lambda view: seen.append(view))
+        listener = OnClickListener(lambda view, key: seen.append((view, key)), "click")
         Callback(lambda value: seen.append(value)).run("payload")
         Runnable(lambda: seen.append("run")).run()
-        listener.onClick("view")
-        self.assertEqual(seen, ["payload", "run", "view"])
+        self.assertIsNone(listener.onClick("view"))
+        self.assertEqual(seen, ["payload", "run", ("view", "click")])
+        self.assertIsNone(Callback2(lambda *args: seen.append(args), "tail")
+            .run("a", "b"))
+        self.assertIsNone(Callback3(lambda *args: seen.append(args))
+            .run("a", "b", "c"))
+        self.assertEqual(CallbackReturn(lambda value, suffix: value + suffix, "!")
+            .run("answer"), "answer!")
+        self.assertIsNone(CallbackReturn(
+            lambda: (_ for _ in ()).throw(ValueError("callback error"))).run())
+        self.assertEqual(seen[-2:], [("a", "b", "tail"), ("a", "b", "c")])
+        self.assertTrue({"Callback", "Callback2", "Callback3", "CallbackReturn",
+            "OnClickListener", "Runnable"}.issubset(public_elyx.__all__))
         callback = Callback3Return(lambda instance, name, *args: (name, args))
         self.assertEqual(callback.run(object(), "work", [1, 2]), ("work", (1, 2)))
         class Instance:
             def SUPER_work(self, first, second):
                 return first + second
-        broken = Callback3Return(lambda *_args: (_ for _ in ()).throw(ValueError("hook error")))
+        broken = Callback3Return(lambda *_args: (_ for _ in ()).throw(
+            ValueError("hook error")))
         self.assertEqual(broken.run(Instance(), "work", [4, 5]), 9)
 
 
