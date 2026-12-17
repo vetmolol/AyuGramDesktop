@@ -1544,35 +1544,107 @@ class _DesktopNotificationsController:
 
 
 class _DesktopSparseArray:
-	def __init__(self):
+	_KEY_BITS = 32
+
+	def __init__(self, initial_capacity=10):
+		if (isinstance(initial_capacity, bool)
+				or not isinstance(initial_capacity, int)
+				or initial_capacity < 0):
+			raise ValueError("SparseArray capacity must be a non-negative integer")
 		self._values = {}
 
+	def _validate_key(self, key):
+		if isinstance(key, bool) or not isinstance(key, int):
+			raise TypeError("SparseArray keys must be integers")
+		minimum, maximum = -(1 << (self._KEY_BITS - 1)), (1 << (self._KEY_BITS - 1)) - 1
+		if not minimum <= key <= maximum:
+			raise OverflowError(
+				f"SparseArray key is outside the signed {self._KEY_BITS}-bit range")
+		return int(key)
+
+	def _keys(self):
+		return sorted(self._values)
+
 	def get(self, key, default=None):
-		return self._values.get(key, default)
+		return self._values.get(self._validate_key(key), default)
 
 	def put(self, key, value):
+		self._values[self._validate_key(key)] = value
+
+	def append(self, key, value):
+		key = self._validate_key(key)
+		if self._values and key <= max(self._values):
+			return self.put(key, value)
 		self._values[key] = value
 
 	def remove(self, key):
-		return self._values.pop(key, None)
+		self._values.pop(self._validate_key(key), None)
+
+	delete = remove
+
+	def removeAt(self, index):
+		self._values.pop(self.keyAt(index), None)
+
+	def removeAtRange(self, index, length):
+		if isinstance(index, bool) or not isinstance(index, int):
+			raise TypeError("SparseArray index must be an integer")
+		if isinstance(length, bool) or not isinstance(length, int):
+			raise TypeError("SparseArray range length must be an integer")
+		if index < 0 or index > self.size():
+			raise IndexError("SparseArray range index is out of bounds")
+		if length <= 0:
+			return
+		for key in self._keys()[index:index + length]:
+			self._values.pop(key, None)
 
 	def clear(self):
 		self._values.clear()
 
+	def isEmpty(self):
+		return not self._values
+
+	def contains(self, key):
+		return self._validate_key(key) in self._values
+
 	def indexOfKey(self, key):
+		key = self._validate_key(key)
 		try:
-			return list(self._values).index(key)
+			return self._keys().index(key)
 		except ValueError:
 			return -1
+
+	def indexOfValue(self, value):
+		for index, key in enumerate(self._keys()):
+			if self._values[key] == value:
+				return index
+		return -1
 
 	def size(self):
 		return len(self._values)
 
 	def keyAt(self, index):
-		return list(self._values)[index]
+		if (isinstance(index, bool) or not isinstance(index, int)
+				or not 0 <= index < self.size()):
+			raise IndexError("SparseArray index is out of bounds")
+		return self._keys()[index]
 
 	def valueAt(self, index):
 		return self._values[self.keyAt(index)]
+
+	def setValueAt(self, index, value):
+		self._values[self.keyAt(index)] = value
+
+	def clone(self):
+		result = type(self)(self.size())
+		result._values.update(self._values)
+		return result
+
+	def __len__(self):
+		return self.size()
+
+
+class _DesktopLongSparseArray(_DesktopSparseArray):
+	_KEY_BITS = 64
 
 
 class _DesktopLocationController:
@@ -10400,6 +10472,8 @@ def install_modules():
 	android_view.ViewTreeObserver = _DesktopViewTreeObserver
 	android_util.TypedValue = _TypedValue
 	android_util.DisplayMetrics = _DesktopDisplayMetrics
+	android_util.SparseArray = _DesktopSparseArray
+	android_util.LongSparseArray = _DesktopLongSparseArray
 	android_content_res.ColorStateList = ColorStateList
 	android_content.DialogInterface = SimpleNamespace(
 		OnClickListener=_DialogOnClickListener,

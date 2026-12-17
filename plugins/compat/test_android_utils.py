@@ -147,6 +147,43 @@ class AndroidUtilsTests(unittest.TestCase):
             queued.pop(0)()
             self.assertEqual(dispatched[-1], (6, 0, 0, retained_token, None))
 
+    def test_android_sparse_arrays_sort_keys_and_support_mutation(self):
+        from android_telegram import install_modules
+        install_modules()
+        from android.util import LongSparseArray, SparseArray
+
+        values = SparseArray(3)
+        values.put(10, "ten")
+        values.append(30, "thirty")
+        values.put(-4, "minus")
+        values.append(20, "twenty")
+        self.assertEqual(values.size(), 4)
+        self.assertEqual([values.keyAt(i) for i in range(values.size())],
+            [-4, 10, 20, 30])
+        self.assertEqual(values.indexOfKey(20), 2)
+        self.assertEqual(values.indexOfValue("thirty"), 3)
+        self.assertEqual(values.get(99, "fallback"), "fallback")
+        values.setValueAt(0, "negative")
+        self.assertEqual(values.get(-4), "negative")
+        clone = values.clone()
+        values.removeAtRange(1, 2)
+        self.assertEqual([values.keyAt(i) for i in range(values.size())],
+            [-4, 30])
+        self.assertEqual(clone.size(), 4)
+        values.delete(30)
+        values.remove(-4)
+        self.assertTrue(values.isEmpty())
+        with self.assertRaises(IndexError):
+            clone.keyAt(-1)
+        with self.assertRaises(TypeError):
+            values.put(True, "bad")
+
+        longs = LongSparseArray()
+        longs.put(1 << 40, "large")
+        self.assertEqual(longs.get(1 << 40), "large")
+        with self.assertRaises(OverflowError):
+            SparseArray().put(1 << 40, "too large")
+
     def test_media_metadata_retriever_reads_metadata_and_preview(self):
         from android_telegram import install_modules, jclass
         install_modules()
