@@ -4178,6 +4178,8 @@ class _AndroidContext:
 	CLIPBOARD_SERVICE = "clipboard"
 	NSD_SERVICE = "servicediscovery"
 	WINDOW_SERVICE = "window"
+	NOTIFICATION_SERVICE = "notification"
+	AUDIO_SERVICE = "audio"
 	MODE_PRIVATE = 0
 	MODE_WORLD_READABLE = 1
 	MODE_WORLD_WRITEABLE = 2
@@ -4202,6 +4204,10 @@ class _AndroidContext:
 			return NsdManager.getInstance()
 		if name == self.WINDOW_SERVICE:
 			return _DesktopWindowManager()
+		if name == self.AUDIO_SERVICE:
+			return _DesktopAudioManager()
+		if name == self.NOTIFICATION_SERVICE:
+			return _DesktopNotificationManager()
 		return None
 
 	def getSharedPreferences(self, name, mode=MODE_PRIVATE):
@@ -7646,6 +7652,18 @@ class _DesktopNotification:
 		def setSmallIcon(self, value): self.values["icon"] = value; return self
 		def build(self): return _DesktopNotification(self.values)
 	def __init__(self, values=None): self.values = values or {}
+
+
+class _DesktopNotificationManager:
+	IMPORTANCE_DEFAULT = 3
+	IMPORTANCE_LOW = 2
+	IMPORTANCE_HIGH = 4
+	_notifications = {}
+	def notify(self, notification_id, notification): self._notifications[int(notification_id)] = notification
+	def cancel(self, notification_id): self._notifications.pop(int(notification_id), None)
+	def cancelAll(self): self._notifications.clear()
+	def getActiveNotifications(self): return list(self._notifications.items())
+	def createNotificationChannel(self, channel): return channel
 
 
 class _DesktopPendingIntent:
@@ -11311,6 +11329,7 @@ def install_modules():
 	android_app.Dialog = _DesktopDialog
 	android_app.Service = _DesktopService
 	android_app.Notification = _DesktopNotification
+	android_app.NotificationManager = _DesktopNotificationManager
 	android_app.PendingIntent = _DesktopPendingIntent
 	android_os = package("android.os")
 	android.os = android_os

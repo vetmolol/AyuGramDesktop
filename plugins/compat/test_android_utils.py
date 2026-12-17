@@ -370,6 +370,20 @@ class AndroidUtilsTests(unittest.TestCase):
         self.assertEqual(notification.values["title"], "title")
         self.assertIsNotNone(PendingIntent.getActivity(activity, 0, None, 0))
 
+    def test_android_context_system_services_notification_and_audio(self):
+        from android_telegram import install_modules
+        install_modules()
+        from android.content import Context
+        from android.app import Notification
+
+        context = Context()
+        manager = context.getSystemService(Context.NOTIFICATION_SERVICE)
+        audio = context.getSystemService(Context.AUDIO_SERVICE)
+        manager.notify(7, Notification.Builder(context).setContentText("hello").build())
+        self.assertEqual(len(manager.getActiveNotifications()), 1)
+        self.assertIsNotNone(audio)
+        manager.cancel(7); self.assertEqual(manager.getActiveNotifications(), [])
+
     def test_android_intent_extras_use_bundle_semantics(self):
         from android_telegram import install_modules
         install_modules()
