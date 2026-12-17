@@ -51,6 +51,24 @@ class MetadataTests(unittest.TestCase):
             self.assertEqual(len(warnings), 1)
             self.assertIn("android.util.UnknownUtility", warnings[0])
 
+    def test_android_media_codec_imports_report_partial_support(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "android_media.plugin"
+            path.write_text(
+                'from android.media import MediaMetadataRetriever, MediaCodecList\n'
+                '__id__ = "android_media"\n__name__ = "Android media"\n',
+                encoding="utf-8")
+            warnings = inspect_source(path).compatibility_warnings
+            self.assertEqual(len(warnings), 1)
+            self.assertIn("android.media.MediaCodecList", warnings[0])
+            self.assertIn("MediaCodecList", warnings[0])
+
+            path.write_text(
+                'from android.media import MediaMetadataRetriever\n'
+                '__id__ = "media_metadata"\n__name__ = "Media metadata"\n',
+                encoding="utf-8")
+            self.assertEqual(inspect_source(path).compatibility_warnings, [])
+
     def test_metadata_without_execution(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "sample.plugin"
