@@ -1,10 +1,11 @@
-"""Install the pure-Python dependencies declared by exteraGram plugins."""
+"""Install runtime-compatible dependencies declared by exteraGram plugins."""
 
 from __future__ import annotations
 
 import hashlib
 import json
 import os
+import platform
 import shutil
 import subprocess
 import sys
@@ -20,6 +21,7 @@ MAX_WHEELHOUSE_BYTES = 100 * 1024 * 1024
 MAX_EXPANDED_BYTES = 256 * 1024 * 1024
 INSTALL_TIMEOUT_SECONDS = 180
 _BINARY_SUFFIXES = {".pyd", ".so", ".dll", ".dylib"}
+_DEPENDENCY_LAYOUT_VERSION = 2
 
 
 def _split_requirement_string(value):
@@ -99,17 +101,21 @@ def normalize_requirements(value):
     return normalized
 
 
-def _validate_wheel(wheel_path):
+def _validate_wheel(wheel_path, supported_tags=None):
     try:
         from pip._vendor.packaging.utils import parse_wheel_filename
+        from pip._vendor.packaging.tags import parse_tag, sys_tags
         _name, _version, _build, tags = parse_wheel_filename(wheel_path.name)
     except Exception as error:
         raise ValueError(f"Invalid dependency wheel {wheel_path.name}: {error}") from error
-    if not tags or any(tag.abi != "none" or tag.platform != "any" for tag in tags):
-        raise ValueError(f"Only universal pure-Python wheels are supported: {wheel_path.name}")
+    supported_tags = set(sys_tags()) if supported_tags is None else set(supported_tags)
+    if not tags or not tags.intersection(supported_tags):
+        raise ValueError(
+            f"Wheel is incompatible with this Python runtime: {wheel_path.name}")
     with zipfile.ZipFile(wheel_path) as archive:
         total_size = 0
         wheel_metadata = []
+        has_binary = False
         for info in archive.infolist():
             path = Path(info.filename)
             if "\\" in info.filename or path.is_absolute() or ".." in path.parts:
@@ -120,15 +126,27 @@ def _validate_wheel(wheel_path):
             if path.name == "WHEEL" and ".dist-info" in path.as_posix():
                 wheel_metadata.append(archive.read(info).decode("utf-8", errors="replace"))
             if path.suffix.lower() in _BINARY_SUFFIXES:
-                raise ValueError(f"Binary extension in pure-Python wheel {wheel_path.name}")
+                has_binary = True
         if not wheel_metadata:
             raise ValueError(f"Missing WHEEL metadata in {wheel_path.name}")
+        metadata_tags = set()
         for text in wheel_metadata:
-            tags_in_metadata = [line[5:].strip() for line in text.splitlines()
+            tags_in_metadata = [parse_tag(line[5:].strip()) for line in text.splitlines()
                 if line.startswith("Tag: ")]
-            if not tags_in_metadata or any(
-                    not tag.endswith("-none-any") for tag in tags_in_metadata):
-                raise ValueError(f"Non-universal tags in dependency wheel {wheel_path.name}")
+            for value in tags_in_metadata:
+                metadata_tags.update(value)
+            if not tags_in_metadata:
+                raise ValueError(f"Missing compatibility tags in {wheel_path.name}")
+        if not metadata_tags or not metadata_tags.issubset(tags):
+            raise ValueError(f"Wheel filename and metadata disagree for {wheel_path.name}")
+        if not metadata_tags.intersection(supported_tags):
+            raise ValueError(
+                f"Wheel metadata is incompatible with this Python runtime: {wheel_path.name}")
+        if has_binary and not any(
+                tag.abi != "none" or tag.platform != "any"
+                for tag in metadata_tags):
+            raise ValueError(
+                f"Binary extension in a universal pure-Python wheel {wheel_path.name}")
     return total_size
 
 
@@ -156,8 +174,19 @@ def install_requirements(requirements, library_dir):
         return
     library_dir = Path(library_dir).resolve()
     state_path = library_dir.parent / "dependency-state.json"
-    fingerprint = hashlib.sha256(
-        "\n".join(requirements).encode("utf-8")).hexdigest()
+    from pip._vendor.packaging.tags import sys_tags
+    runtime = {
+        "layout": _DEPENDENCY_LAYOUT_VERSION,
+        "implementation": getattr(sys.implementation, "cache_tag", None),
+        "version": list(sys.version_info[:3]),
+        "platform": sys.platform,
+        "machine": platform.machine(),
+        "tags": [str(tag) for tag in sys_tags()],
+    }
+    fingerprint = hashlib.sha256(json.dumps({
+        "runtime": runtime,
+        "requirements": requirements,
+    }, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()
     try:
         state = json.loads(state_path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
@@ -185,8 +214,6 @@ def install_requirements(requirements, library_dir):
     try:
         _run_pip([
             "download", "--disable-pip-version-check", "--only-binary=:all:",
-            "--platform", "any", "--python-version", "3.11",
-            "--implementation", "py", "--abi", "none",
             "--timeout", "15", "--retries", "1",
             "--dest", str(wheels_dir), "--requirement", str(requirements_file),
         ])
@@ -208,12 +235,10 @@ def install_requirements(requirements, library_dir):
             "--no-compile", "--target", str(staged_libs),
             *(str(path) for path in wheels),
         ])
-        for path in staged_libs.rglob("*"):
-            if path.is_file() and path.suffix.lower() in _BINARY_SUFFIXES:
-                raise RuntimeError(f"Unsupported native extension in {path.name}")
 
         temporary_state.write_text(json.dumps({
             "fingerprint": fingerprint,
+            "runtime": runtime,
             "requirements": requirements,
             "wheels": [path.name for path in wheels],
         }, indent=2) + "\n", encoding="utf-8")

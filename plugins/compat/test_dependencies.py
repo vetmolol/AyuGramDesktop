@@ -35,13 +35,30 @@ class DependencyTests(unittest.TestCase):
                     "Wheel-Version: 1.0\nRoot-Is-Purelib: true\nTag: py3-none-any\n")
             self.assertGreater(_validate_wheel(wheel), 0)
 
-    def test_wheel_validation_rejects_platform_specific_wheels(self):
+    def test_wheel_validation_accepts_compatible_binary_wheels(self):
+        from pip._vendor.packaging.tags import parse_tag
         with tempfile.TemporaryDirectory() as directory:
             wheel = Path(directory) / "demo-1.0-cp311-cp311-win_amd64.whl"
-            with zipfile.ZipFile(wheel, "w"):
-                pass
-            with self.assertRaisesRegex(ValueError, "Only universal pure-Python"):
-                _validate_wheel(wheel)
+            with zipfile.ZipFile(wheel, "w") as archive:
+                archive.writestr("demo/_native.pyd", b"binary wheel payload")
+                archive.writestr("demo-1.0.dist-info/WHEEL",
+                    "Wheel-Version: 1.0\nRoot-Is-Purelib: false\n"
+                    "Tag: cp311-cp311-win_amd64\n")
+            size = _validate_wheel(wheel,
+                supported_tags=parse_tag("cp311-cp311-win_amd64"))
+            self.assertGreater(size, 0)
+
+    def test_wheel_validation_rejects_incompatible_platform_tags(self):
+        from pip._vendor.packaging.tags import parse_tag
+        with tempfile.TemporaryDirectory() as directory:
+            wheel = Path(directory) / "demo-1.0-cp311-cp311-win_amd64.whl"
+            with zipfile.ZipFile(wheel, "w") as archive:
+                archive.writestr("demo-1.0.dist-info/WHEEL",
+                    "Wheel-Version: 1.0\nRoot-Is-Purelib: false\n"
+                    "Tag: cp311-cp311-win_amd64\n")
+            with self.assertRaisesRegex(ValueError, "incompatible with this Python runtime"):
+                _validate_wheel(wheel,
+                    supported_tags=parse_tag("cp311-cp311-win_arm64"))
 
     def test_wheel_validation_rejects_binary_extensions_inside_universal_wheels(self):
         with tempfile.TemporaryDirectory() as directory:

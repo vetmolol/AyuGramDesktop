@@ -890,7 +890,7 @@ private:
 					if (!guard->_manager->registerPlugin(path, [guard](QJsonObject registered) {
 						if (!guard || !guard->check(registered)) return;
 						QMessageBox::information(guard, QStringLiteral("Плагины"),
-							QStringLiteral("Плагин установлен. Включите его в списке плагинов; при необходимости runtime загрузит заявленные pure-Python зависимости."));
+							QStringLiteral("Плагин установлен. Включите его в списке плагинов; при необходимости runtime загрузит совместимые Python-зависимости."));
 						if (guard->_installed) guard->_installed();
 					})) guard->showError(QStringLiteral("Процесс плагинов не запущен."));
 				})) {
@@ -923,7 +923,7 @@ private:
 			for (auto &requirement : requirements) requirement = requirement.trimmed();
 		}
 		if (!requirements.isEmpty()) {
-			prompt += QStringLiteral("\n\nЗависимости PyPI, которые runtime загрузит при включении (только pure-Python wheels):\n• ")
+			prompt += QStringLiteral("\n\nСовместимые wheels-зависимости PyPI, которые runtime загрузит при включении:\n• ")
 				+ requirements.join(QStringLiteral("\n• "));
 		}
 		const auto url = QUrl(item->data(Qt::UserRole + 1).toString());
@@ -1023,7 +1023,7 @@ private:
 				if (!guard->_manager->registerPlugin(path, [guard](QJsonObject registered) {
 					if (!guard || !guard->check(registered)) return;
 					QMessageBox::information(guard, QStringLiteral("Плагины"),
-						QStringLiteral("Плагин установлен. Включите его в списке плагинов; при необходимости runtime загрузит заявленные pure-Python зависимости."));
+					QStringLiteral("Плагин установлен. Включите его в списке плагинов; при необходимости runtime загрузит совместимые Python-зависимости."));
 					if (guard->_installed) guard->_installed();
 				})) guard->showError(QStringLiteral("Процесс плагинов не запущен."));
 			})) {
