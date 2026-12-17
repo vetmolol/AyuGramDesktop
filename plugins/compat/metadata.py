@@ -30,6 +30,11 @@ ALIASES = {f"__{name}__": name for name in FIELDS}
 SUPPORTED_IMPORTS = ("com.exteragram.messenger.plugins",)
 SUPPORTED_ANDROID_CLASSES = {
 	"org.telegram.ui.Adapters.MentionsAdapter",
+	"android.os.Bundle",
+	"android.os.Handler",
+	"android.os.Looper",
+	"android.os.SystemClock",
+	"android.os.Build",
 }
 SUPPORTED_HOOK_TARGETS = {
 	"org.telegram.messenger.LocaleController",
@@ -44,7 +49,7 @@ SUPPORTED_METHOD_HOOK_TARGETS = {
 UNSUPPORTED_IMPORTS = {
 	"android.app": "Android Activity and Fragment APIs have no Desktop host.",
 	"android.content": "Context, Intent, preferences, and clipboard have partial Desktop shims; other content services are unavailable.",
-	"android.os": "Handler and Looper have Desktop shims; other Android OS services are unavailable.",
+	"android.os": "Bundle, Handler, Looper, SystemClock, and Build metadata have Desktop shims; Android Parcel, Binder, and device services are unavailable.",
 	"android.view": "Android View support is partial; some widgets and listeners are bridged to Qt.",
 	"android.widget": "Android widget support is partial; some widgets and listeners are bridged to Qt.",
 	"androidx": "AndroidX support is partial: ContextCompat.getDrawable, named Android and Telegram color resources, and NestedScrollView are bridged; other AndroidX APIs are unavailable.",
@@ -128,7 +133,6 @@ def inspect_source(path: Path) -> Inspection:
             imported_symbols.update(
                 f"{node.module}.{alias.name}"
                 for alias in node.names
-                if f"{node.module}.{alias.name}" in SUPPORTED_ANDROID_CLASSES
             )
     references = set(imports) | imported_symbols
 
@@ -230,7 +234,6 @@ def _scan_python_tree(tree: ast.AST, imports: set[str], references: set[str],
 			references.update(
 				f"{node.module}.{alias.name}"
 				for alias in node.names
-					if f"{node.module}.{alias.name}" in SUPPORTED_ANDROID_CLASSES
 			)
 	references.update(imports)
 	constants: dict[str, str] = {}
@@ -278,6 +281,11 @@ def _compatibility_warnings(references: set[str]) -> list[str]:
 	warnings = set()
 	for reference in references:
 		if reference in SUPPORTED_ANDROID_CLASSES:
+			continue
+		# `from package import Symbol` produces both references. Prefer warnings
+		# for the concrete imported symbols to a duplicate package-level warning.
+		if any(candidate.startswith(reference + ".")
+				for candidate in references):
 			continue
 		if reference == "org.telegram.ui.Adapters" and any(
 				symbol in references for symbol in SUPPORTED_ANDROID_CLASSES):

@@ -7,6 +7,32 @@ from metadata import inspect_source
 
 
 class MetadataTests(unittest.TestCase):
+    def test_android_os_import_warnings_are_symbol_specific(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "android_os.plugin"
+            path.write_text(
+                'from android.os import Bundle, SystemClock\n'
+                '__id__ = "android_os"\n__name__ = "Android OS"\n',
+                encoding="utf-8")
+            self.assertEqual(inspect_source(path).compatibility_warnings, [])
+
+            path.write_text(
+                'from android.os import Bundle, Parcel\n'
+                '__id__ = "android_parcel"\n__name__ = "Android Parcel"\n',
+                encoding="utf-8")
+            warnings = inspect_source(path).compatibility_warnings
+            self.assertEqual(len(warnings), 1)
+            self.assertIn("android.os.Parcel", warnings[0])
+            self.assertIn("unavailable", warnings[0])
+
+            path.write_text(
+                'import android.os\n'
+                '__id__ = "android_os_module"\n__name__ = "Android OS module"\n',
+                encoding="utf-8")
+            warnings = inspect_source(path).compatibility_warnings
+            self.assertEqual(len(warnings), 1)
+            self.assertIn("android.os", warnings[0])
+
     def test_metadata_without_execution(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "sample.plugin"
