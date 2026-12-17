@@ -92,6 +92,25 @@ class ExteraClassesTests(unittest.TestCase):
 		string_peer = BuiltList.new_instance("  name  ")
 		self.assertEqual(string_peer.java.parent_capacity, "name")
 
+	def test_base_on_pre_init_rewrites_constructor_arguments(self):
+		class Parent:
+			def __init__(self, value):
+				self.value = value
+
+		@java_subclass(Parent)
+		class Initialized(Base):
+			@classmethod
+			def on_pre_init(cls, value):
+				return [value.strip().upper()]
+
+		peer = Initialized.new_instance("  ayu  ")
+		self.assertEqual(peer.java.value, "AYU")
+
+		proxy = class_proxy(Parent, fn=lambda *args: None,
+			interceptor=Initialized)
+		proxied = proxy("  gram  ")
+		self.assertEqual(proxied.value, "GRAM")
+
 	def test_decorators_keep_signature_metadata_and_aliases(self):
 		@java_subclass(ArrayList)
 		class Example(Base):

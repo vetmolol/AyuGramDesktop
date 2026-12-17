@@ -513,6 +513,22 @@ def _retain_peer(java_instance, peer):
 		pass
 
 
+def _apply_on_pre_init(peer_class, args):
+	"""Apply the Extera Base.on_pre_init constructor argument hook."""
+	method = getattr(peer_class, "on_pre_init", None)
+	if (not callable(method) or
+			getattr(method, "__func__", method) is Base.__dict__["on_pre_init"].__func__):
+		return tuple(args)
+	replacement = method(*tuple(args))
+	if replacement is None:
+		return tuple(args)
+	if isinstance(replacement, (list, tuple)):
+		return tuple(replacement)
+	if len(args) == 1:
+		return (replacement,)
+	raise TypeError("on_pre_init must return a sequence for multiple arguments")
+
+
 class Base:
 	"""Managed Python peer for a Python-backed desktop shim class."""
 
@@ -550,6 +566,7 @@ class Base:
 				else:
 					raise TypeError("A preconstructor must return a sequence for multiple arguments")
 				break
+		constructor_args = _apply_on_pre_init(type(self), constructor_args)
 		proxy_class = type(self).__dict__.get("__extera_proxy_class__", java_class)
 		instance = proxy_class.__new__(proxy_class)
 		self.__dict__["_extera_java_instance"] = instance
@@ -634,6 +651,11 @@ class Base:
 			if initializer is not Base.__init__:
 				initializer(peer, *init_args)
 		return peer
+
+	@classmethod
+	def on_pre_init(cls, *args):
+		"""Return None to preserve constructor arguments, or replacement args."""
+		return None
 
 	def jrelease(self):
 		instance = self.__dict__.pop("_extera_java_instance", None)
@@ -936,6 +958,7 @@ def class_proxy(clazz, *, fn=None, interceptor=None, methods=None,
 					else:
 						raise TypeError("A preconstructor must return a sequence for multiple arguments")
 					break
+			constructor_args = _apply_on_pre_init(bound, constructor_args)
 			parent_init(instance, *constructor_args, **call_kwargs)
 			peer = bound.from_java(instance, init_args=constructor_args)
 			for method_name, _spec in _matching_constructor(
