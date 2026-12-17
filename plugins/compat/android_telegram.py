@@ -8979,6 +8979,43 @@ class _UtilitiesCallback:
 setattr(_JavaThread, "yield", staticmethod(_JavaThread.yield_))
 
 
+class _DesktopMessageQueue:
+	class IdleHandler:
+		def queueIdle(self):
+			raise NotImplementedError
+
+	def __init__(self):
+		self._idle_handlers = []
+		self._lock = threading.RLock()
+
+	def addIdleHandler(self, handler):
+		if handler is None or not callable(getattr(handler, "queueIdle", None)):
+			raise TypeError("IdleHandler must define queueIdle")
+		with self._lock:
+			if handler not in self._idle_handlers:
+				self._idle_handlers.append(handler)
+		return True
+
+	def removeIdleHandler(self, handler):
+		with self._lock:
+			try:
+				self._idle_handlers.remove(handler)
+			except ValueError:
+				return False
+		return True
+
+	def isIdle(self):
+		with self._lock:
+			return not self._idle_handlers
+
+	def _dispatch_idle(self):
+		with self._lock:
+			handlers = list(self._idle_handlers)
+		for handler in handlers:
+			if handler.queueIdle() is False:
+				self.removeIdleHandler(handler)
+
+
 class _DesktopLooper:
 	_main = None
 	_local = threading.local()
@@ -8986,6 +9023,7 @@ class _DesktopLooper:
 	def __init__(self):
 		self._thread = threading.current_thread()
 		self._quit_requested = False
+		self._queue = _DesktopMessageQueue()
 
 	@classmethod
 	def getMainLooper(cls):
@@ -8998,6 +9036,10 @@ class _DesktopLooper:
 		return getattr(cls._local, "looper", None) or cls.getMainLooper()
 
 	@classmethod
+	def myQueue(cls):
+		return cls.myLooper().getQueue()
+
+	@classmethod
 	def prepare(cls):
 		if getattr(cls._local, "looper", None) is not None:
 			raise RuntimeError("Only one Looper may be created per thread")
@@ -9008,7 +9050,11 @@ class _DesktopLooper:
 	def loop(cls):
 		# Desktop callbacks are driven by Qt's event loop. Do not block a
 		# plugin worker waiting for an Android MessageQueue that does not exist.
+		cls.myLooper().getQueue()._dispatch_idle()
 		return None
+
+	def getQueue(self):
+		return self._queue
 
 	def getThread(self):
 		return _JavaThread.currentThread() if self._thread is threading.current_thread() \
@@ -10795,6 +10841,7 @@ def install_modules():
 	android_os.Handler = _DesktopHandler
 	android_os.Message = _AndroidMessage
 	android_os.Looper = _DesktopLooper
+	android_os.MessageQueue = _DesktopMessageQueue
 	android_os.SystemClock = _AndroidSystemClock
 	android_os.Bundle = _AndroidBundle
 	android_graphics = package("android.graphics")

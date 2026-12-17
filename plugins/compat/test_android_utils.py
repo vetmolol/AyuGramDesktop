@@ -134,7 +134,20 @@ class AndroidUtilsTests(unittest.TestCase):
         self.assertIs(Looper.myLooper(), main)
         self.assertTrue(main.isCurrentThread())
         self.assertIsNotNone(main.getThread())
+        queue = main.getQueue()
+        self.assertIs(Looper.myQueue(), queue)
+        calls = []
+        class IdleHandler:
+            def queueIdle(self):
+                calls.append(True)
+                return False
+        handler = IdleHandler()
+        self.assertTrue(queue.addIdleHandler(handler))
+        self.assertFalse(queue.isIdle())
         self.assertIsNone(Looper.loop())
+        self.assertEqual(calls, [True])
+        self.assertTrue(queue.isIdle())
+        self.assertFalse(queue.removeIdleHandler(handler))
         self.assertTrue(main.quitSafely())
         self.assertTrue(main._quit_requested)
         prepared = _DesktopLooper.prepare()
