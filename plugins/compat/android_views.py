@@ -236,7 +236,8 @@ class View:
 
 	def removeCallbacks(self, runnable):
 		if self._ui_handler is not None:
-			self._ui_handler.removeCallbacks(runnable)
+			return self._ui_handler.removeCallbacks(runnable)
+		return False
 
 	def setId(self, view_id):
 		if isinstance(view_id, bool) or not isinstance(view_id, int):

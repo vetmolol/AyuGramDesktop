@@ -9091,10 +9091,12 @@ class _DesktopHandler:
 
 	def removeCallbacks(self, runnable):
 		entries = self._callbacks.pop(id(runnable), [])
+		removed = False
 		for entry in entries:
 			if entry["runnable"] is runnable:
 				AndroidUtilities.cancelRunOnUIThread(entry["callback"])
-		return None
+				removed = True
+		return removed
 
 	def removeCallbacksAndMessages(self, token=None):
 		for identity, entries in tuple(self._callbacks.items()):

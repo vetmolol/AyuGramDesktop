@@ -49,7 +49,8 @@ class AndroidUtilsTests(unittest.TestCase):
             self.assertEqual(runnable.calls, 1)
             self.assertTrue(view.postDelayed(runnable, 250))
             self.assertEqual(callbacks[1][1], 250)
-            view.removeCallbacks(runnable)
+            self.assertTrue(view.removeCallbacks(runnable))
+            self.assertFalse(view.removeCallbacks(runnable))
             self.assertTrue(handles[1].cancelled)
 
     def test_android_resources_get_identifier_resolves_registered_names(self):
