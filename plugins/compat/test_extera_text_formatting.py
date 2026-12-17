@@ -31,6 +31,18 @@ class ExteraTextFormattingTests(unittest.TestCase):
 	def test_markdown_parser_accepts_strict_argument(self):
 		self.assertEqual(Markdown.parse("**bold**", strict=True)["message"], "bold")
 
+	def test_markdown_escape_and_quote_helpers_match_sdk_contract(self):
+		protected, escaped = Markdown.protect_escaped_chars(r"a\*b \> c")
+		self.assertEqual(protected, "a\uE0000\uE001b \uE0001\uE001 c")
+		self.assertEqual(Markdown.restore_escaped_chars(protected, escaped),
+			"a*b > c")
+		self.assertEqual(Markdown.escape_and_create_quotes(
+			"> quoted & text\nplain <", strict=True),
+			"<blockquote>quoted &amp; text</blockquote>\nplain &lt;")
+		self.assertEqual(Markdown.escape_and_create_quotes(
+			"**> first\n> last||"),
+			"<blockquote expandable>first\nlast</blockquote>")
+
 	def test_sdk_utf16_helpers_and_incremental_parser(self):
 		text = "A😀B"
 		encoded = add_surrogates(text)

@@ -523,6 +523,9 @@ class Asset:
 	def __repr__(self):
 		return f"<Elyx.Asset name={self.name} path={self.path_str}>"
 
+	def __str__(self):
+		return self.__repr__()
+
 
 class Assets:
 	def __init__(self, dir_path, plugin_id=None):
@@ -567,6 +570,12 @@ class Assets:
 
 	def __len__(self):
 		return len(self.files)
+
+	def __repr__(self):
+		return f"<Elyx.Assets dir_path={self.dir_path}>"
+
+	def __str__(self):
+		return self.__repr__()
 
 
 def _active_plugin_id():

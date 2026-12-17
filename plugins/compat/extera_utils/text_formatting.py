@@ -214,6 +214,99 @@ class HTML:
 
 
 class Markdown:
+	_ESCAPED_CHARS = re.compile(r"\\([\\_*\[\]()~`|>!])")
+	_BLOCKQUOTE = ">"
+	_EXPANDABLE_START = "**>"
+	_EXPANDABLE_END = "||"
+
+	@staticmethod
+	def protect_escaped_chars(text):
+		if not isinstance(text, str):
+			raise TypeError("text must be a string")
+		escaped = {}
+		def replace(match):
+			placeholder = f"\uE000{len(escaped)}\uE001"
+			escaped[placeholder] = match.group(1)
+			return placeholder
+		return Markdown._ESCAPED_CHARS.sub(replace, text), escaped
+
+	@staticmethod
+	def restore_escaped_chars(text, escaped_chars):
+		if not isinstance(text, str) or not isinstance(escaped_chars, dict):
+			raise TypeError("text must be a string and escaped_chars a dictionary")
+		for placeholder, value in escaped_chars.items():
+			text = text.replace(placeholder, value)
+		return text
+
+	@staticmethod
+	def escape_and_create_quotes(text, strict=False):
+		if not isinstance(text, str) or not isinstance(strict, bool):
+			raise TypeError("text must be a string and strict must be a bool")
+		lines = text.splitlines()
+		escaped_lines = set()
+		queued = []
+
+		def create_blockquote(expandable=False):
+			if not queued:
+				return
+			first = queued[0][0]
+			content = "\n".join(value for _, value in queued)
+			lines[first] = (f"<blockquote{' expandable' if expandable else ''}>"
+				f"{content}</blockquote>")
+			for index, _ in queued[1:]:
+				lines[index] = None
+			queued.clear()
+
+		inside_expandable = False
+		for index, line in enumerate(lines):
+			if line.startswith(Markdown._EXPANDABLE_START) and not inside_expandable:
+				start = len(Markdown._EXPANDABLE_START)
+				if line.startswith(Markdown._EXPANDABLE_START + " "):
+					start += 1
+				content = line[start:]
+				queued.append((index, html.escape(content) if strict else content))
+				escaped_lines.add(index)
+				inside_expandable = True
+				continue
+			if line.endswith(Markdown._EXPANDABLE_END) and inside_expandable:
+				if line.startswith(Markdown._BLOCKQUOTE):
+					start = len(Markdown._BLOCKQUOTE)
+					if line.startswith(Markdown._BLOCKQUOTE + " "):
+						start += 1
+					line = line[start:]
+				content = line[:-len(Markdown._EXPANDABLE_END)]
+				queued.append((index, html.escape(content) if strict else content))
+				escaped_lines.add(index)
+				inside_expandable = False
+				create_blockquote(expandable=True)
+			if inside_expandable:
+				start = len(Markdown._BLOCKQUOTE)
+				if line.startswith(Markdown._BLOCKQUOTE + " "):
+					start += 1
+				content = line[start:]
+				queued.append((index, html.escape(content) if strict else content))
+				escaped_lines.add(index)
+
+		for index, line in enumerate(lines):
+			if line is None:
+				continue
+			if line.startswith(Markdown._BLOCKQUOTE):
+				start = len(Markdown._BLOCKQUOTE)
+				if line.startswith(Markdown._BLOCKQUOTE + " "):
+					start += 1
+				content = line[start:]
+				queued.append((index, html.escape(content) if strict else content))
+				escaped_lines.add(index)
+			elif queued:
+				create_blockquote()
+		create_blockquote()
+
+		if strict:
+			for index, line in enumerate(lines):
+				if index not in escaped_lines:
+					lines[index] = html.escape(line)
+		return "\n".join(line for line in lines if line is not None)
+
 	@staticmethod
 	def parse(text, strict=False):
 		if not isinstance(strict, bool):

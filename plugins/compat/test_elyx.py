@@ -315,6 +315,19 @@ class Probe(BasePlugin):
         self.assertEqual(Asset.from_path(source).content_yaml(),
             {"name": "Example", "items": ["one", "two"]})
 
+    def test_asset_and_assets_string_representations_match_sdk(self):
+        from elyxcore import Asset, Assets
+        directory = self.root / "assets"
+        directory.mkdir()
+        source = directory / "icon.txt"
+        source.write_text("icon", encoding="utf-8")
+        asset = Asset.from_path(source)
+        collection = Assets(directory)
+        self.assertEqual(str(asset), repr(asset))
+        self.assertEqual(str(collection), repr(collection))
+        self.assertEqual(repr(collection),
+            f"<Elyx.Assets dir_path={directory}>")
+
     def test_public_elyx_tgs_asset_uses_native_renderer(self):
         from android_telegram import install_modules
         install_modules()
