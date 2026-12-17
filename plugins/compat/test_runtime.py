@@ -404,6 +404,11 @@ class ControllerModel(BasePlugin):
         self.assertFalse(info.hasError())
         self.assertEqual(controller.plugins.keySet().toArray(),
             ["controller_model"])
+        self.assertTrue(controller.plugins.containsKey("controller_model"))
+        self.assertEqual(controller.plugins.size(), 1)
+        entry = controller.plugins.entrySet().iterator().next()
+        self.assertEqual(entry.getKey(), "controller_model")
+        self.assertIs(entry.getValue(), info)
         from android_telegram import DesktopFragment
         from com.exteragram.messenger.plugins.ui import PluginSettingsActivity
         from desktop_effects import collect_effects

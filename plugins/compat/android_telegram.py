@@ -3252,6 +3252,9 @@ class _JavaSet(set):
 	def iterator(self):
 		return _JavaIterator(self)
 
+	def toArray(self):
+		return _JavaArray(self)
+
 
 class _JavaCollections:
 	@staticmethod
@@ -6045,12 +6048,8 @@ class _DesktopJavaCollection(list):
 		return list(self)
 
 
-class _DesktopPluginMap(dict):
-	def keySet(self):
-		return _DesktopJavaCollection(super().keys())
-
-	def values(self):
-		return _DesktopJavaCollection(super().values())
+class _DesktopPluginMap(_JavaMap):
+	"""Java Map view used by exteraGram's plugin controller API."""
 
 
 class _DesktopPluginQueue:

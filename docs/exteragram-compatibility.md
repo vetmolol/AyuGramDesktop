@@ -76,8 +76,9 @@ Status below is tied to current source evidence, not metadata inspection alone.
   separate `.members` companion plugin enabled, its reflection hook harvested
   that command and the Desktop `command_suggestions` bridge returned the
   expected command, help text, and visible state. This exposed and fixed
-  missing Java-style `Map.keySet()`, `Plugin.isEnabled()`, and
-  `Plugin.hasError()` adapters. Runtime tests cover the controller methods;
+  missing Java-style map operations (`keySet()`, `entrySet()`,
+  `containsKey()`, and `size()`), `Set.toArray()`, `Plugin.isEnabled()`, and
+  `Plugin.hasError()` adapters. Runtime tests cover these controller methods;
   the full compatibility suite passes. The probe uses a synthetic companion
   and does not verify native Qt typing, settings interaction, or a live chat.
 - `makarworld/awesome-telegram-plugins/CuteMessages/cutemessagesenhanced.plugin`
