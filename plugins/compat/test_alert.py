@@ -423,6 +423,35 @@ class Dialog(BasePlugin):
 		dispatch(self.runtime, {"op": "alert_dialog_closed",
 			"dialog_id": effects[0]["dialog_id"], "cancelled": False})
 
+	def test_android_touch_listener_receives_motion_event_from_native_view(self):
+		from runtime import _plugin_scope
+		from ui.alert import AlertDialogBuilder
+		plugin = self.runtime._plugins["dialog"][0]
+		seen = []
+		view = View()
+		class TouchListener:
+			def onTouch(self, target, event):
+				seen.append((target, event.getAction(), event.getX(),
+					event.getY(), event.getRawX(), event.getRawY(),
+					event.getEventTime(), event.getDownTime()))
+				return False
+		view.setOnTouchListener(TouchListener())
+		builder = AlertDialogBuilder(None).set_view(view)
+		with collect_effects() as effects, _plugin_scope(plugin):
+			builder.show()
+		self.assertTrue(effects[0]["view"]["touch_listener"])
+		payload = {"action": 0, "x": 4.5, "y": 7.25, "raw_x": 40,
+			"raw_y": 70, "event_time": 1234, "down_time": 1200}
+		self.assertEqual(dispatch(self.runtime, {
+			"op": "alert_dialog_view_action",
+			"dialog_id": effects[0]["dialog_id"], "view_id": view.view_id,
+			"action": "touch", "value": payload}), {"delivered": True})
+		self.assertEqual(len(seen), 1)
+		self.assertIs(seen[0][0], view)
+		self.assertEqual(seen[0][1:], (0, 4.5, 7.25, 40.0, 70.0, 1234, 1200))
+		dispatch(self.runtime, {"op": "alert_dialog_closed",
+			"dialog_id": effects[0]["dialog_id"], "cancelled": False})
+
 	def test_android_focusable_request_and_clear_focus_are_bridged(self):
 		from runtime import _plugin_scope
 		from ui.alert import AlertDialogBuilder

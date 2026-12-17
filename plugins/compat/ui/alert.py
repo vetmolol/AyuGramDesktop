@@ -418,7 +418,19 @@ def dispatch_view_action(dialog_id, view_id, value=None, action=None):
 	from runtime import _plugin_scope
 	with _plugin_scope(plugin):
 		from android_views import CompoundButton, EditText
-		if action == "focus":
+		if action == "touch":
+			if not isinstance(value, dict):
+				raise TypeError("touch view action requires an event object")
+			from android_telegram import _AndroidMotionEvent
+			event = _AndroidMotionEvent(
+				action=value.get("action", _AndroidMotionEvent.ACTION_DOWN),
+				x=value.get("x", 0), y=value.get("y", 0),
+				raw_x=value.get("raw_x"), raw_y=value.get("raw_y"),
+				event_time=value.get("event_time", 0),
+				down_time=value.get("down_time", 0),
+				button_state=value.get("button_state", 0))
+			view.dispatchTouchEvent(event)
+		elif action == "focus":
 			view.dispatchFocusChange(value)
 		elif isinstance(view, CompoundButton):
 			if type(value) is not bool:

@@ -1029,6 +1029,60 @@ private:
 	qint64 _viewId = 0;
 };
 
+class PluginViewTouchFilter final : public QObject {
+public:
+	PluginViewTouchFilter(
+			QPointer<Worker> worker,
+			qint64 dialogId,
+			qint64 viewId,
+			QObject *parent)
+	: QObject(parent)
+	, _worker(std::move(worker))
+	, _dialogId(dialogId)
+	, _viewId(viewId) {
+	}
+
+protected:
+	bool eventFilter(QObject *watched, QEvent *event) override {
+		const auto mouse = dynamic_cast<QMouseEvent*>(event);
+		if (!mouse) return QObject::eventFilter(watched, event);
+		auto action = -1;
+		if (event->type() == QEvent::MouseButtonPress) {
+			action = 0; // MotionEvent.ACTION_DOWN
+			_downTime = mouse->timestamp();
+		} else if (event->type() == QEvent::MouseMove
+			&& mouse->buttons() != Qt::NoButton) {
+			action = 2; // MotionEvent.ACTION_MOVE
+		} else if (event->type() == QEvent::MouseButtonRelease) {
+			action = 1; // MotionEvent.ACTION_UP
+		}
+		if (action >= 0) {
+			const auto local = mouse->position();
+			const auto global = mouse->globalPosition();
+			const auto value = QJsonObject{
+				{QStringLiteral("action"), action},
+				{QStringLiteral("x"), local.x()},
+				{QStringLiteral("y"), local.y()},
+				{QStringLiteral("raw_x"), global.x()},
+				{QStringLiteral("raw_y"), global.y()},
+				{QStringLiteral("event_time"), double(mouse->timestamp())},
+				{QStringLiteral("down_time"), double(_downTime)},
+				{QStringLiteral("button_state"), int(mouse->buttons())},
+			};
+			RequestAlertDialogViewAction(_worker, _dialogId, _viewId,
+				value, QStringLiteral("touch"));
+			if (action == 1) _downTime = 0;
+		}
+		return QObject::eventFilter(watched, event);
+	}
+
+private:
+	QPointer<Worker> _worker;
+	qint64 _dialogId = 0;
+	qint64 _viewId = 0;
+	quint64 _downTime = 0;
+};
+
 Qt::Alignment PluginGravityAlignment(qint64 gravity) {
 	auto result = Qt::Alignment();
 	auto horizontal = int(gravity & 0x7);
@@ -1283,6 +1337,11 @@ QWidget *BuildAlertView(
 	if (spec.value(QStringLiteral("focus_listener")).toBool()
 		|| spec.value(QStringLiteral("focusable")).toBool()) {
 		widget->installEventFilter(new PluginViewFocusFilter(
+			worker, dialogId, *id, widget));
+	}
+	if (spec.value(QStringLiteral("touch_listener")).toBool()) {
+		widget->setMouseTracking(true);
+		widget->installEventFilter(new PluginViewTouchFilter(
 			worker, dialogId, *id, widget));
 	}
 	const auto focusable = spec.value(QStringLiteral("focusable")).toBool();

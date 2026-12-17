@@ -349,7 +349,14 @@ class View:
 		self._changed(clickable=self.clickable)
 
 	def setOnTouchListener(self, listener):
-		self.touch_listener = listener
+		self.touch_listener = (_listener(listener, "onTouch")
+			if listener else None)
+		self._changed(touch_listener=self.touch_listener is not None)
+
+	def dispatchTouchEvent(self, event):
+		if self.enabled and self.touch_listener:
+			return bool(self.touch_listener(self, event))
+		return False
 
 	def setOnFocusChangeListener(self, listener):
 		self.focus_change_listener = (_listener(listener, "onFocusChange")
@@ -454,6 +461,7 @@ class View:
 			"translation_y": self.translation_y,
 			"background": self._drawable_descriptor(self.background_drawable),
 			"layout_listener": bool(self.layout_change_listeners),
+			"touch_listener": self.touch_listener is not None,
 			"focus_listener": self.focus_change_listener is not None,
 			"focusable": self.focusable,
 			"focusable_in_touch_mode": self.focusable_in_touch_mode,

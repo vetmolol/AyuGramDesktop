@@ -4467,12 +4467,58 @@ class _AndroidMotionEvent:
 	ACTION_UP = 1
 	ACTION_MOVE = 2
 	ACTION_CANCEL = 3
+	ACTION_MASK = 0xFF
 
-	def __init__(self, action=ACTION_DOWN):
+	def __init__(self, action=ACTION_DOWN, x=0.0, y=0.0,
+			raw_x=None, raw_y=None, event_time=0, down_time=0,
+			button_state=0):
 		self.action = int(action)
+		self.x = float(x)
+		self.y = float(y)
+		self.raw_x = float(self.x if raw_x is None else raw_x)
+		self.raw_y = float(self.y if raw_y is None else raw_y)
+		self.event_time = int(event_time)
+		self.down_time = int(down_time)
+		self.button_state = int(button_state)
 
 	def getAction(self):
 		return self.action
+
+	def getActionMasked(self):
+		return self.action & self.ACTION_MASK
+
+	def getX(self, pointer_index=0):
+		return self.x
+
+	def getY(self, pointer_index=0):
+		return self.y
+
+	def getRawX(self, pointer_index=0):
+		return self.raw_x
+
+	def getRawY(self, pointer_index=0):
+		return self.raw_y
+
+	def getEventTime(self):
+		return self.event_time
+
+	def getDownTime(self):
+		return self.down_time
+
+	def getPointerCount(self):
+		return 1
+
+	def getPointerId(self, pointer_index=0):
+		return 0
+
+	def getPressure(self, pointer_index=0):
+		return 1.0
+
+	def getSize(self, pointer_index=0):
+		return 1.0
+
+	def getButtonState(self):
+		return self.button_state
 
 
 class _AndroidBuild:

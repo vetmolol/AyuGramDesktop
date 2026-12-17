@@ -1550,7 +1550,7 @@ class PluginRuntime:
         if (isinstance(pill_id, bool) or not isinstance(pill_id, int)
                 or isinstance(view_id, bool) or not isinstance(view_id, int)):
             raise TypeError("Pill and view IDs must be integers")
-        if action not in {"click", "checked", "text", "focus"}:
+        if action not in {"click", "checked", "text", "focus", "touch"}:
             raise ValueError("Unknown pill view action")
         from android_telegram import _AndroidContext, _DesktopPillRegistry
         info = _DesktopPillRegistry._pills.get(pill_id)
@@ -1580,6 +1580,18 @@ class PluginRuntime:
                 if type(value) is not bool:
                     raise TypeError("Focus action requires a boolean")
                 target.dispatchFocusChange(value)
+            elif action == "touch":
+                if not isinstance(value, dict):
+                    raise TypeError("Touch action requires an event object")
+                from android_telegram import _AndroidMotionEvent
+                event = _AndroidMotionEvent(
+                    action=value.get("action", _AndroidMotionEvent.ACTION_DOWN),
+                    x=value.get("x", 0), y=value.get("y", 0),
+                    raw_x=value.get("raw_x"), raw_y=value.get("raw_y"),
+                    event_time=value.get("event_time", 0),
+                    down_time=value.get("down_time", 0),
+                    button_state=value.get("button_state", 0))
+                target.dispatchTouchEvent(event)
             elif action == "checked":
                 if not isinstance(target, CompoundButton) or type(value) is not bool:
                     raise TypeError("Checked action requires a CompoundButton and boolean")
