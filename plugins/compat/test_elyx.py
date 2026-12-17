@@ -100,6 +100,12 @@ DYNAMIC = import_module("dynamic_helper").VALUE
 RELATIVE = import_module(".relative_helper", __package__).VALUE
 import features.part
 FEATURE = features.part.VALUE
+import config
+from . import notice
+SETTINGS = import_module("settings")
+DATA = (config.api_url, config.limits.page_size,
+    config["limits"]["page_size"], config.get("missing", "fallback"),
+    notice.content, SETTINGS.title)
 __id__ = %r
 __name__ = %r
 class Probe(BasePlugin):
@@ -110,6 +116,12 @@ class Probe(BasePlugin):
                     "dynamic_helper.py": "VALUE = %r\n" % ("dynamic-" + value),
                     "relative_helper.py": "VALUE = %r\n" % ("relative-" + value),
                     "features/part.py": "VALUE = %r\n" % ("feature-" + value),
+                    "config.json": json.dumps({
+                        "api_url": "https://%s.example" % value,
+                        "limits": {"page_size": len(value) * 10},
+                    }),
+                    "notice.txt": "notice-%s" % value,
+                    "settings.yaml": "title: title-%s\n" % value,
                 }
                 for name, content in files.items():
                     output.writestr(name, content)
@@ -125,6 +137,12 @@ class Probe(BasePlugin):
                 ("first:nested-first", "dynamic-first", "relative-first", "feature-first"))
             self.assertEqual((second.VALUE, second.DYNAMIC, second.RELATIVE, second.FEATURE),
                 ("second:nested-second", "dynamic-second", "relative-second", "feature-second"))
+            self.assertEqual(first.DATA, (
+                "https://first.example", 50, 50, "fallback", "notice-first",
+                "title-first"))
+            self.assertEqual(second.DATA, (
+                "https://second.example", 60, 60, "fallback", "notice-second",
+                "title-second"))
             self.assertIsNot(sys.modules[first.__package__ + ".helper"],
                 sys.modules[second.__package__ + ".helper"])
             self.assertIsNot(sys.modules[first.__package__ + ".nested"],

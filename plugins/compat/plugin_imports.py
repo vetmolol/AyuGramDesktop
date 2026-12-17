@@ -5,9 +5,38 @@ from __future__ import annotations
 import builtins
 import importlib
 import importlib.util
+import json
 import sys
 from pathlib import Path
 from types import ModuleType
+
+
+def _attribute_data(value):
+	if isinstance(value, dict):
+		from elyxcore import LazyDict
+		return LazyDict({key: _attribute_data(item)
+			for key, item in value.items()})
+	if isinstance(value, list):
+		return [_attribute_data(item) for item in value]
+	if isinstance(value, tuple):
+		return tuple(_attribute_data(item) for item in value)
+	return value
+
+
+class _PluginDataModule(ModuleType):
+	def __getitem__(self, key):
+		return self.__data__[key]
+
+	def get(self, key, default=None):
+		return self.__data__.get(key, default)
+
+	def __getattr__(self, name):
+		if name.startswith("_"):
+			raise AttributeError(name)
+		try:
+			return self.__data__[name]
+		except KeyError as error:
+			raise AttributeError(name) from error
 
 
 class PluginLocalImporter:
@@ -31,7 +60,7 @@ class PluginLocalImporter:
 			candidate = base / filename
 			if candidate.is_file():
 				return candidate, True
-		for suffix in (".py", ".pyc"):
+		for suffix in (".py", ".pyc", ".json", ".yaml", ".yml", ".txt"):
 			candidate = base.with_suffix(suffix)
 			if candidate.is_file():
 				return candidate, False
@@ -64,6 +93,33 @@ class PluginLocalImporter:
 			module.__path__ = [str(path)]
 			module.__file__ = None
 			module.__builtins__ = self.builtins
+			sys.modules[fullname] = module
+			self._attach(fullname, module)
+			return module
+		if path.suffix.lower() in {".json", ".yaml", ".yml", ".txt"}:
+			module = _PluginDataModule(fullname)
+			module.__file__ = str(path)
+			module.__package__ = fullname.rpartition(".")[0]
+			module.__builtins__ = self.builtins
+			if path.suffix.lower() == ".txt":
+				data = {"content": path.read_text(encoding="utf-8-sig")}
+			else:
+				content = path.read_bytes()
+				if path.suffix.lower() == ".json":
+					data = json.loads(content.decode("utf-8-sig"))
+				else:
+					from metadata import _parse_elyx_data
+					data = _parse_elyx_data(content, path.name)
+			if not isinstance(data, dict):
+				data = {"content": data}
+			from elyxcore import LazyDict
+			module.__data__ = LazyDict({key: _attribute_data(value)
+				for key, value in data.items()})
+			module.__all__ = [key for key in module.__data__
+				if isinstance(key, str) and key.isidentifier()
+				and not key.startswith("_")]
+			for key in module.__all__:
+				setattr(module, key, module.__data__[key])
 			sys.modules[fullname] = module
 			self._attach(fullname, module)
 			return module

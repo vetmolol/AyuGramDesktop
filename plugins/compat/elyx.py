@@ -190,19 +190,9 @@ def import_module(name, package=None):
 			return plugin_import(name[level:], frame.f_globals, frame.f_locals,
 				("*",), level)
 		return importlib.import_module(name, package)
-	root = _caller_root()
-	if root is not None:
-		plugin_package = frame.f_globals.get("__package__")
-		package_module = sys.modules.get(plugin_package)
-		package_paths = getattr(package_module, "__path__", ())
-		if package_paths:
-			root = Path(next(iter(package_paths)))
-		candidate = root.joinpath(*name.split("."))
-		if candidate.with_suffix(".py").is_file() or candidate.joinpath("__init__.py").is_file():
-			if callable(plugin_import):
-				return plugin_import(name, frame.f_globals, frame.f_locals,
-					("*",), 0)
-			return importlib.import_module(f".{name}", plugin_package)
+	plugin_package = frame.f_globals.get("__package__")
+	if callable(plugin_import) and plugin_package in sys.modules:
+		return plugin_import(name, frame.f_globals, frame.f_locals, ("*",), 0)
 	return importlib.import_module(name, package)
 
 
