@@ -5,7 +5,7 @@ install_modules()
 
 from extera_utils.classes import (
 	Base, JHelper, java_subclass, jfield, jgetmethod, jsetmethod, jmethod,
-	joverload, joverride,
+	JField, JMvelMethod, jMVELmethod, joverload, joverride,
 )
 from java.util import ArrayList
 
@@ -126,6 +126,46 @@ class ExteraClassesTests(unittest.TestCase):
 		self.assertEqual(peer.count, 9)
 		peer.java.setCount(12)
 		self.assertEqual(peer.count, 12)
+
+	def test_sdk_public_field_and_mvel_descriptor_names(self):
+		class Holder:
+			value = JField("int", default=4)
+		self.assertEqual(Holder().value, 4)
+		self.assertIsInstance(jMVELmethod(code="return 1;"), JMvelMethod)
+
+	def test_plugin_unload_releases_managed_class_proxy_peers(self):
+		import tempfile
+		from pathlib import Path
+		from runtime import PluginRuntime
+		from extera_utils.classes import get_peer
+
+		with tempfile.TemporaryDirectory() as directory:
+			path = Path(directory) / "managed_peer.plugin"
+			path.write_text('''
+__id__ = "managed_peer"
+__name__ = "Managed Peer"
+from base_plugin import BasePlugin
+from extera_utils.classes import Base, java_subclass, jfield
+from java.util import ArrayList
+@java_subclass(ArrayList)
+class Peer(Base):
+	value = jfield("int", default=7)
+class Plugin(BasePlugin):
+	def on_plugin_load(self):
+		self.peer = Peer.new_instance()
+		self.java_peer = self.peer.java
+''', encoding="utf-8")
+			runtime = PluginRuntime()
+			try:
+				runtime.load(path)
+				plugin = runtime._plugins["managed_peer"][0]
+				peer, java_peer = plugin.peer, plugin.java_peer
+				self.assertIs(get_peer(java_peer), peer)
+				runtime.unload("managed_peer")
+				self.assertIsNone(get_peer(java_peer))
+				self.assertIs(peer.java, peer)
+			finally:
+				runtime.close()
 
 
 	def test_mvel_methods_run_on_desktop_proxies(self):

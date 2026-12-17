@@ -874,6 +874,13 @@ class PluginRuntime:
         except BaseException:
             from extera_utils.lifecycle import stop
             stop(plugin_id)
+            try:
+                from extera_utils.classes import release_plugin
+                release_plugin(plugin_id)
+            except Exception:
+                if "plugin" in locals():
+                    plugin.logger.exception(
+                        "Failed to release managed class proxies after load failure")
             if "plugin" in locals():
                 try:
                     plugin.unhook_all()
@@ -937,6 +944,11 @@ class PluginRuntime:
         finally:
             from extera_utils.lifecycle import stop
             stop(plugin_id)
+            try:
+                from extera_utils.classes import release_plugin
+                release_plugin(plugin_id)
+            except Exception:
+                plugin.logger.exception("Failed to release managed class proxies")
             try:
                 plugin.unhook_all()
             except Exception:

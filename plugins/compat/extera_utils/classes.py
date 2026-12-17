@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, replace
 import ast
+import gc
 import inspect
 import operator
 import re
@@ -188,6 +189,18 @@ class _Field:
 			if not hasattr(owner, selected):
 				method.__name__ = selected
 				setattr(owner, selected, method)
+
+
+_UNSET = object()
+
+
+class JField(_Field):
+	"""SDK-compatible public descriptor for a field on a managed proxy."""
+	def __init__(self, field_type, *, default=_UNSET, modifiers="public", methods=None):
+		super().__init__(field_type,
+			None if default is _UNSET else default,
+			has_default=default is not _UNSET,
+			modifiers=modifiers, methods=methods)
 
 
 class _MVELDeclaration:
@@ -460,6 +473,10 @@ class _PeerRegistry:
 		with self._lock:
 			return self._peers.pop(id(java_object), None) is not None
 
+	def values(self):
+		with self._lock:
+			return tuple(self._peers.values())
+
 
 _peers = _PeerRegistry()
 
@@ -467,6 +484,24 @@ _peers = _PeerRegistry()
 def get_peer(java_instance):
 	"""Return the Python peer attached to a desktop Java-class proxy."""
 	return _peers.find(java_instance)
+
+
+def collect_peers():
+	"""Collect unreachable managed peers like exteraGram's proxy collector."""
+	gc.collect()
+
+
+def release_plugin(plugin_id=None):
+	"""Release managed proxy peers owned by one plugin, or all plugins."""
+	if plugin_id is not None and (not isinstance(plugin_id, str) or not plugin_id):
+		raise TypeError("plugin_id must be a non-empty string or None")
+	count = 0
+	for peer in _peers.values():
+		if plugin_id is not None and peer.__dict__.get("_extera_plugin_id") != plugin_id:
+			continue
+		if peer.jrelease():
+			count += 1
+	return count
 
 
 def _retain_peer(java_instance, peer):
@@ -483,7 +518,18 @@ class Base:
 		if "_extera_java_instance" not in self.__dict__:
 			self._initialize_java_instance(args, kwargs)
 
+	def _remember_plugin_owner(self):
+		try:
+			from extera_utils.lifecycle import _current
+			scope = _current.get()
+			plugin_id = getattr(scope, "plugin_id", None)
+			if isinstance(plugin_id, str) and plugin_id:
+				self.__dict__["_extera_plugin_id"] = plugin_id
+		except (ImportError, RuntimeError):
+			pass
+
 	def _initialize_java_instance(self, args=(), kwargs=None):
+		self._remember_plugin_owner()
 		java_class = type(self).__dict__.get("__extera_java_class__")
 		if java_class is None:
 			self.__dict__["_extera_java_instance"] = self
@@ -577,6 +623,7 @@ class Base:
 		if peer is not None:
 			return peer
 		peer = cls.__new__(cls)
+		peer._remember_plugin_owner()
 		peer.__dict__["_extera_java_instance"] = instance
 		_peers.attach(instance, peer)
 		_retain_peer(instance, peer)
@@ -588,6 +635,7 @@ class Base:
 
 	def jrelease(self):
 		instance = self.__dict__.pop("_extera_java_instance", None)
+		self.__dict__.pop("_extera_plugin_id", None)
 		if instance is not None and instance is not self:
 			_peers.detach(instance)
 			try:
@@ -816,3 +864,4 @@ class _JavaHelper:
 
 JHelper = _JavaHelper()
 PyObj = Base
+JMvelMethod = _MVELDeclaration
