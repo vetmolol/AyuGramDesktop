@@ -616,6 +616,11 @@ def send_request(request, callback, *, account=None):
 		if isinstance(chat_id, bool) or not isinstance(chat_id, int) or chat_id <= 0:
 			raise ValueError("messages.getFullChat requires a positive chat_id")
 		params = {"chat_id": chat_id}
+	elif request.method == "messages.checkChatInvite":
+		invite_hash = getattr(request, "hash", None)
+		if not isinstance(invite_hash, str) or not invite_hash or len(invite_hash) > 256:
+			raise ValueError("messages.checkChatInvite requires a valid invite hash")
+		params = {"hash": invite_hash}
 	elif request.method == "contacts.getContacts":
 		hash_value = getattr(request, "hash", 0)
 		if (isinstance(hash_value, bool) or not isinstance(hash_value, int)

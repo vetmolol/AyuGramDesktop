@@ -2246,6 +2246,28 @@ void ApplyRpcRequestEffect(Worker *worker, const QJsonObject &effect) {
 		}).fail([complete](const MTP::Error &error) {
 			complete({}, error.type());
 		}).send();
+	} else if (method == QStringLiteral("messages.checkChatInvite")) {
+		const auto hash = params.value(QStringLiteral("hash"));
+		if (!hash.isString() || hash.toString().isEmpty()
+			|| hash.toString().size() > 256) {
+			complete({}, QStringLiteral("INVITE_HASH_INVALID"));
+			return;
+		}
+		session->api().request(MTPmessages_CheckChatInvite(
+			MTP_string(hash.toString())
+		)).done([complete](const MTPChatInvite &result) {
+			mtpBuffer serialized;
+			result.write(serialized);
+			if (serialized.isEmpty()) {
+				complete({}, QStringLiteral("EMPTY_RESPONSE"));
+				return;
+			}
+			const auto *from = serialized.constData();
+			complete(QJsonObject{{QStringLiteral("__tl_dump__"),
+				MTP::details::DumpToText(from, from + serialized.size())}});
+		}).fail([complete](const MTP::Error &error) {
+			complete({}, error.type());
+		}).send();
 	} else if (method == QStringLiteral("contacts.getContacts")) {
 		const auto hash = SafeJsonInteger(params.value(QStringLiteral("hash")));
 		if (!hash) {

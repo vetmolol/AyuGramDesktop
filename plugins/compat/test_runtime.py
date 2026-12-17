@@ -1112,6 +1112,29 @@ class Plugin(BasePlugin):
             "response": {"full_chat": {"participants_count": 19}}})
         self.assertEqual(plugin.get_setting("result"), [19, None])
 
+    def test_messages_check_chat_invite_request_uses_desktop_bridge(self):
+        from desktop_effects import collect_effects
+        path = self.plugin("check_chat_invite", '''
+from base_plugin import BasePlugin, HookResult
+from client_utils import RequestCallback, send_request
+from org.telegram.tgnet import TLRPC
+class Plugin(BasePlugin):
+    def on_plugin_load(self): self.add_on_send_message_hook()
+    def on_send_message_hook(self, account, params):
+        request = TLRPC.TL_messages_checkChatInvite()
+        request.hash = "invite_hash_123"
+        send_request(request, RequestCallback(lambda response, error: None))
+        return HookResult()
+''')
+        self.runtime.load(path)
+        with collect_effects() as effects:
+            self.runtime.send_message(3, "trigger")
+        self.assertEqual(len(effects), 1)
+        self.assertEqual({key: value for key, value in effects[0].items()
+            if key != "request_id"}, {"type": "rpc_request", "account": 3,
+            "method": "messages.checkChatInvite",
+            "params": {"hash": "invite_hash_123"}})
+
     def test_upstream_sdk_import_surface_and_account_queue(self):
         path = self.plugin("portable_sdk", '''
 from base_plugin import (BasePlugin, HookResult, HookStrategy, MenuItemData,

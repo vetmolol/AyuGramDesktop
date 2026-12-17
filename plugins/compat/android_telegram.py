@@ -2373,6 +2373,14 @@ class _GetFullChat(TLRequest):
 	method = "messages.getFullChat"
 
 
+class _CheckChatInvite(TLRequest):
+	method = "messages.checkChatInvite"
+
+	def __init__(self):
+		super().__init__()
+		self.hash = ""
+
+
 class _GetFullUser(TLRequest):
 	method = "users.getFullUser"
 
@@ -8377,6 +8385,7 @@ def install_modules():
 		Message=_DesktopTLRPCMessage,
 		TL_channels_getFullChannel=_GetFullChannel,
 		TL_messages_getFullChat=_GetFullChat,
+		TL_messages_checkChatInvite=_CheckChatInvite,
 		TL_users_getFullUser=_GetFullUser,
 		TL_contacts_getContacts=_GetContacts,
 		TL_contacts_search=_SearchContacts,
