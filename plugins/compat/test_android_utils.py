@@ -124,6 +124,33 @@ class AndroidUtilsTests(unittest.TestCase):
             retriever.setDataSource("https://cdn.example.test/video.mp4",
                 {"X-Test\r\nInjected": "value"})
 
+    def test_media_metadata_retriever_context_file_uri_overload(self):
+        from android_telegram import (
+            _DesktopActivityContext, install_modules, jclass,
+        )
+        install_modules()
+        MediaMetadataRetriever = jclass("android.media.MediaMetadataRetriever")
+        Uri = jclass("android.net.Uri")
+        context = _DesktopActivityContext.instance()
+        probe = {"format": {"duration": "1.25"}, "streams": []}
+        with tempfile.TemporaryDirectory() as temp_dir:
+            path = Path(temp_dir, "local.mp4")
+            path.write_bytes(b"video")
+            with patch("android_telegram.shutil.which",
+                    return_value="ffprobe"), patch(
+                    "android_telegram.subprocess.run",
+                    return_value=SimpleNamespace(stdout=json.dumps(probe))) as run:
+                retriever = MediaMetadataRetriever()
+                retriever.setDataSource(context, Uri.parse(path.as_uri()))
+                self.assertEqual(retriever.extractMetadata(
+                    MediaMetadataRetriever.METADATA_KEY_DURATION), "1250")
+                self.assertEqual(run.call_args.args[0][-1], str(path))
+
+        retriever = MediaMetadataRetriever()
+        with self.assertRaisesRegex(NotImplementedError, "file and HTTP\(S\)"):
+            retriever.setDataSource(context,
+                Uri.parse("content://media/external/video/1"))
+
     def test_packit_drawable_fallback_context_chain(self):
         from android_telegram import (
             _DesktopActivityContext, ApplicationLoader, install_modules,

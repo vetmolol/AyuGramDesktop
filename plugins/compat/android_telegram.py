@@ -8022,6 +8022,24 @@ class _DesktopMediaMetadataRetriever:
 		self._metadata = {}
 
 	def setDataSource(self, path, *args):
+		if isinstance(path, _AndroidContext):
+			if len(args) != 1:
+				raise TypeError("setDataSource(context, uri) requires one Uri")
+			uri = args[0]
+			uri_text = uri.toString() if callable(getattr(uri,
+				"toString", None)) else str(uri)
+			parsed_uri = urllib.parse.urlsplit(uri_text)
+			if parsed_uri.scheme.lower() == "file":
+				path = urllib.request.url2pathname(parsed_uri.path)
+				if parsed_uri.netloc and parsed_uri.netloc.lower() != "localhost":
+					path = "\\\\" + parsed_uri.netloc + path
+				args = ()
+			elif parsed_uri.scheme.lower() in {"http", "https"}:
+				path = uri_text
+				args = ()
+			else:
+				raise NotImplementedError(
+					"MediaMetadataRetriever supports file and HTTP(S) Uris on Desktop")
 		if len(args) > 1:
 			raise TypeError("setDataSource accepts a path and optional HTTP headers")
 		try:
