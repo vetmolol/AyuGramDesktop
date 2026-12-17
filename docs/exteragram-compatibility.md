@@ -35,8 +35,10 @@ can be read or its Python module imports.
    and failure, and verify that the existing desktop features still work.
 
 The desktop launcher accepts `-many` for isolated plugin UI smoke tests. It
-keeps the existing single-instance behavior by default and explicitly marks
-only the requested process as a multi-instance client.
+keeps the existing single-instance behavior by default, explicitly marks only
+the requested process as a multi-instance client, and gives that process a
+distinct Windows AppUserModelID so UI automation cannot confuse it with the
+installed client.
 
 ## Observed compatibility status
 

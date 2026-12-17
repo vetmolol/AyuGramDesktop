@@ -494,7 +494,11 @@ const std::wstring &Id() {
 	}
 	static const auto PortableId = [] {
 		const auto h = Core::Launcher::Instance().instanceHash();
-		return BaseId + L'.' + std::wstring(h.begin(), h.end());
+		auto result = BaseId + L'.' + std::wstring(h.begin(), h.end());
+		if (cManyInstance()) {
+			result += L".many";
+		}
+		return result;
 	}();
 	return PortableId;
 }
