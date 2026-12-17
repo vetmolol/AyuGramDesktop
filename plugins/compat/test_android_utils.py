@@ -384,6 +384,17 @@ class AndroidUtilsTests(unittest.TestCase):
         self.assertIsNotNone(audio)
         manager.cancel(7); self.assertEqual(manager.getActiveNotifications(), [])
 
+    def test_android_fragment_transaction_lifecycle(self):
+        from android_telegram import install_modules
+        install_modules()
+        from android.app import Activity, Fragment
+        activity = Activity(); fragment = Fragment()
+        transaction = activity.getFragmentManager().beginTransaction()
+        transaction.add(1, fragment).commit()
+        self.assertTrue(fragment.isAdded())
+        self.assertIs(fragment.getActivity(), activity)
+        self.assertIs(activity.getFragmentManager().findFragmentById(1), fragment)
+
     def test_android_intent_extras_use_bundle_semantics(self):
         from android_telegram import install_modules
         install_modules()

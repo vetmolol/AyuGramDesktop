@@ -7610,7 +7610,7 @@ class _DesktopApplication:
 class _DesktopActivity(_DesktopApplication):
 	RESULT_OK = -1
 	RESULT_CANCELED = 0
-	def __init__(self): self._content_view = None; self._finishing = False
+	def __init__(self): self._content_view = None; self._finishing = False; self._fragment_manager = None
 	def onCreate(self, *_args): return None
 	def onStart(self): return None
 	def onResume(self): return None
@@ -7625,6 +7625,54 @@ class _DesktopActivity(_DesktopApplication):
 	def isDestroyed(self): return self._finishing
 	def getApplication(self): return self
 	def getApplicationContext(self): return self
+	def getFragmentManager(self):
+		if self._fragment_manager is None: self._fragment_manager = _DesktopFragmentManager(self)
+		return self._fragment_manager
+
+
+class _DesktopFragment:
+	def __init__(self): self._activity = None; self._arguments = None; self._view = None; self._added = False
+	def setArguments(self, arguments): self._arguments = arguments
+	def getArguments(self): return self._arguments
+	def getActivity(self): return self._activity
+	def getContext(self): return self._activity
+	def getView(self): return self._view
+	def onAttach(self, activity): self._activity = activity
+	def onCreate(self, *_args): return None
+	def onCreateView(self, *_args): return self._view
+	def onViewCreated(self, *_args): return None
+	def onStart(self): return None
+	def onResume(self): return None
+	def onPause(self): return None
+	def onStop(self): return None
+	def onDestroyView(self): self._view = None
+	def onDestroy(self): return None
+	def isAdded(self): return self._added
+
+
+class _DesktopFragmentTransaction:
+	def __init__(self, manager): self._manager = manager; self._ops = []
+	def add(self, container_id, fragment, *_args): self._ops.append(("add", fragment)); return self
+	def replace(self, container_id, fragment, *_args): self._ops.append(("replace", fragment)); return self
+	def remove(self, fragment): self._ops.append(("remove", fragment)); return self
+	def addToBackStack(self, *_args): return self
+	def commit(self):
+		for operation, fragment in self._ops:
+			if operation in ("add", "replace"):
+				fragment._activity = self._manager.activity; fragment._added = True
+				self._manager.fragments.append(fragment)
+			elif fragment in self._manager.fragments:
+				fragment._added = False; self._manager.fragments.remove(fragment)
+		return len(self._manager.fragments)
+	def commitNow(self): return self.commit()
+
+
+class _DesktopFragmentManager:
+	def __init__(self, activity=None): self.activity = activity; self.fragments = []
+	def beginTransaction(self): return _DesktopFragmentTransaction(self)
+	def findFragmentById(self, _fragment_id): return self.fragments[-1] if self.fragments else None
+	def findFragmentByTag(self, tag): return next((f for f in self.fragments if getattr(f, "tag", None) == tag), None)
+	def getFragments(self): return list(self.fragments)
 
 
 class _DesktopDialog:
@@ -11325,6 +11373,9 @@ def install_modules():
 	android.R = _DesktopResourceTable("android")
 	android.app = android_app
 	android_app.Activity = _DesktopActivity
+	android_app.Fragment = _DesktopFragment
+	android_app.FragmentManager = _DesktopFragmentManager
+	android_app.FragmentTransaction = _DesktopFragmentTransaction
 	android_app.Application = _DesktopApplication
 	android_app.Dialog = _DesktopDialog
 	android_app.Service = _DesktopService
@@ -11364,6 +11415,8 @@ def install_modules():
 	androidx_core = package("androidx.core")
 	androidx_core_content = package("androidx.core.content")
 	androidx_core_widget = package("androidx.core.widget")
+	androidx_fragment = package("androidx.fragment")
+	androidx_fragment_app = package("androidx.fragment.app")
 	androidx_media3 = package("androidx.media3")
 	androidx_media3_common = package("androidx.media3.common")
 	androidx_media3_exoplayer = package("androidx.media3.exoplayer")
@@ -11408,6 +11461,10 @@ def install_modules():
 	androidx_media3_common.MimeTypes = SimpleNamespace(VIDEO_AV1="video/av01", VIDEO_H264="video/avc", VIDEO_H265="video/hevc")
 	androidx_media3_common.Player = _Media3Player
 	androidx_media3_exoplayer.ExoPlayer = _DesktopExoPlayer
+	androidx.fragment = androidx_fragment
+	androidx.fragment.app = androidx_fragment_app
+	androidx_fragment_app.Fragment = _DesktopFragment
+	androidx_fragment_app.FragmentManager = _DesktopFragmentManager
 	google.android = google_android
 	google_android.exoplayer2 = google_exoplayer2
 	google_exoplayer2.ExoPlayer = _DesktopExoPlayer
@@ -11650,7 +11707,7 @@ def install_modules():
 		"androidx.core.content",
 		"androidx.core.widget", "androidx.media3", "androidx.media3.common",
 		"androidx.media3.exoplayer", "com.google", "com.google.android",
-		"com.google.android.exoplayer2",
+		"com.google.android.exoplayer2", "androidx.fragment", "androidx.fragment.app",
 		"android.net", "android.net.nsd", "com", "com.exteragram", "com.exteragram.messenger",
 		"com.exteragram.messenger.plugins",
 		"com.exteragram.messenger.plugins.ui",
