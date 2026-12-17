@@ -923,6 +923,7 @@ class Plugin(BasePlugin):
         self.assertFalse(self.runtime.is_loaded("newer_sdk"))
 
     def test_plugin_local_import_and_cleanup(self):
+        import sys
         (self.root / "sibling.py").write_text("VALUE = 'loaded'\n", encoding="utf-8")
         path = self.plugin("with_sibling", '''
 from base_plugin import BasePlugin
@@ -931,13 +932,17 @@ class Plugin(BasePlugin):
     def on_plugin_load(self): self.set_setting("value", sibling.VALUE)
 ''')
         directory = str(self.root.resolve())
+        previous_sibling = sys.modules.get("sibling")
         self.assertNotIn(directory, __import__("sys").path)
         self.runtime.load(path)
         self.assertEqual(self.runtime._plugins["with_sibling"][0].get_setting("value"), "loaded")
-        self.assertIn("sibling", __import__("sys").modules)
+        package_name = self.runtime._plugin_packages["with_sibling"]
+        self.assertIn(package_name + ".sibling", sys.modules)
+        self.assertIs(sys.modules.get("sibling"), previous_sibling)
         self.runtime.unload("with_sibling")
         self.assertNotIn(directory, __import__("sys").path)
-        self.assertNotIn("sibling", __import__("sys").modules)
+        self.assertNotIn(package_name + ".sibling", sys.modules)
+        self.assertIs(sys.modules.get("sibling"), previous_sibling)
 
     def test_application_lifecycle_events_and_late_enable(self):
         path = self.plugin("lifecycle", '''

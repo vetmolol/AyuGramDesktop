@@ -1,0 +1,138 @@
+"""Per-plugin local module importer for Elyx and single-file plugins."""
+
+from __future__ import annotations
+
+import builtins
+import importlib
+import importlib.util
+import sys
+from pathlib import Path
+from types import ModuleType
+
+
+class PluginLocalImporter:
+	"""Resolve unqualified local imports below a plugin's private package."""
+
+	def __init__(self, root, package_name):
+		self.root = Path(root).resolve()
+		self.package_name = str(package_name)
+		self._original_import = builtins.__import__
+		self.builtins = dict(vars(builtins))
+		self.builtins["__import__"] = self.import_module
+
+	def _local_path(self, name):
+		if not isinstance(name, str) or not name:
+			return None
+		parts = name.split(".")
+		if any(not part.isidentifier() for part in parts):
+			return None
+		base = self.root.joinpath(*parts)
+		for filename in ("__init__.py", "__init__.pyc"):
+			candidate = base / filename
+			if candidate.is_file():
+				return candidate, True
+		for suffix in (".py", ".pyc"):
+			candidate = base.with_suffix(suffix)
+			if candidate.is_file():
+				return candidate, False
+		if base.is_dir():
+			return base, True
+		return None
+
+	def _module_name(self, local_name):
+		return self.package_name + ("." + local_name if local_name else "")
+
+	def _load(self, local_name):
+		fullname = self._module_name(local_name)
+		loaded = sys.modules.get(fullname)
+		if loaded is not None:
+			return loaded
+		found = self._local_path(local_name)
+		if found is None:
+			return None
+		parent_local, separator, _child_name = local_name.rpartition(".")
+		if separator:
+			parent = self._load(parent_local)
+			if parent is None or not hasattr(parent, "__path__"):
+				return None
+		path, is_package = found
+		if not path.resolve().is_relative_to(self.root):
+			return None
+		if path.is_dir():
+			module = ModuleType(fullname)
+			module.__package__ = fullname
+			module.__path__ = [str(path)]
+			module.__file__ = None
+			module.__builtins__ = self.builtins
+			sys.modules[fullname] = module
+			self._attach(fullname, module)
+			return module
+		search_locations = [str(path.parent)] if is_package else None
+		spec = importlib.util.spec_from_file_location(
+			fullname, path, submodule_search_locations=search_locations)
+		if spec is None or spec.loader is None:
+			return None
+		module = importlib.util.module_from_spec(spec)
+		module.__builtins__ = self.builtins
+		sys.modules[fullname] = module
+		self._attach(fullname, module)
+		try:
+			spec.loader.exec_module(module)
+		except BaseException:
+			self._detach(fullname)
+			sys.modules.pop(fullname, None)
+			raise
+		return module
+
+	def _attach(self, fullname, module):
+		parent_name, separator, child_name = fullname.rpartition(".")
+		if separator and parent_name in sys.modules:
+			setattr(sys.modules[parent_name], child_name, module)
+
+	def _detach(self, fullname):
+		parent_name, separator, child_name = fullname.rpartition(".")
+		if separator and parent_name in sys.modules:
+			parent = sys.modules[parent_name]
+			if getattr(parent, child_name, None) is sys.modules.get(fullname):
+				delattr(parent, child_name)
+
+	def _local_import(self, name, globals_dict, fromlist, level):
+		package = (globals_dict or {}).get("__package__") or ""
+		if level:
+			if package != self.package_name and not package.startswith(
+					self.package_name + "."):
+				return None
+			try:
+				fullname = importlib.util.resolve_name("." * level + name, package)
+			except (ImportError, ValueError):
+				return None
+			if fullname == self.package_name:
+				local_name = ""
+			elif fullname.startswith(self.package_name + "."):
+				local_name = fullname[len(self.package_name) + 1:]
+			else:
+				return None
+		elif name == self.package_name or name.startswith(self.package_name + "."):
+			local_name = name[len(self.package_name):].lstrip(".")
+		else:
+			local_name = name
+		if not local_name and not fromlist:
+			return None
+		module = self._load(local_name)
+		if module is None:
+			return None
+		for item in fromlist or ():
+			if item == "*" or hasattr(module, item):
+				continue
+			child = item if not local_name else local_name + "." + item
+			self._load(child)
+		if fromlist:
+			return module
+		first = local_name.split(".", 1)[0]
+		return self._load(first)
+
+	def import_module(self, name, globals=None, locals=None, fromlist=(), level=0):
+		module = self._local_import(name, globals, fromlist, level)
+		if module is not None:
+			return module
+		return self._original_import(name, globals, locals, fromlist, level)

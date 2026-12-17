@@ -78,6 +78,60 @@ class Probe(BasePlugin):
                 finally:
                     runtime.close()
 
+    def test_two_elyx_plugins_isolate_same_named_local_modules(self):
+        import sys
+        archives = []
+        for plugin_id, value, nested in (
+                ("elyx_first", "first", "nested-first"),
+                ("elyx_second", "second", "nested-second")):
+            archive = self.root / f"{plugin_id}.elyx"
+            with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as output:
+                files = {
+                    "refmap.yml": json.dumps({"metainfo": "metainfo.yml", "main": "main.py"}),
+                    "metainfo.yml": json.dumps({
+                        "__id__": plugin_id, "__name__": plugin_id,
+                        "__version__": "1.0",
+                    }),
+                    "main.py": '''
+from base_plugin import BasePlugin
+from helper import VALUE
+from elyx import import_module
+DYNAMIC = import_module("dynamic_helper").VALUE
+RELATIVE = import_module(".relative_helper", __package__).VALUE
+import features.part
+FEATURE = features.part.VALUE
+__id__ = %r
+__name__ = %r
+class Probe(BasePlugin):
+    pass
+''' % (plugin_id, plugin_id),
+                    "helper.py": "from nested import VALUE as NESTED\nVALUE = %r + ':' + NESTED\n" % value,
+                    "nested.py": "VALUE = %r\n" % nested,
+                    "dynamic_helper.py": "VALUE = %r\n" % ("dynamic-" + value),
+                    "relative_helper.py": "VALUE = %r\n" % ("relative-" + value),
+                    "features/part.py": "VALUE = %r\n" % ("feature-" + value),
+                }
+                for name, content in files.items():
+                    output.writestr(name, content)
+            archives.append(archive)
+
+        runtime = PluginRuntime()
+        try:
+            for archive in archives:
+                runtime.load(archive, dependency_requirements=[])
+            first = __import__(runtime._plugins["elyx_first"][1], fromlist=["*"])
+            second = __import__(runtime._plugins["elyx_second"][1], fromlist=["*"])
+            self.assertEqual((first.VALUE, first.DYNAMIC, first.RELATIVE, first.FEATURE),
+                ("first:nested-first", "dynamic-first", "relative-first", "feature-first"))
+            self.assertEqual((second.VALUE, second.DYNAMIC, second.RELATIVE, second.FEATURE),
+                ("second:nested-second", "dynamic-second", "relative-second", "feature-second"))
+            self.assertIsNot(sys.modules[first.__package__ + ".helper"],
+                sys.modules[second.__package__ + ".helper"])
+            self.assertIsNot(sys.modules[first.__package__ + ".nested"],
+                sys.modules[second.__package__ + ".nested"])
+        finally:
+            runtime.close()
+
     def test_elyx_compatibility_inventory_scans_helper_modules_without_execution(self):
         marker = self.root / "helper_executed"
         self.write_archive({

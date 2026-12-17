@@ -12,6 +12,7 @@ from __future__ import annotations
 import inspect
 import importlib
 import runpy
+import sys
 import traceback
 from pathlib import Path
 
@@ -176,17 +177,31 @@ def get_environment():
 def import_module(name, package=None):
 	if not isinstance(name, str) or not name:
 		raise ValueError("module name must be a non-empty string")
+	frame = inspect.currentframe().f_back
+	builtins_map = frame.f_globals.get("__builtins__", {})
+	if not isinstance(builtins_map, dict):
+		builtins_map = vars(builtins_map)
+	plugin_import = builtins_map.get("__import__")
 	if name.startswith("."):
 		if not package:
-			frame = inspect.currentframe().f_back
 			package = frame.f_globals.get("__package__")
+		if callable(plugin_import) and package:
+			level = len(name) - len(name.lstrip("."))
+			return plugin_import(name[level:], frame.f_globals, frame.f_locals,
+				("*",), level)
 		return importlib.import_module(name, package)
 	root = _caller_root()
 	if root is not None:
-		frame = inspect.currentframe().f_back
 		plugin_package = frame.f_globals.get("__package__")
+		package_module = sys.modules.get(plugin_package)
+		package_paths = getattr(package_module, "__path__", ())
+		if package_paths:
+			root = Path(next(iter(package_paths)))
 		candidate = root.joinpath(*name.split("."))
 		if candidate.with_suffix(".py").is_file() or candidate.joinpath("__init__.py").is_file():
+			if callable(plugin_import):
+				return plugin_import(name, frame.f_globals, frame.f_locals,
+					("*",), 0)
 			return importlib.import_module(f".{name}", plugin_package)
 	return importlib.import_module(name, package)
 

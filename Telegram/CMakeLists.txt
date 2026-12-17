@@ -121,6 +121,7 @@ add_custom_target(ayu_plugin_runtime ALL
         "${ayu_plugin_worker_dir}/text_formatting.py"
         "${ayu_plugin_worker_dir}/markdown_utils.py"
         "${ayu_plugin_worker_dir}/elyx.py"
+        "${ayu_plugin_worker_dir}/plugin_imports.py"
         "${ayu_plugin_worker_dir}/log_utils.py"
         "${ayu_plugin_worker_dir}/registry.py"
         "${ayu_plugin_worker_dir}/runtime.py"

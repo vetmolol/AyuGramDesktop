@@ -797,9 +797,13 @@ class PluginRuntime:
         package.__path__ = [str(plugin_source.resolve().parent)]
         package.__package__ = package_name
         sys.modules[package_name] = package
+        from plugin_imports import PluginLocalImporter
+        local_importer = PluginLocalImporter(plugin_source.resolve().parent,
+            package_name)
         module = types.ModuleType(module_name)
         module.__file__ = str(plugin_source)
         module.__package__ = package_name
+        module.__builtins__ = local_importer.builtins
         sys.modules[module_name] = module
         if plugin_id.isidentifier():
             self._plugin_aliases[plugin_id] = sys.modules.get(
@@ -807,9 +811,6 @@ class PluginRuntime:
             sys.modules[plugin_id] = module
         modules_before_load = set(sys.modules)
         plugin_directory = str(plugin_source.resolve().parent)
-        if plugin_directory not in sys.path:
-            sys.path.insert(0, plugin_directory)
-            self._managed_import_paths.add(plugin_directory)
         try:
             with open(plugin_source, "rb") as source_file:
                 source = source_file.read()
