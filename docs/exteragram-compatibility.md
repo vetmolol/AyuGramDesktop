@@ -171,8 +171,9 @@ Status below is tied to current source evidence, not metadata inspection alone.
   is shown as a desktop custom-view dialog rather than an anchored Android
   popup. PackIt's ARM64 `libpackitdb.so` cannot load on Windows, so native
   PackIt database features remain unavailable. `VideoView` and `MediaPlayer`
-  callback names resolve so other PackIt modules can import, but playback
-  calls fail explicitly because the Android media engine is not implemented.
+  expose desktop lifecycle and local-preview playback facades. FFmpeg-backed
+  codec decoding is available through the MediaCodec path, while Android
+  hardware playback remains unavailable.
   The upstream PackIt `PackitPill` class successfully constructs and serializes
   into a 1.9 KiB Android view tree on the desktop compatibility runtime. Active
   pills serialize their `BasePill` hierarchy into native Qt widgets, with click,
