@@ -64,14 +64,16 @@ Status below is tied to current source evidence, not metadata inspection alone.
 
 ### SDK and real-plugin probes
 
-- Observed upstream source `exteraSquad/exteraGram` commit
+- Upstream `exteraSquad/exteraGram` commit
   `b4d852f48f2734a0bee1a74a0939be621612262a` (`2026-11-24`) reports SDK
-  `1.4.6.5` in `plugins-pysdk/src/_sdk_version.py`. The live SDK introduction
-  page reported `1.4.4.3` when checked on `2026-12-10`; use the source value
-  for compatibility work and recheck it before releases.
+  `1.4.6.5` in `plugins-pysdk/src/_sdk_version.py`; the pinned source still
+  reports this version when rechecked on `2026-12-17`. The live SDK
+  introduction page still reports `1.4.4.3`, so it is stale relative to the
+  source tree. Use the source value for compatibility work and recheck it
+  before releases.
 - `makarworld/awesome-telegram-plugins/ListOfCommands/list_of_commands.plugin`
   (version `1.0.8`, SHA-256
-  `0f6eb5acde97359b2e959383f9058d4f15ea0809109cf3ce33693da0bca4bb0a`):
+  `a24aebe0cdb6b2d43827b5eec690682773459073a0601f8955f40f8c3623cb03`):
   the unmodified public source loaded in an isolated `PluginRuntime`. With a
   separate `.members` companion plugin enabled, its reflection hook harvested
   that command and the Desktop `command_suggestions` bridge returned the
@@ -163,17 +165,15 @@ worker-level behavior. The native Qt UI and live Telegram requests still need
 verification in AyuGram Desktop.
 
 - `ListOfCommands` (public source, version `1.0.8`, SHA-256
-  `0f6eb5acde97359b2e959383f9058d4f15ea0809109cf3ce33693da0bca4bb0a`): the
-  unmodified plugin loaded in the packaged Debug worker with a companion
-  command plugin. A `command_suggestions` event for `.memb` returned the
-  expected `.members` suggestion and help text. The worker's 25 top-level
-  compatibility Python files matched the worktree by SHA-256 before this
-  check. The static compatibility analyzer now recognizes its bridged
-  `MentionsAdapter` target and leaves warnings enabled for other unbridged
-  adapters. This verifies the packaged worker/reflection/controller path;
-  native Qt typing and suggestion rendering remain unverified. A worker regression
-  verifies plugin-side handle.unhook() from on_plugin_unload() completes
-  cleanly through plugin unload and worker shutdown.
+  `a24aebe0cdb6b2d43827b5eec690682773459073a0601f8955f40f8c3623cb03`): the
+  unmodified source was re-fetched at upstream commit
+  `3b2671b92cfe6c222975e213bc54cbde2255b99e`; its SHA-256 matches the local
+  plugin file. In the packaged Release worker, `.memb` produced the expected
+  `.members` suggestion and help text with `visible=true`. Both the real plugin
+  and companion fixture unloaded, then the worker shut down successfully.
+  Worker regressions cover `handle.unhook()` from `on_plugin_unload()` and
+  direct unhook for method and partial-hook handles. Native Qt typing and
+  suggestion rendering remain unverified.
 
 ## References
 
