@@ -1135,6 +1135,45 @@ class Plugin(BasePlugin):
             "method": "messages.checkChatInvite",
             "params": {"hash": "invite_hash_123"}})
 
+    def test_check_chat_invite_response_can_cache_and_route_channel(self):
+        from android_telegram import MessagesController
+        from desktop_effects import collect_effects
+        from org.telegram.tgnet import TLRPC
+        from worker import dispatch
+        path = self.plugin("cache_invite_chat", '''
+from base_plugin import BasePlugin, HookResult
+from client_utils import RequestCallback, send_request, get_messages_controller
+from org.telegram.tgnet import TLRPC
+class Plugin(BasePlugin):
+    def on_plugin_load(self): self.add_on_send_message_hook()
+    def on_send_message_hook(self, account, params):
+        request = TLRPC.TL_messages_checkChatInvite()
+        request.hash = "+invite_hash"
+        send_request(request, RequestCallback(self.on_invite_checked))
+        return HookResult()
+    def on_invite_checked(self, response, error):
+        if response and response.chat:
+            get_messages_controller().putChat(response.chat, False)
+            self.set_setting("cached_chat_id", response.chat.id)
+''')
+        self.runtime.load(path)
+        with collect_effects() as effects:
+            self.runtime.send_message(7, "trigger")
+        self.assertEqual(effects[0]["params"], {"hash": "invite_hash"})
+        request_id = effects[0]["request_id"]
+        dispatch(self.runtime, {"op": "request_result",
+            "request_id": request_id, "response": {"__tl_dump__":
+                '{ chatInviteAlready chat: { channel id: 77 [LONG]\n'
+                'access_hash: 123 [LONG]\ntitle: "Invite destination" } }'}})
+        plugin = self.runtime._plugins["cache_invite_chat"][0]
+        self.assertEqual(plugin.get_setting("cached_chat_id"), 77)
+        controller = MessagesController.getInstance(7)
+        chat = controller.getChat(77)
+        self.assertIsInstance(chat, TLRPC.TL_channel)
+        self.assertEqual(chat.title, "Invite destination")
+        self.assertTrue(chat.is_channel)
+        self.assertEqual(controller.getInputPeer(-77).kind, "channel")
+
     def test_upstream_sdk_import_surface_and_account_queue(self):
         path = self.plugin("portable_sdk", '''
 from base_plugin import (BasePlugin, HookResult, HookStrategy, MenuItemData,

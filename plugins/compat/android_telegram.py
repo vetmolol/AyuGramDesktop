@@ -1870,6 +1870,8 @@ class MessagesController:
 
 	def __init__(self, account=None):
 		self.account = account
+		self._chats = {}
+		self._users = {}
 
 	@classmethod
 	def getInstance(cls, account=None):
@@ -1881,10 +1883,51 @@ class MessagesController:
 	def getChat(self, chat_id):
 		if isinstance(chat_id, bool) or not isinstance(chat_id, int):
 			return None
+		if chat_id in self._chats:
+			return self._chats[chat_id]
 		chat = _peer_context_for_account(self.account).get("chat")
 		if not isinstance(chat, dict) or chat.get("id") != chat_id:
 			return None
 		return (_TLChannel if chat.get("is_channel", False) else _TLChat)(**chat)
+
+	def putChat(self, chat, withTransaction=False):
+		if type(withTransaction) is not bool:
+			raise TypeError("withTransaction must be a boolean")
+		chat_id = getattr(chat, "id", None)
+		if isinstance(chat_id, bool) or not isinstance(chat_id, int) or chat_id <= 0:
+			raise ValueError("putChat requires a chat with a positive id")
+		values = dict(vars(chat)) if hasattr(chat, "__dict__") else {}
+		kind = getattr(chat, "__tl_type__", "")
+		is_channel = (kind in {"channel", "channelForbidden"}
+			or bool(getattr(chat, "is_channel", False)))
+		values["id"] = chat_id
+		values["is_channel"] = is_channel
+		peer = (_TLChannel if is_channel else _TLChat)(**values)
+		self._chats[chat_id] = peer
+		return None
+
+	def putChats(self, chats, fromCache=False):
+		if type(fromCache) is not bool:
+			raise TypeError("fromCache must be a boolean")
+		for chat in chats:
+			self.putChat(chat, False)
+
+	def putUsers(self, users, fromCache=False):
+		if type(fromCache) is not bool:
+			raise TypeError("fromCache must be a boolean")
+		for user in users:
+			self.putUser(user, fromCache)
+
+	def putUser(self, user, fromCache=False):
+		if type(fromCache) is not bool:
+			raise TypeError("fromCache must be a boolean")
+		user_id = getattr(user, "id", None)
+		if isinstance(user_id, bool) or not isinstance(user_id, int) or user_id <= 0:
+			raise ValueError("putUser requires a user with a positive id")
+		values = dict(vars(user)) if hasattr(user, "__dict__") else {}
+		values["id"] = user_id
+		self._users[user_id] = _TLUser(**values)
+		return None
 
 	def getChatFull(self, chat_id):
 		chat = self.getChat(chat_id)
@@ -1900,6 +1943,8 @@ class MessagesController:
 	def getUser(self, user_id):
 		if isinstance(user_id, bool) or not isinstance(user_id, int):
 			return None
+		if user_id in self._users:
+			return self._users[user_id]
 		context = _peer_context_for_account(self.account)
 		for user in (context.get("self_user"), context.get("user")):
 			if isinstance(user, dict) and user.get("id") == user_id:
