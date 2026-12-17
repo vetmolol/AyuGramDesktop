@@ -363,6 +363,25 @@ class Dialog(BasePlugin):
 		dispatch(self.runtime, {"op": "alert_dialog_closed",
 			"dialog_id": effects[0]["dialog_id"], "cancelled": False})
 
+	def test_alert_item_icons_are_attached_to_the_matching_action(self):
+		from android_telegram import _DesktopResourceId
+		from runtime import _plugin_scope
+		from ui.alert import AlertDialogBuilder
+		plugin = self.runtime._plugins["dialog"][0]
+		first = _DesktopResourceId(
+			"org.telegram.messenger", "drawable", "msg_retry")
+		second = _DesktopResourceId(
+			"org.telegram.messenger", "drawable", "msg_plugins")
+		builder = AlertDialogBuilder(None).set_items(
+			["Retry", "Plugins"], icons=[first, second])
+		with collect_effects() as effects, _plugin_scope(plugin):
+			builder.show()
+		self.assertEqual([button["icon"] for button in effects[0]["buttons"]], [
+			{"resource": int(first), "name": "msg_retry"},
+			{"resource": int(second), "name": "msg_plugins"}])
+		dispatch(self.runtime, {"op": "alert_dialog_closed",
+			"dialog_id": effects[0]["dialog_id"], "cancelled": False})
+
 	def test_android_custom_view_serializes_and_routes_native_actions(self):
 		self.runtime.set_selected_account(0)
 		effect = self._show(row=4)
@@ -430,8 +449,6 @@ class Dialog(BasePlugin):
 			builder.set_view(object())
 		with self.assertRaises(TypeError):
 			builder.set_top_image(True, 0)
-		with self.assertRaisesRegex(NotImplementedError, "drawable resource IDs"):
-			builder.set_items(["One"], icons=[123])
 		for operation in (
 			lambda: builder.set_top_drawable(object(), 0),
 			lambda: builder.set_top_animation(1, 32, True, 0),

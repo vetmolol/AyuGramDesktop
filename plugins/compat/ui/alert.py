@@ -110,6 +110,7 @@ class AlertDialogBuilder:
 		self.message = ""
 		self.message_text_clickable = False
 		self.items = []
+		self.item_icons = []
 		self.item_listener = None
 		self.buttons = {}
 		self.on_dismiss_listener = None
@@ -240,20 +241,25 @@ class AlertDialogBuilder:
 			"Android background blur is unavailable in the Desktop dialog")
 
 	def set_items(self, items, listener=None, icons=None):
+		from android_telegram import _DesktopResources
+		from android_views import _image_resource_descriptor
 		if not isinstance(items, (list, tuple)) or any(not isinstance(item, str) for item in items):
 			raise TypeError("items must be a list of strings")
 		if listener is not None and not callable(listener):
 			raise TypeError("items listener must be callable or None")
+		item_icons = [None] * len(items)
 		if icons is not None:
 			if not isinstance(icons, (list, tuple)) or len(icons) != len(items):
 				raise ValueError("icons must match the number of items")
 			if any(isinstance(icon, bool) or not isinstance(icon, int)
 					for icon in icons):
 				raise TypeError("icons must contain Android resource IDs")
-			if any(icons):
-				raise NotImplementedError(
-					"Android drawable resource IDs cannot be rendered on Desktop")
+			for index, resource_id in enumerate(icons):
+				if resource_id:
+					drawable = _DesktopResources.getDrawable(resource_id)
+					item_icons[index] = _image_resource_descriptor(drawable)
 		self.items = list(items)
+		self.item_icons = item_icons
 		self.item_listener = listener
 		return self
 
@@ -348,7 +354,10 @@ class AlertDialogBuilder:
 				button["text_color"] = data["text_color"]
 			buttons.append(button)
 		for index, text in enumerate(self.items):
-			buttons.append({"which": index, "text": text, "role": "item"})
+			button = {"which": index, "text": text, "role": "item"}
+			if self.item_icons[index] is not None:
+				button["icon"] = self.item_icons[index]
+			buttons.append(button)
 		emit_effect({"type": "alert_dialog", "dialog_id": self._dialog_id,
 			"title": self.title, "message": self.message, "buttons": buttons,
 			"cancelable": self.cancelable, "progress_style": self.progress_style,

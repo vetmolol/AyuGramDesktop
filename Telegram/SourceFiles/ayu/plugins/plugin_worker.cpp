@@ -1459,6 +1459,9 @@ void ApplyAlertDialogEffect(Worker *worker, const QJsonObject &effect) {
 				continue;
 			}
 			auto nativeButton = new QPushButton(text.toString(), customDialog);
+			const auto icon = PluginImagePixmap(
+				button.value(QStringLiteral("icon")));
+			if (!icon.isNull()) nativeButton->setIcon(icon);
 			const auto enabled = button.value(QStringLiteral("enabled"));
 			if (enabled.isBool()) nativeButton->setEnabled(enabled.toBool());
 			layout->addWidget(nativeButton);
@@ -1562,6 +1565,9 @@ void ApplyAlertDialogEffect(Worker *worker, const QJsonObject &effect) {
 			? QMessageBox::RejectRole
 			: QMessageBox::ActionRole;
 		auto abstractButton = messageDialog->addButton(text.toString(), role);
+		const auto icon = PluginImagePixmap(
+			button.value(QStringLiteral("icon")));
+		if (!icon.isNull()) abstractButton->setIcon(icon);
 		abstractButton->setProperty("ayugramWhich", int(*which));
 		const auto enabled = button.value(QStringLiteral("enabled"));
 		if (enabled.isBool()) abstractButton->setEnabled(enabled.toBool());
