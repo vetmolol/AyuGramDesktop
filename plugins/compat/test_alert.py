@@ -423,6 +423,34 @@ class Dialog(BasePlugin):
 		dispatch(self.runtime, {"op": "alert_dialog_closed",
 			"dialog_id": effects[0]["dialog_id"], "cancelled": False})
 
+	def test_android_focusable_request_and_clear_focus_are_bridged(self):
+		from runtime import _plugin_scope
+		from ui.alert import AlertDialogBuilder
+		plugin = self.runtime._plugins["dialog"][0]
+		view = View()
+		self.assertFalse(view.isFocusable())
+		self.assertFalse(view.requestFocus())
+		view.setFocusableInTouchMode(True)
+		self.assertTrue(view.isFocusable())
+		self.assertTrue(view.isFocusableInTouchMode())
+		self.assertTrue(view.requestFocus())
+		builder = AlertDialogBuilder(None).set_view(view)
+		with collect_effects() as effects, _plugin_scope(plugin):
+			builder.show()
+		self.assertEqual(effects[0]["view"]["focus_command"], "focus")
+		self.assertEqual(dispatch(self.runtime, {
+			"op": "alert_dialog_view_action", "dialog_id": effects[0]["dialog_id"],
+			"view_id": view.view_id, "action": "focus", "value": True}),
+			{"delivered": True})
+		self.assertTrue(view.hasFocus())
+		with collect_effects() as effects:
+			view.clearFocus()
+		self.assertEqual(effects, [{"type": "update_alert_view",
+			"dialog_id": effects[0]["dialog_id"], "view_id": view.view_id,
+			"focus_command": "clear"}])
+		dispatch(self.runtime, {"op": "alert_dialog_closed",
+			"dialog_id": effects[0]["dialog_id"], "cancelled": False})
+
 	def test_android_custom_view_serializes_and_routes_native_actions(self):
 		self.runtime.set_selected_account(0)
 		effect = self._show(row=4)

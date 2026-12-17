@@ -180,6 +180,10 @@ class View:
 		self.long_click_listener = None
 		self.touch_listener = None
 		self.focus_change_listener = None
+		self.focusable = False
+		self.focusable_in_touch_mode = False
+		self.has_focus = False
+		self._focus_command = None
 		self.scroll_change_listener = None
 		self.layout_change_listeners = []
 		self.background_color = None
@@ -352,9 +356,46 @@ class View:
 			if listener else None)
 		self._changed(focus_listener=self.focus_change_listener is not None)
 
+	def setFocusable(self, focusable):
+		if type(focusable) is not bool:
+			raise TypeError("focusable must be a boolean")
+		self.focusable = focusable
+		self._changed(focusable=focusable)
+
+	def isFocusable(self):
+		return self.focusable
+
+	def setFocusableInTouchMode(self, focusable):
+		if type(focusable) is not bool:
+			raise TypeError("focusable must be a boolean")
+		self.focusable_in_touch_mode = focusable
+		self.setFocusable(focusable or self.focusable)
+
+	def isFocusableInTouchMode(self):
+		return self.focusable_in_touch_mode
+
+	def requestFocus(self, *_args):
+		if not self.enabled or not self.focusable:
+			return False
+		self._focus_command = "focus"
+		self._changed(focus_command=self._focus_command)
+		return True
+
+	def requestFocusFromTouch(self):
+		return self.requestFocus()
+
+	def clearFocus(self):
+		self._focus_command = "clear"
+		self._changed(focus_command=self._focus_command)
+
+	def hasFocus(self):
+		return self.has_focus
+
 	def dispatchFocusChange(self, has_focus):
 		if type(has_focus) is not bool:
 			raise TypeError("focus state must be a boolean")
+		self.has_focus = has_focus
+		self._focus_command = None
 		if self.enabled and self.focus_change_listener:
 			self.focus_change_listener(self, has_focus)
 
@@ -413,7 +454,11 @@ class View:
 			"translation_y": self.translation_y,
 			"background": self._drawable_descriptor(self.background_drawable),
 			"layout_listener": bool(self.layout_change_listeners),
-			"focus_listener": self.focus_change_listener is not None}
+			"focus_listener": self.focus_change_listener is not None,
+			"focusable": self.focusable,
+			"focusable_in_touch_mode": self.focusable_in_touch_mode,
+			"has_focus": self.has_focus,
+			"focus_command": self._focus_command}
 
 	def serialize(self, builder=None, depth=0):
 		if depth > 32:
@@ -1107,6 +1152,7 @@ class EditText(TextView):
 		super().__init__(context)
 		self.input_type = 0
 		self.single_line = False
+		self.setFocusable(True)
 
 	def setInputType(self, input_type):
 		self.input_type = int(input_type)
@@ -1136,6 +1182,7 @@ class CompoundButton(TextView):
 		self.checked = False
 		self.checked_listener = None
 		self.button_tint = None
+		self.setFocusable(True)
 
 	def setChecked(self, checked):
 		if type(checked) is not bool:
@@ -1400,6 +1447,7 @@ class Button(TextView):
 	def __init__(self, context=None):
 		super().__init__(context)
 		self.clickable = True
+		self.setFocusable(True)
 
 
 class ColorStateList:

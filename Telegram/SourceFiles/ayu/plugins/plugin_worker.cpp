@@ -1280,9 +1280,19 @@ QWidget *BuildAlertView(
 	} else {
 		return nullptr;
 	}
-	if (spec.value(QStringLiteral("focus_listener")).toBool()) {
+	if (spec.value(QStringLiteral("focus_listener")).toBool()
+		|| spec.value(QStringLiteral("focusable")).toBool()) {
 		widget->installEventFilter(new PluginViewFocusFilter(
 			worker, dialogId, *id, widget));
+	}
+	const auto focusable = spec.value(QStringLiteral("focusable")).toBool();
+	widget->setFocusPolicy(focusable ? Qt::StrongFocus : Qt::NoFocus);
+	if (spec.value(QStringLiteral("focus_command")).toString()
+		== QStringLiteral("focus")) {
+		const auto guard = QPointer<QWidget>(widget);
+		QTimer::singleShot(0, widget, [guard] {
+			if (guard) guard->setFocus(Qt::OtherFocusReason);
+		});
 	}
 	widget->setProperty("ayugramViewType", type);
 	views.insert(*id, widget);
@@ -1736,6 +1746,17 @@ void UpdateAlertViewEffect(const QJsonObject &effect) {
 	}
 	const auto enabled = effect.value(QStringLiteral("enabled"));
 	if (enabled.isBool()) view->setEnabled(enabled.toBool());
+	const auto focusable = effect.value(QStringLiteral("focusable"));
+	if (focusable.isBool()) {
+		view->setFocusPolicy(focusable.toBool()
+			? Qt::StrongFocus : Qt::NoFocus);
+	}
+	const auto focusCommand = effect.value(QStringLiteral("focus_command")).toString();
+	if (focusCommand == QStringLiteral("focus")) {
+		view->setFocus(Qt::OtherFocusReason);
+	} else if (focusCommand == QStringLiteral("clear")) {
+		view->clearFocus();
+	}
 	const auto visibility = SafeJsonInteger(
 		effect.value(QStringLiteral("visibility")));
 	if (visibility) ApplyPluginVisibility(view, *visibility);
