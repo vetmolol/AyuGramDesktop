@@ -768,6 +768,7 @@ class AndroidUtilsTests(unittest.TestCase):
         from android_telegram import install_modules, _DesktopDisplayMetrics
         install_modules()
         from android.content import Context
+        from android.graphics import Point
         from android.util import DisplayMetrics
         from android.view import WindowManager
 
@@ -784,6 +785,11 @@ class AndroidUtilsTests(unittest.TestCase):
                 (1920, 1080))
             self.assertEqual(metrics.densityDpi, 144)
             self.assertEqual(metrics.density, 0.9)
+            point = Point()
+            display.getSize(point)
+            self.assertEqual((point.x, point.y), (1920, 1080))
+            display.getRealSize(point)
+            self.assertEqual(point, Point(1920, 1080))
 
     def test_android_nsd_manager_registers_and_unregisters_dns_sd_service(self):
         from android_telegram import NsdManager, NsdServiceInfo

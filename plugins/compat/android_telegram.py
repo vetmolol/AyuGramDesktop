@@ -5056,6 +5056,33 @@ class _AndroidRect:
 		return self.bottom - self.top
 
 
+class _AndroidPoint:
+	def __init__(self, x=0, y=0):
+		self.set(x, y)
+
+	def set(self, x, y):
+		self.x, self.y = int(x), int(y)
+
+	def offset(self, dx, dy):
+		self.x += int(dx)
+		self.y += int(dy)
+
+	def negate(self):
+		self.x, self.y = -self.x, -self.y
+
+	def equals(self, x, y):
+		if hasattr(x, "x") and hasattr(x, "y"):
+			x, y = x.x, x.y
+		return self.x == int(x) and self.y == int(y)
+
+	def __eq__(self, other):
+		return (hasattr(other, "x") and hasattr(other, "y")
+			and self.x == other.x and self.y == other.y)
+
+	def __repr__(self):
+		return f"Point({self.x}, {self.y})"
+
+
 class _AndroidProcess:
 	@staticmethod
 	def myPid():
@@ -9620,6 +9647,7 @@ def install_modules():
 	android_graphics.Bitmap = _DesktopBitmap
 	android_graphics.Matrix = _DesktopMatrix
 	android_graphics.Rect = _AndroidRect
+	android_graphics.Point = _AndroidPoint
 	android_graphics.Typeface = _DesktopTypeface
 	android_graphics.Color = _AndroidColor
 	android_graphics.PorterDuff = _AndroidPorterDuff
