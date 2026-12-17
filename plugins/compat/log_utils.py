@@ -13,12 +13,28 @@ import traceback as traceback_module
 
 
 class LogLevel(IntEnum):
-	VERBOSE = 5
-	DEBUG = 10
-	INFO = 20
-	WARNING = 30
-	ERROR = 40
+	VERBOSE = 2
+	DEBUG = 3
+	INFO = 4
+	WARNING = 5
+	ERROR = 6
 	OFF = 100
+
+
+_PYTHON_LOG_LEVEL = {
+	LogLevel.VERBOSE: 5,
+	LogLevel.DEBUG: logging.DEBUG,
+	LogLevel.INFO: logging.INFO,
+	LogLevel.WARNING: logging.WARNING,
+	LogLevel.ERROR: logging.ERROR,
+}
+_PYTHON_LOG_LEVEL_INPUTS = {
+	logging.DEBUG: LogLevel.DEBUG,
+	logging.INFO: LogLevel.INFO,
+	logging.WARNING: LogLevel.WARNING,
+	logging.ERROR: LogLevel.ERROR,
+	logging.CRITICAL: LogLevel.ERROR,
+}
 
 
 @dataclass(frozen=True)
@@ -33,6 +49,8 @@ class LogRecord:
 
 
 def _level(value):
+	if isinstance(value, LogLevel):
+		return value
 	if isinstance(value, str):
 		try:
 			value = LogLevel[value.strip().upper()]
@@ -43,6 +61,8 @@ def _level(value):
 				raise ValueError(f"Unknown plugin log level: {value!r}") from error
 	if isinstance(value, bool) or not isinstance(value, int):
 		raise TypeError("Log level must be a LogLevel, integer, string, or None")
+	if value in _PYTHON_LOG_LEVEL_INPUTS:
+		return _PYTHON_LOG_LEVEL_INPUTS[value]
 	try:
 		return LogLevel(value)
 	except ValueError:
@@ -119,7 +139,7 @@ class Logger:
 		self._handlers = []
 		self._children = set()
 		self._sink = logging.getLogger("ayugram.plugin." + tag.removeprefix("plugin."))
-		self._sink.setLevel(LogLevel.VERBOSE)
+		self._sink.setLevel(1)
 		if not self._sink.handlers and not logging.getLogger().handlers:
 			output = logging.StreamHandler(sys.stderr)
 			output.setFormatter(logging.Formatter("%(message)s"))
@@ -173,7 +193,7 @@ class Logger:
 		if trace:
 			text += "\n" + trace.rstrip()
 		record = LogRecord(level, self.tag, message, location, trace, time.time(), text)
-		self._sink.log(int(level), "%s", text)
+		self._sink.log(_PYTHON_LOG_LEVEL[level], "%s", text)
 		if _inside_handler.get():
 			return
 		token = _inside_handler.set(True)

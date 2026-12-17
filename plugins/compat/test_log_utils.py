@@ -64,13 +64,26 @@ class LogUtilsTests(unittest.TestCase):
 		self.assertIn("(failed)", records[-1].message)
 
 	def test_log_level_values_and_validation(self):
+		self.assertEqual([int(level) for level in LogLevel], [2, 3, 4, 5, 6, 100])
 		logger = Logger("plugin.test_levels")
 		logger.level = "verbose"
 		self.assertEqual(logger.effective_level, LogLevel.VERBOSE)
 		logger.level = "2"
-		self.assertEqual(logger.effective_level, 2)
+		self.assertEqual(logger.effective_level, LogLevel.VERBOSE)
 		with self.assertRaises(ValueError):
 			logger.level = "not-a-level"
+
+	def test_sdk_numeric_levels_keep_their_order_at_the_logging_boundary(self):
+		logger = Logger("plugin.test_sdk_numeric_levels")
+		logger.level = 4
+		records = []
+		logger.add_handler(records.append)
+		logger.log(3, "filtered")
+		logger.log(4, "visible")
+		logger.log(5, "warning")
+		self.assertEqual([record.message for record in records],
+			["visible", "warning"])
+		self.assertEqual([int(record.level) for record in records], [4, 5])
 
 
 if __name__ == "__main__":
