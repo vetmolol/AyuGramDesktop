@@ -276,7 +276,10 @@ class View:
 		raise TypeError("getTag accepts at most one key")
 
 	def findViewWithTag(self, tag):
-		if self._tag == tag:
+		if self._tag is tag or self._tag == tag:
+			return self
+		if any(value is tag or value == tag
+				for value in self._keyed_tags.values()):
 			return self
 		if isinstance(self, ViewGroup):
 			for child in self.children:

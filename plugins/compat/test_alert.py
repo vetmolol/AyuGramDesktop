@@ -124,6 +124,7 @@ class AlertDialogTests(unittest.TestCase):
 		self.assertIs(root.findViewById(300), label)
 		self.assertIsNone(root.findViewById(999))
 		self.assertIs(root.findViewWithTag("target"), label)
+		self.assertIs(root.findViewWithTag(tag_value), row)
 		self.assertEqual(root.getTag(), "root")
 		self.assertIs(row.getTag(12345), tag_value)
 		self.assertEqual(label.getContentDescription(), "Accessible label")

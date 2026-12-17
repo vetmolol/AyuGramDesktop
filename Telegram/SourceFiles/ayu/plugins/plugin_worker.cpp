@@ -1894,8 +1894,11 @@ void UpdateAlertViewEffect(const QJsonObject &effect) {
 	const auto view = AlertDialogViews().value(*dialogId).value(*viewId);
 	if (!view) return;
 	if (effect.contains(QStringLiteral("content_description"))) {
-		view->setAccessibleName(effect.value(
-			QStringLiteral("content_description")).toString());
+		const auto description = effect.value(
+			QStringLiteral("content_description"));
+		view->setAccessibleName(description.isString()
+			? description.toString()
+			: QString());
 	}
 	const auto text = effect.value(QStringLiteral("text"));
 	if (text.isString()) {
