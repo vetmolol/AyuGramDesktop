@@ -226,6 +226,21 @@ class AndroidUtilsTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "released"):
             player.start()
 
+    def test_android_media_codec_discovery_and_lifecycle(self):
+        from android_telegram import install_modules
+        install_modules()
+        from android.media import MediaCodec, MediaCodecList
+
+        codecs = MediaCodecList(MediaCodecList.REGULAR_CODECS)
+        self.assertGreaterEqual(codecs.getCodecCount(), 1)
+        self.assertIsNotNone(MediaCodecList.findDecoderForFormat({"mime": "video/av01"}))
+        codec = MediaCodec.createDecoderByType("video/av01")
+        codec.configure({"mime": "video/av01"}, None, None, 0)
+        codec.start()
+        self.assertEqual(codec.dequeueInputBuffer(0), 0)
+        self.assertEqual(codec.dequeueOutputBuffer({}, 0), MediaCodec.INFO_TRY_AGAIN_LATER)
+        codec.stop(); codec.release()
+
     def test_android_intent_extras_use_bundle_semantics(self):
         from android_telegram import install_modules
         install_modules()

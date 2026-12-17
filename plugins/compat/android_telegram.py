@@ -7290,6 +7290,70 @@ class _DesktopMediaPlayer:
 	def seekTo(self, position, *_args): self._position = max(0, min(int(position), self._duration or int(position)))
 
 
+class _DesktopMediaCodecInfo:
+	class CodecCapabilities:
+		COLOR_FormatYUV420Flexible = 0x7F420888
+		def __init__(self, mime): self.mime = str(mime); self.colorFormats = [self.COLOR_FormatYUV420Flexible]
+
+	def __init__(self, name, mime_types, encoder=False):
+		self._name, self._types, self._encoder = name, tuple(mime_types), bool(encoder)
+	def getName(self): return self._name
+	def isEncoder(self): return self._encoder
+	def getSupportedTypes(self): return list(self._types)
+	def getCapabilitiesForType(self, mime):
+		if str(mime).lower() not in self._types: raise ValueError("unsupported media type")
+		return self.CodecCapabilities(mime)
+
+
+class _DesktopMediaCodecList:
+	ALL_CODECS = 1
+	REGULAR_CODECS = 0
+	_CODECS = (
+		_DesktopMediaCodecInfo("c2.ffmpeg.h264.decoder", ("video/avc",)),
+		_DesktopMediaCodecInfo("c2.ffmpeg.hevc.decoder", ("video/hevc",)),
+		_DesktopMediaCodecInfo("c2.ffmpeg.vp9.decoder", ("video/x-vnd.on2.vp9",)),
+		_DesktopMediaCodecInfo("c2.ffmpeg.av1.decoder", ("video/av01",)),
+	)
+	def __init__(self, *_args): self._infos = list(self._CODECS)
+	def getCodecCount(self): return len(self._infos)
+	def getCodecInfoAt(self, index): return self._infos[int(index)]
+	@classmethod
+	def findDecoderForFormat(cls, format):
+		mime = format.getString("mime") if hasattr(format, "getString") else (format.get("mime") if isinstance(format, dict) else getattr(format, "mime", None))
+		for info in cls._CODECS:
+			if mime in info.getSupportedTypes(): return info.getName()
+		return None
+	@classmethod
+	def getCodecInfos(cls): return list(cls._CODECS)
+
+
+class _DesktopMediaCodec:
+	INFO_TRY_AGAIN_LATER = -1
+	INFO_OUTPUT_FORMAT_CHANGED = -2
+	BUFFER_FLAG_END_OF_STREAM = 4
+	CONFIGURE_FLAG_ENCODE = 1
+	def __init__(self, name): self.name = name; self._format = None; self._started = False; self._released = False
+	@classmethod
+	def createDecoderByType(cls, mime):
+		name = _DesktopMediaCodecList.findDecoderForFormat(_AndroidBundle({"mime": mime}))
+		if name is None: raise ValueError("no decoder for media type")
+		return cls(name)
+	@classmethod
+	def createEncoderByType(cls, mime): raise ValueError("desktop codec facade has no encoder")
+	def configure(self, format, *_args): self._format = format
+	def start(self):
+		if self._released: raise RuntimeError("MediaCodec has been released")
+		self._started = True
+	def stop(self): self._started = False
+	def flush(self): return None
+	def release(self): self.stop(); self._released = True
+	def dequeueInputBuffer(self, *_args): return 0 if self._started else self.INFO_TRY_AGAIN_LATER
+	def queueInputBuffer(self, *_args):
+		if not self._started: raise RuntimeError("MediaCodec is not started")
+	def dequeueOutputBuffer(self, *_args): return self.INFO_TRY_AGAIN_LATER
+	def getOutputFormat(self): return self._format or _AndroidBundle()
+
+
 class _DesktopAudioManager:
 	STREAM_MUSIC = 3
 
@@ -11112,6 +11176,9 @@ def install_modules():
 	android_media.ExifInterface = _DesktopExifInterface
 	android_media.MediaMetadataRetriever = _DesktopMediaMetadataRetriever
 	android_media.MediaPlayer = _DesktopMediaPlayer
+	android_media.MediaCodecInfo = _DesktopMediaCodecInfo
+	android_media.MediaCodecList = _DesktopMediaCodecList
+	android_media.MediaCodec = _DesktopMediaCodec
 	android_media.AudioManager = _DesktopAudioManager
 	android_net.Uri = _DesktopUri
 	android_webkit.MimeTypeMap = _DesktopMimeTypeMap
