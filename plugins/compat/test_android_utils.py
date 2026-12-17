@@ -749,7 +749,18 @@ class AndroidUtilsTests(unittest.TestCase):
         image.setScaleType(ImageView.ScaleType.CENTER)
         self.assertEqual(image.scale_type, ImageView.ScaleType.CENTER)
         self.assertIsInstance(NestedScrollView(), ScrollView)
-        image.animate().alpha(0.5).scaleX(1.25).translationY(10).setDuration(150).start()
+        finished = Event()
+        class AnimatorListener:
+            def onAnimationStart(self, animator):
+                pass
+            def onAnimationEnd(self, animator):
+                finished.set()
+        view_animator = (image.animate().alpha(0.5).scaleX(1.25)
+            .translationY(10).setDuration(150)
+            .setListener(AnimatorListener()))
+        view_animator.start()
+        self.assertTrue(view_animator._running.isRunning())
+        self.assertTrue(finished.wait(2))
         self.assertEqual(image.alpha, 0.5)
         self.assertEqual(image.scale_x, 1.25)
         self.assertEqual(image.translation_y, 10.0)

@@ -679,8 +679,14 @@ class _ViewPropertyAnimator:
 	def __init__(self, view):
 		self._view = view
 		self._properties = {}
-		self._duration = 0
+		self._duration = 300
+		self._start_delay = 0
 		self._interpolator = None
+		self._listener = None
+		self._update_listener = None
+		self._start_action = None
+		self._end_action = None
+		self._running = None
 
 	def alpha(self, value):
 		self._properties["alpha"] = value
@@ -712,17 +718,89 @@ class _ViewPropertyAnimator:
 		self._interpolator = interpolator
 		return self
 
+	def setStartDelay(self, delay):
+		if isinstance(delay, bool) or not isinstance(delay, int) or delay < 0:
+			raise ValueError("animation start delay must be a non-negative integer")
+		self._start_delay = delay
+		return self
+
+	def setListener(self, listener):
+		self._listener = listener
+		return self
+
+	def setUpdateListener(self, listener):
+		self._update_listener = listener
+		return self
+
+	def withStartAction(self, action):
+		self._start_action = action
+		return self
+
+	def withEndAction(self, action):
+		self._end_action = action
+		return self
+
 	def start(self):
-		for name, value in self._properties.items():
-			getattr(self._view, "set" + {
-				"alpha": "Alpha", "scale_x": "ScaleX", "scale_y": "ScaleY",
-				"translation_x": "TranslationX", "translation_y": "TranslationY",
-			}[name])(value)
+		from android_telegram import _DesktopAnimatorSet, _DesktopObjectAnimator
+		properties = self._properties
+		self._properties = {}
+		animations = []
+		for name, value in properties.items():
+			property_name = {
+				"alpha": "alpha", "scale_x": "scaleX", "scale_y": "scaleY",
+				"translation_x": "translationX", "translation_y": "translationY",
+			}[name]
+			animations.append(_DesktopObjectAnimator(self._view, property_name,
+				(getattr(self._view, name), _float_value(value, name))))
+		group = _DesktopAnimatorSet().playTogether(*animations)
+		group.setDuration(self._duration).setStartDelay(self._start_delay)
+		if self._interpolator is not None:
+			for animation in animations:
+				animation.setInterpolator(self._interpolator)
+		if self._update_listener is not None:
+			for animation in animations:
+				animation.addUpdateListener(self._update_listener)
+		if self._listener is not None:
+			group.addListener(self._listener)
+		if self._start_action is not None:
+			group.addListener(_ViewAnimatorActionListener(
+				"onAnimationStart", self._start_action))
+		if self._end_action is not None:
+			group.addListener(_ViewAnimatorActionListener(
+				"onAnimationEnd", self._end_action))
+		self._running = group
+		group.start()
 		return self
 
 	def cancel(self):
-		self._properties.clear()
+		if self._running is not None:
+			self._running.cancel()
+			self._running = None
 		return self
+
+
+class _ViewAnimatorActionListener:
+	def __init__(self, event_name, action):
+		self._event_name = event_name
+		self._action = action
+
+	def onAnimationStart(self, _animator):
+		if self._event_name == "onAnimationStart":
+			self._run()
+
+	def onAnimationEnd(self, _animator):
+		if self._event_name == "onAnimationEnd":
+			self._run()
+
+	def _run(self):
+		action = self._action
+		self._action = None
+		if callable(action):
+			action()
+		else:
+			run = getattr(action, "run", None)
+			if callable(run):
+				run()
 
 
 def _float_value(value, name):

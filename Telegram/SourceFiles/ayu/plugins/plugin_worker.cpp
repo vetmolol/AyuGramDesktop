@@ -73,6 +73,7 @@
 #include <QtWidgets/QScrollArea>
 #include <QtWidgets/QScrollBar>
 #include <QtWidgets/QApplication>
+#include <QtWidgets/QGraphicsOpacityEffect>
 #include <QtWidgets/QStyle>
 #include <QtWidgets/QWidget>
 #include <QtWidgets/QBoxLayout>
@@ -1198,6 +1199,18 @@ void ApplyPluginVisibility(QWidget *widget, qint64 visibility) {
 	widget->setVisible(visibility == 0);
 }
 
+void ApplyAlertViewOpacity(QWidget *widget, const QJsonValue &value) {
+	if (!value.isDouble()) return;
+	const auto opacity = value.toDouble();
+	if (!std::isfinite(opacity)) return;
+	auto effect = qobject_cast<QGraphicsOpacityEffect*>(widget->graphicsEffect());
+	if (!effect) {
+		effect = new QGraphicsOpacityEffect(widget);
+		widget->setGraphicsEffect(effect);
+	}
+	effect->setOpacity(qBound(0., opacity, 1.));
+}
+
 QWidget *BuildAlertView(
 		const QJsonObject &spec,
 		qint64 dialogId,
@@ -1455,6 +1468,7 @@ QWidget *BuildAlertView(
 		});
 	}
 	widget->setProperty("ayugramViewType", type);
+	ApplyAlertViewOpacity(widget, spec.value(QStringLiteral("alpha")));
 	widget->setAccessibleName(spec.value(
 		QStringLiteral("content_description")).toString());
 	views.insert(*id, widget);
@@ -1893,6 +1907,7 @@ void UpdateAlertViewEffect(const QJsonObject &effect) {
 	if (!dialogId || !viewId) return;
 	const auto view = AlertDialogViews().value(*dialogId).value(*viewId);
 	if (!view) return;
+	ApplyAlertViewOpacity(view, effect.value(QStringLiteral("alpha")));
 	if (effect.contains(QStringLiteral("content_description"))) {
 		const auto description = effect.value(
 			QStringLiteral("content_description"));

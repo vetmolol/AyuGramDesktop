@@ -1,6 +1,7 @@
 import tempfile
 import unittest
 import base64
+from threading import Event
 from io import BytesIO
 from pathlib import Path
 
@@ -287,6 +288,29 @@ class Dialog(BasePlugin):
 		plugin = self.runtime._plugins["dialog"][0]
 		self.assertTrue(plugin.get_setting("dismissed"))
 		self.assertIsNone(plugin.get_setting("cancel"))
+
+	def test_view_property_animation_emits_live_qt_view_updates(self):
+		from runtime import _plugin_scope
+		from ui.alert import AlertDialogBuilder
+		plugin = self.runtime._plugins["dialog"][0]
+		view = View()
+		builder = AlertDialogBuilder(None).set_view(view)
+		finished = Event()
+		class Listener:
+			def onAnimationEnd(self, animator):
+				finished.set()
+		with collect_effects() as effects, _plugin_scope(plugin):
+			builder.show()
+			view.animate().alpha(0.25).setDuration(150).setListener(
+				Listener()).start()
+			self.assertTrue(finished.wait(2))
+		updates = [effect["alpha"] for effect in effects
+			if effect.get("type") == "update_alert_view"]
+		self.assertGreaterEqual(len(updates), 2)
+		self.assertAlmostEqual(updates[-1], 0.25)
+		self.assertTrue(any(0.25 < value < 1.0 for value in updates))
+		dispatch(self.runtime, {"op": "alert_dialog_closed",
+			"dialog_id": builder._dialog_id, "cancelled": False})
 
 	def test_cancel_routes_cancel_and_dismiss_listeners(self):
 		effect = self._show()
