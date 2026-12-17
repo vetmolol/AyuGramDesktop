@@ -117,8 +117,12 @@ Status below is tied to current source evidence, not metadata inspection alone.
   in the packaged Release worker with no runtime load errors. Its 14 settings
   settings rows and the saved-device subpage serialized; its top-level plugin
   menu list was empty. Unload canceled both scheduled UI callbacks. The
-  install/download action was not invoked, and its Android widget rendering
-  was not visually verified.
+  management subpage is empty in the unmodified plugin because its callback
+  references an undefined global `R`. In a temporary probe copy with the
+  missing `R` import supplied, the page serialized one custom Android view and
+  two input rows. That exposed and fixed `Resources.getIdentifier()` lookup
+  and `LayoutHelper.createFrame()` support. The install/download action was
+  not invoked, and Android widget rendering was not visually verified.
 - `py-sato/Privacy-Cleaner/privacy_cleaner.plugin` (version `0.3.0`, upstream
   commit `69398b801af3bff1f1e6c9ea089cac9229e354e5`, SHA-256
   `f24b67cf2ec04690256ae08ab9e1b8110b6b855adea176c738240e6d17de55fe`):

@@ -20,6 +20,36 @@ from extera_utils import lifecycle
 
 
 class AndroidUtilsTests(unittest.TestCase):
+    def test_android_resources_get_identifier_resolves_registered_names(self):
+        from android_telegram import _DesktopActivityContext, install_modules
+        install_modules()
+        from org.telegram.messenger import R
+
+        context = _DesktopActivityContext.instance()
+        resources = context.getResources()
+        self.assertEqual(context.getPackageName(), "org.telegram.messenger")
+        self.assertEqual(resources.getIdentifier(
+            "unknown_resource", "drawable", context.getPackageName()), 0)
+        resource_id = R.drawable.msg_plugins
+        self.assertEqual(resources.getIdentifier(
+            "msg_plugins", "drawable", context.getPackageName()), resource_id)
+        self.assertEqual(resources.getIdentifier(
+            "msg_plugins", "color", context.getPackageName()), 0)
+
+    def test_android_layout_helper_create_frame_preserves_android_params(self):
+        from android_telegram import install_modules
+        install_modules()
+        from org.telegram.ui.Components import LayoutHelper
+        from android.view import Gravity
+        from android.widget import FrameLayout
+
+        params = LayoutHelper.createFrame(-1, 180, Gravity.CENTER,
+            1, 2, 3, 4)
+        self.assertIsInstance(params, FrameLayout.LayoutParams)
+        self.assertEqual((params.width, params.height), (-1, 180))
+        self.assertEqual(params.gravity, Gravity.CENTER)
+        self.assertEqual(params.margins, [1, 2, 3, 4])
+
     def test_android_system_clock_and_log_compatibility(self):
         from android_telegram import install_modules
         install_modules()

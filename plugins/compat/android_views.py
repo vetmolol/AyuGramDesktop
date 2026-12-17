@@ -849,7 +849,8 @@ class LinearLayout(ViewGroup):
 
 
 class FrameLayout(ViewGroup):
-	pass
+	class LayoutParams(_LayoutParams):
+		pass
 
 
 class ScrollView(FrameLayout):

@@ -4128,6 +4128,9 @@ class _AndroidContext:
 	def getResources(self):
 		return _DesktopResources()
 
+	def getPackageName(self):
+		return "org.telegram.messenger"
+
 	def getTheme(self):
 		return _DesktopTheme()
 
@@ -5749,6 +5752,21 @@ class _DesktopResources:
 		return _DesktopDisplayMetrics()
 
 	@staticmethod
+	def getIdentifier(name, resource_type, package):
+		if not isinstance(name, str) or not name:
+			return 0
+		if not isinstance(resource_type, str) or not resource_type:
+			return 0
+		if not isinstance(package, str):
+			return 0
+		for resource_id, entry in _desktop_resource_names.items():
+			namespace, registered_type, registered_name = entry
+			if (registered_name == name and registered_type == resource_type
+					and (not package or namespace == package)):
+				return resource_id
+		return 0
+
+	@staticmethod
 	def getDrawable(resource_id, _theme=None):
 		if isinstance(resource_id, bool) or not isinstance(resource_id, int):
 			raise TypeError("Android drawable resource id must be an integer")
@@ -6383,6 +6401,14 @@ class _DesktopLayoutHelper:
 	def createLinear(width=-2, height=-2, gravity=0,
 			left=0, top=0, right=0, bottom=0):
 		params = LinearLayout.LayoutParams(width, height)
+		params.gravity = int(gravity)
+		params.setMargins(left, top, right, bottom)
+		return params
+
+	@staticmethod
+	def createFrame(width=-2, height=-2, gravity=0,
+			left=0, top=0, right=0, bottom=0):
+		params = FrameLayout.LayoutParams(width, height)
 		params.gravity = int(gravity)
 		params.setMargins(left, top, right, bottom)
 		return params
