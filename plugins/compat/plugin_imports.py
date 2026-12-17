@@ -9,6 +9,7 @@ import json
 import sys
 from pathlib import Path
 from types import ModuleType
+from importlib.machinery import SourcelessFileLoader
 
 
 def _attribute_data(value):
@@ -124,8 +125,15 @@ class PluginLocalImporter:
 			self._attach(fullname, module)
 			return module
 		search_locations = [str(path.parent)] if is_package else None
-		spec = importlib.util.spec_from_file_location(
-			fullname, path, submodule_search_locations=search_locations)
+		if path.suffix.lower() == ".pyc":
+			from metadata import _pyc_code
+			_pyc_code(path.read_bytes(), str(path))
+			loader = SourcelessFileLoader(fullname, str(path))
+			spec = importlib.util.spec_from_file_location(fullname, path,
+				loader=loader, submodule_search_locations=search_locations)
+		else:
+			spec = importlib.util.spec_from_file_location(
+				fullname, path, submodule_search_locations=search_locations)
 		if spec is None or spec.loader is None:
 			return None
 		module = importlib.util.module_from_spec(spec)

@@ -829,6 +829,41 @@ class Probe(BasePlugin):
         finally:
             runtime.close()
 
+    def test_compiled_archive_isolates_bytecode_local_modules(self):
+        source = self.root / "compiled_source.py"
+        source.write_text('''
+from base_plugin import BasePlugin
+from helper import VALUE
+__id__ = "elyx_probe"
+__name__ = "Elyx Probe"
+class Probe(BasePlugin):
+    pass
+''', encoding="utf-8")
+        helper = self.root / "helper.py"
+        helper.write_text('VALUE = "compiled local import"\n', encoding="utf-8")
+        bytecode = self.root / "main.pyc"
+        helper_bytecode = self.root / "helper.pyc"
+        py_compile.compile(str(source), cfile=str(bytecode), doraise=True)
+        py_compile.compile(str(helper), cfile=str(helper_bytecode), doraise=True)
+        self.archive = self.root / "compiled_local.eaf"
+        with zipfile.ZipFile(self.archive, "w", zipfile.ZIP_DEFLATED) as output:
+            output.writestr("refmap.yml", json.dumps({
+                "metainfo": "metainfo.yml", "main": "src/main.pyc"}))
+            output.writestr("metainfo.yml", json.dumps({
+                "id": "elyx_probe", "name": "Compiled Probe"}))
+            output.write(bytecode, "src/main.pyc")
+            output.write(helper_bytecode, "src/helper.pyc")
+        runtime = PluginRuntime()
+        try:
+            runtime.load(self.archive, dependency_requirements=[])
+            module_name = runtime._plugins["elyx_probe"][1]
+            module = __import__(module_name, fromlist=["*"])
+            self.assertEqual(module.VALUE, "compiled local import")
+            self.assertIn(module_name.rpartition(".")[0] + ".helper",
+                __import__("sys").modules)
+        finally:
+            runtime.close()
+
     def test_archive_rejects_path_traversal(self):
         self.write_archive({"../escape.py": "x = 1\n"})
         with self.assertRaisesRegex(ValueError, "Unsafe Elyx archive path"):
