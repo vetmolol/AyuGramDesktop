@@ -101,10 +101,24 @@ Status below is tied to current source evidence, not metadata inspection alone.
   registered, invoking Cutify on a synthetic outgoing message emitted an
   account-bound `edit_message` effect and success bulletin, and invoking Undo
   emitted an `edit_message` effect restoring the original text. Callback cleanup
-  and worker shutdown also succeeded. These checks use a synthetic message and
-  do not send a Telegram request or verify native Qt menu rendering. Its other
+  and worker shutdown also succeeded. A later packaged Release probe confirmed
+  that `hello` passes through the outgoing hook as `hello 😊`, all 24 settings
+  rows and four menu entries serialize, and the drawer settings action queues a
+  UI callback that emits `open_plugin_settings` for the plugin. Its callback
+  returns a lifecycle-managed UI handle, so the worker now omits only that
+  non-JSON return value while preserving the queued effect; a worker regression
+  test covers this SDK pattern. These checks use synthetic messages and do not
+  send a Telegram request or visually verify native Qt menu rendering. Its other
   `org.telegram`, `com.exteragram`, `java.util`, Telegram `TLRPC`, plugin UI,
   Android utility, and client utility paths are not thereby proven compatible.
+- The unmodified public `mr-Vestr-plugins/ADB Lite/adb_lite.plugin` (version
+  `1.0`, SHA-256
+  `977aeb38875f67f3092920c155548e4fa138cf1691bd22bf760a31d7aef01737`): loaded
+  in the packaged Release worker with no runtime load errors. Its 14 settings
+  settings rows and the saved-device subpage serialized; its top-level plugin
+  menu list was empty. Unload canceled both scheduled UI callbacks. The
+  install/download action was not invoked, and its Android widget rendering
+  was not visually verified.
 - `py-sato/Privacy-Cleaner/privacy_cleaner.plugin` (version `0.3.0`, upstream
   commit `69398b801af3bff1f1e6c9ea089cac9229e354e5`, SHA-256
   `f24b67cf2ec04690256ae08ab9e1b8110b6b855adea176c738240e6d17de55fe`):
