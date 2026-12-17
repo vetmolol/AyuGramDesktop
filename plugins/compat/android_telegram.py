@@ -8323,6 +8323,14 @@ class _JavaByte(int):
 		return super().__new__(cls, value)
 
 
+class _JavaVoid:
+	"""Chaquopy-compatible marker for methods with a Java void return type."""
+	TYPE = type(None)
+
+	def __new__(cls, *args, **kwargs):
+		raise TypeError("java.jvoid cannot be instantiated")
+
+
 _JavaInteger.TYPE = int
 _JavaInteger.MAX_VALUE = (1 << 31) - 1
 _JavaInteger.MIN_VALUE = -(1 << 31)
@@ -8592,11 +8600,13 @@ def install_modules():
 	java = package("java")
 	java.jint = _JavaInteger
 	java.jlong = _JavaLong
+	java.jvoid = _JavaVoid
 	java_lang = package("java.lang")
 	java.lang = java_lang
 	java_lang.Boolean = _JavaBoolean
 	java_lang.Integer = _JavaInteger
 	java_lang.Long = _JavaLong
+	java_lang.Void = _JavaVoid
 	java_lang.String = _JavaString
 	java_lang.CharSequence = str
 	java_lang.System = _JavaSystem

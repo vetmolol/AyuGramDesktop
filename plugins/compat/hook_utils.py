@@ -235,6 +235,8 @@ def jarray(component_type):
 
     target = getattr(component_type, "target", component_type)
     target_name = getattr(target, "__name__", None)
+    if target_name == "_JavaVoid":
+        raise TypeError("void is not a valid Java array component type")
 
     def default_value():
         if target_name == "_JavaByte":

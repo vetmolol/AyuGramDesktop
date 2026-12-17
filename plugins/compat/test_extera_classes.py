@@ -144,6 +144,24 @@ class ExteraClassesTests(unittest.TestCase):
 		self.assertEqual(value.add("one"), "intercepted")
 		self.assertEqual(calls, [(value, "add", ("one",))])
 
+	def test_jvoid_is_available_as_a_non_instantiable_return_type(self):
+		from java import jarray, jvoid
+		from extera_utils.classes import jvoid as classes_jvoid
+		from java.lang import Void
+		self.assertIs(classes_jvoid, jvoid)
+		self.assertIs(Void.TYPE, type(None))
+		with self.assertRaisesRegex(TypeError, "cannot be instantiated"):
+			jvoid()
+		with self.assertRaisesRegex(TypeError, "array component type"):
+			jarray(jvoid)
+
+		class Managed(Base):
+			@jmethod(return_type=jvoid)
+			def close(self):
+				pass
+		self.assertIs(Managed.close.__extera_class_methods__[0].return_type,
+			jvoid)
+
 	def test_class_proxy_interceptor_falls_through_to_python_parent(self):
 		class Interceptor:
 			pass

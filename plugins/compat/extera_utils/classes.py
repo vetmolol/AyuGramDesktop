@@ -15,6 +15,8 @@ import re
 from threading import RLock
 from weakref import WeakValueDictionary
 
+from java import jvoid
+
 
 @dataclass(frozen=True)
 class _MethodSpec:
