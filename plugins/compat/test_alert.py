@@ -12,6 +12,12 @@ from worker import dispatch
 
 
 class AlertDialogTests(unittest.TestCase):
+	def test_alert_dialog_builder_returns_original_context(self):
+		from ui.alert import AlertDialogBuilder
+		context = object()
+		self.assertIs(AlertDialogBuilder(context).get_context(), context)
+		self.assertIsNone(AlertDialogBuilder().get_context())
+
 	def test_progress_bar_serializes_spinner_values_and_live_changes(self):
 		bar = ProgressBar()
 		self.assertEqual(bar.serialize()["type"], "progress_bar")

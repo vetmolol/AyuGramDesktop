@@ -104,6 +104,7 @@ class AlertDialogBuilder:
 		if progress_style not in (ALERT_TYPE_MESSAGE, ALERT_TYPE_LOADING,
 				ALERT_TYPE_SPINNER):
 			raise ValueError("Unknown AlertDialogBuilder progress style")
+		self._context = context
 		self.progress_style = progress_style
 		self.title = ""
 		self.message = ""
@@ -121,6 +122,10 @@ class AlertDialogBuilder:
 		self._view = None
 		self._view_height = -2
 		self._button_color_key = None
+
+	def get_context(self):
+		"""Return the context supplied when this dialog builder was created."""
+		return self._context
 
 	def set_title(self, title):
 		self.title = str(title)
