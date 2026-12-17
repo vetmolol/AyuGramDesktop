@@ -92,6 +92,61 @@ class AndroidUtilsTests(unittest.TestCase):
         intent.replaceExtras(Bundle({"replacement": "yes"}))
         self.assertEqual(intent.getStringExtra("replacement"), "yes")
 
+    def test_android_handler_dispatches_and_cancels_message_callbacks(self):
+        from android_telegram import install_modules
+        install_modules()
+        from android.os import Handler, Message
+
+        dispatched = []
+        queued = []
+
+        class RecordingHandler(Handler):
+            def handleMessage(self, message):
+                dispatched.append((message.what, message.arg1,
+                    message.arg2, message.obj, message.getData().getString("k")))
+
+        def schedule(callback, *_args):
+            queued.append(callback)
+
+        def cancel(callback):
+            if callback in queued:
+                queued.remove(callback)
+
+        handler = RecordingHandler()
+        token = object()
+        with patch("android_telegram.AndroidUtilities.runOnUIThread",
+                side_effect=schedule), patch(
+                "android_telegram.AndroidUtilities.cancelRunOnUIThread",
+                side_effect=cancel):
+            removed = handler.obtainMessage(4, 1, 2, token)
+            removed.getData().putString("k", "removed")
+            self.assertTrue(handler.sendMessage(removed))
+            self.assertTrue(handler.hasMessages(4, token))
+            handler.removeMessages(4, token)
+            self.assertFalse(handler.hasMessages(4))
+            self.assertEqual(queued, [])
+
+            sent = Message.obtain(handler, 5, "keep")
+            sent.getData().putString("k", "value")
+            self.assertIs(sent.sendToTarget(), True)
+            self.assertEqual(len(queued), 1)
+            queued.pop(0)()
+            self.assertEqual(dispatched, [(5, 0, 0, "keep", "value")])
+            self.assertFalse(handler.hasMessages(5))
+
+            cancelled_token = object()
+            retained_token = object()
+            self.assertTrue(handler.sendMessage(
+                handler.obtainMessage(6, cancelled_token)))
+            self.assertTrue(handler.sendMessage(
+                handler.obtainMessage(6, retained_token)))
+            handler.removeCallbacksAndMessages(cancelled_token)
+            self.assertFalse(handler.hasMessages(6, cancelled_token))
+            self.assertTrue(handler.hasMessages(6, retained_token))
+            self.assertEqual(len(queued), 1)
+            queued.pop(0)()
+            self.assertEqual(dispatched[-1], (6, 0, 0, retained_token, None))
+
     def test_media_metadata_retriever_reads_metadata_and_preview(self):
         from android_telegram import install_modules, jclass
         install_modules()

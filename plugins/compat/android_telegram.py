@@ -8559,21 +8559,88 @@ class _DesktopLooper:
 		return cls.getMainLooper()
 
 
+_HANDLER_ANY_OBJECT = object()
+
+
+class _AndroidMessage:
+	"""Android Message fields and helpers for the main-thread Handler shim."""
+	def __init__(self):
+		self.what = self.arg1 = self.arg2 = 0
+		self.obj = self.replyTo = self.target = self.callback = None
+		self.sendingUid = 0
+		self.when = 0
+		self._data = None
+		self._recycled = False
+
+	@classmethod
+	def obtain(cls, *args):
+		message = cls()
+		if args and isinstance(args[0], cls):
+			message.copyFrom(args[0])
+			return message
+		args = list(args)
+		if args and isinstance(args[0], _DesktopHandler):
+			message.target = args.pop(0)
+		if len(args) > 4:
+			raise TypeError("Message.obtain accepts at most four message fields")
+		if len(args) == 1:
+			message.what = args[0]
+		elif len(args) == 2:
+			message.what, message.obj = args
+		elif len(args) == 3:
+			message.what, message.arg1, message.arg2 = args
+		elif len(args) == 4:
+			message.what, message.arg1, message.arg2, message.obj = args
+		return message
+
+	def copyFrom(self, other):
+		if not isinstance(other, _AndroidMessage):
+			raise TypeError("Message.copyFrom expects a Message")
+		for name in ("what", "arg1", "arg2", "obj", "replyTo", "target",
+				"callback", "sendingUid", "when", "_data"):
+			setattr(self, name, getattr(other, name))
+
+	def getData(self):
+		if self._data is None:
+			self._data = _AndroidBundle()
+		return self._data
+
+	def peekData(self):
+		return self._data
+
+	def setData(self, data):
+		if not isinstance(data, _AndroidBundle):
+			raise TypeError("Message data must be an Android Bundle")
+		self._data = data
+
+	def getTarget(self): return self.target
+	def setTarget(self, target): self.target = target
+	def getWhen(self): return self.when
+	def sendToTarget(self):
+		if self.target is None:
+			raise RuntimeError("Message has no target Handler")
+		return self.target.sendMessage(self)
+	def recycle(self): self._recycled = True
+	def recycleUnchecked(self): self._recycled = True
+	def isRecycled(self): return self._recycled
+
+
 class _DesktopHandler:
 	def __init__(self, looper=None):
 		if looper is not None and not isinstance(looper, _DesktopLooper):
 			raise TypeError("Handler expects a Looper or None")
 		self.looper = looper or _DesktopLooper.getMainLooper()
 		self._callbacks = {}
+		self._message_callbacks = {}
 
 	def post(self, runnable):
 		return self.postDelayed(runnable, 0)
 
-	def postDelayed(self, runnable, delay):
+	def postDelayed(self, runnable, delay, token=None):
 		if isinstance(delay, bool) or not isinstance(delay, int) or delay < 0:
 			raise ValueError("Handler delay must be a non-negative integer")
 		entries = self._callbacks.setdefault(id(runnable), [])
-		entry = {"runnable": runnable, "callback": None}
+		entry = {"runnable": runnable, "callback": None, "token": token}
 		def invoke():
 			try:
 				return AndroidUtilities._run(runnable)
@@ -8596,10 +8663,102 @@ class _DesktopHandler:
 		return None
 
 	def removeCallbacksAndMessages(self, token=None):
-		for entries in self._callbacks.values():
+		for identity, entries in tuple(self._callbacks.items()):
+			remaining = []
 			for entry in entries:
-				AndroidUtilities.cancelRunOnUIThread(entry["callback"])
-		self._callbacks.clear()
+				if token is None or entry["token"] is token:
+					AndroidUtilities.cancelRunOnUIThread(entry["callback"])
+				else:
+					remaining.append(entry)
+			if remaining:
+				self._callbacks[identity] = remaining
+			else:
+				self._callbacks.pop(identity, None)
+		for what, entries in tuple(self._message_callbacks.items()):
+			for entry in tuple(entries):
+				if token is None or entry["message"].obj is token:
+					self.removeCallbacks(entry["callback"])
+					if entry in entries:
+						entries.remove(entry)
+			if not entries:
+				self._message_callbacks.pop(what, None)
+
+	def handleMessage(self, _message):
+		return None
+
+	def dispatchMessage(self, message):
+		if not isinstance(message, _AndroidMessage):
+			raise TypeError("Handler.dispatchMessage expects a Message")
+		if message.callback is not None:
+			return AndroidUtilities._run(message.callback)
+		return self.handleMessage(message)
+
+	def obtainMessage(self, *args):
+		return _AndroidMessage.obtain(self, *args)
+
+	def sendMessage(self, message):
+		return self.sendMessageDelayed(message, 0)
+
+	def sendEmptyMessage(self, what):
+		return self.sendMessage(self.obtainMessage(what))
+
+	def sendEmptyMessageDelayed(self, what, delay_millis):
+		return self.sendMessageDelayed(self.obtainMessage(what), delay_millis)
+
+	def sendEmptyMessageAtTime(self, what, uptime_millis):
+		return self.sendMessageAtTime(self.obtainMessage(what), uptime_millis)
+
+	def sendMessageAtFrontOfQueue(self, message):
+		return self.sendMessage(message)
+
+	def sendMessageAtTime(self, message, uptime_millis):
+		return self.sendMessageDelayed(message,
+			max(0, int(uptime_millis) - _AndroidSystemClock.uptimeMillis()))
+
+	def sendMessageDelayed(self, message, delay_millis):
+		if not isinstance(message, _AndroidMessage):
+			raise TypeError("Handler.sendMessage expects a Message")
+		if (isinstance(delay_millis, bool)
+				or not isinstance(delay_millis, (int, float))
+				or delay_millis < 0):
+			raise ValueError("Handler message delay must be non-negative")
+		message.target = self
+		message.when = (_AndroidSystemClock.uptimeMillis()
+			+ int(delay_millis))
+		message_what = message.what
+		entries = self._message_callbacks.setdefault(message_what, [])
+		entry = {"message": message, "callback": None}
+		def dispatch():
+			try:
+				return self.dispatchMessage(message)
+			finally:
+				current = self._message_callbacks.get(message_what, [])
+				if entry in current:
+					current.remove(entry)
+				if not current:
+					self._message_callbacks.pop(message_what, None)
+		entry["callback"] = dispatch
+		entries.append(entry)
+		return self.postDelayed(dispatch, int(delay_millis))
+
+	def removeMessages(self, what, obj=_HANDLER_ANY_OBJECT):
+		entries = self._message_callbacks.get(int(what), [])
+		remove = [entry for entry in entries
+			if obj is _HANDLER_ANY_OBJECT or entry["message"].obj is obj]
+		for entry in remove:
+			self.removeCallbacks(entry["callback"])
+			if entry in entries:
+				entries.remove(entry)
+		if not entries:
+			self._message_callbacks.pop(int(what), None)
+
+	def hasMessages(self, what, obj=_HANDLER_ANY_OBJECT):
+		return any(obj is _HANDLER_ANY_OBJECT or entry["message"].obj is obj
+			for entry in self._message_callbacks.get(int(what), ()))
+
+	def postAtTime(self, runnable, uptime_millis, token=None):
+		return self.postDelayed(runnable, max(0,
+			int(uptime_millis) - _AndroidSystemClock.uptimeMillis()), token)
 		return None
 
 
@@ -10166,6 +10325,7 @@ def install_modules():
 	android_os = package("android.os")
 	android.os = android_os
 	android_os.Handler = _DesktopHandler
+	android_os.Message = _AndroidMessage
 	android_os.Looper = _DesktopLooper
 	android_os.SystemClock = _AndroidSystemClock
 	android_os.Bundle = _AndroidBundle

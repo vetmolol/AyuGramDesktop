@@ -32,6 +32,7 @@ SUPPORTED_ANDROID_CLASSES = {
 	"org.telegram.ui.Adapters.MentionsAdapter",
 	"android.os.Bundle",
 	"android.os.Handler",
+	"android.os.Message",
 	"android.os.Looper",
 	"android.os.SystemClock",
 	"android.os.Build",
@@ -49,7 +50,7 @@ SUPPORTED_METHOD_HOOK_TARGETS = {
 UNSUPPORTED_IMPORTS = {
 	"android.app": "Android Activity and Fragment APIs have no Desktop host.",
 	"android.content": "Context, Intent, preferences, and clipboard have partial Desktop shims; other content services are unavailable.",
-	"android.os": "Bundle, Handler, Looper, SystemClock, and Build metadata have Desktop shims; Android Parcel, Binder, and device services are unavailable.",
+	"android.os": "Bundle, Handler, Message, Looper, SystemClock, and Build metadata have Desktop shims; Android Parcel, Binder, and device services are unavailable.",
 	"android.view": "Android View support is partial; some widgets and listeners are bridged to Qt.",
 	"android.widget": "Android widget support is partial; some widgets and listeners are bridged to Qt.",
 	"androidx": "AndroidX support is partial: ContextCompat.getDrawable, named Android and Telegram color resources, and NestedScrollView are bridged; other AndroidX APIs are unavailable.",
