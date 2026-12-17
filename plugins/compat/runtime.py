@@ -1550,7 +1550,7 @@ class PluginRuntime:
         if (isinstance(pill_id, bool) or not isinstance(pill_id, int)
                 or isinstance(view_id, bool) or not isinstance(view_id, int)):
             raise TypeError("Pill and view IDs must be integers")
-        if action not in {"click", "checked", "text", "focus", "touch"}:
+        if action not in {"click", "checked", "text", "focus", "touch", "key"}:
             raise ValueError("Unknown pill view action")
         from android_telegram import _AndroidContext, _DesktopPillRegistry
         info = _DesktopPillRegistry._pills.get(pill_id)
@@ -1575,6 +1575,7 @@ class PluginRuntime:
         if target is None:
             return {"invoked": False}
         plugin = self._plugins[info.plugin_id][0]
+        handled = False
         with _plugin_scope(plugin):
             if action == "focus":
                 if type(value) is not bool:
@@ -1592,6 +1593,17 @@ class PluginRuntime:
                     down_time=value.get("down_time", 0),
                     button_state=value.get("button_state", 0))
                 target.dispatchTouchEvent(event)
+            elif action == "key":
+                if not isinstance(value, dict):
+                    raise TypeError("Key action requires an event object")
+                from android_telegram import _AndroidKeyEvent
+                event = _AndroidKeyEvent(
+                    action=value.get("action", _AndroidKeyEvent.ACTION_DOWN),
+                    qt_key=value.get("key", 0), text=value.get("text", ""),
+                    repeat=value.get("repeat", False),
+                    modifiers=value.get("modifiers", 0),
+                    repeat_count=value.get("repeat_count"))
+                handled = target.dispatchKeyEvent(event)
             elif action == "checked":
                 if not isinstance(target, CompoundButton) or type(value) is not bool:
                     raise TypeError("Checked action requires a CompoundButton and boolean")
@@ -1604,7 +1616,10 @@ class PluginRuntime:
                 target.setText(value)
             elif not target.performClick():
                 return {"invoked": False}
-        return {"invoked": True}
+        result = {"invoked": True}
+        if action == "key":
+            result["handled"] = handled
+        return result
 
     def menu_items(self, menu_type=None, context=None):
         if context is None:

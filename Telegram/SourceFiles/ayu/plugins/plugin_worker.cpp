@@ -949,13 +949,22 @@ void RequestAlertDialogCallback(
 	}, 30000);
 }
 
-void RequestAlertDialogViewAction(
+bool RequestAlertDialogViewAction(
 		QPointer<Worker> worker,
 		qint64 dialogId,
 		qint64 viewId,
 		QJsonValue value = {},
-		QString action = {}) {
-	if (!worker) return;
+		QString action = {},
+		Worker::Callback callback = {}) {
+	if (!worker) return false;
+	if (!callback) {
+		callback = [](QJsonObject response) {
+			if (!response.value(QStringLiteral("ok")).toBool()) {
+				qWarning() << "Plugin alert view callback failed:"
+					<< response.value(QStringLiteral("error")).toString();
+			}
+		};
+	}
 	if ((dialogId & 0xFFFF000000000000LL)
 		== kPillViewDialogMarker) {
 		auto request = QJsonObject{
@@ -974,13 +983,7 @@ void RequestAlertDialogViewAction(
 		} else if (!value.isUndefined()) {
 			request.insert(QStringLiteral("value"), value);
 		}
-		worker->request(std::move(request), [](QJsonObject response) {
-			if (!response.value(QStringLiteral("ok")).toBool()) {
-				qWarning() << "Plugin pill view callback failed:"
-					<< response.value(QStringLiteral("error")).toString();
-			}
-		}, 30000);
-		return;
+		return worker->request(std::move(request), std::move(callback), 30000);
 	}
 	auto request = QJsonObject{
 		{QStringLiteral("op"), QStringLiteral("alert_dialog_view_action")},
@@ -993,12 +996,7 @@ void RequestAlertDialogViewAction(
 	if (!action.isEmpty()) {
 		request.insert(QStringLiteral("action"), action);
 	}
-	worker->request(std::move(request), [](QJsonObject response) {
-		if (!response.value(QStringLiteral("ok")).toBool()) {
-			qWarning() << "Plugin alert view callback failed:"
-				<< response.value(QStringLiteral("error")).toString();
-		}
-	}, 30000);
+	return worker->request(std::move(request), std::move(callback), 30000);
 }
 
 class PluginViewFocusFilter final : public QObject {
@@ -1085,6 +1083,11 @@ private:
 	quint64 _downTime = 0;
 };
 
+class PluginReplayKeyEvent final : public QKeyEvent {
+public:
+	using QKeyEvent::QKeyEvent;
+};
+
 class PluginViewKeyFilter final : public QObject {
 public:
 	PluginViewKeyFilter(QPointer<Worker> worker, qint64 dialogId,
@@ -1095,21 +1098,51 @@ public:
 
 protected:
 	bool eventFilter(QObject *watched, QEvent *event) override {
+		if (dynamic_cast<PluginReplayKeyEvent*>(event)) {
+			return QObject::eventFilter(watched, event);
+		}
 		if (event->type() != QEvent::KeyPress
 			&& event->type() != QEvent::KeyRelease) {
 			return QObject::eventFilter(watched, event);
 		}
 		const auto key = static_cast<QKeyEvent*>(event);
-		RequestAlertDialogViewAction(_worker, _dialogId, _viewId,
+		const auto target = QPointer<QWidget>(qobject_cast<QWidget*>(watched));
+		const auto type = event->type();
+		const auto keyValue = key->key();
+		const auto modifiers = key->modifiers();
+		const auto scanCode = key->nativeScanCode();
+		const auto virtualKey = key->nativeVirtualKey();
+		const auto nativeModifiers = key->nativeModifiers();
+		const auto text = key->text();
+		const auto repeat = key->isAutoRepeat();
+		const auto count = key->count();
+		return RequestAlertDialogViewAction(_worker, _dialogId, _viewId,
 			QJsonObject{
-				{QStringLiteral("action"), event->type() == QEvent::KeyPress ? 0 : 1},
-				{QStringLiteral("key"), key->key()},
-				{QStringLiteral("text"), key->text()},
-				{QStringLiteral("repeat"), key->isAutoRepeat()},
-				{QStringLiteral("repeat_count"), key->count()},
-				{QStringLiteral("modifiers"), int(key->modifiers())},
-			}, QStringLiteral("key"));
-		return QObject::eventFilter(watched, event);
+				{QStringLiteral("action"), type == QEvent::KeyPress ? 0 : 1},
+				{QStringLiteral("key"), keyValue},
+				{QStringLiteral("text"), text},
+				{QStringLiteral("repeat"), repeat},
+				{QStringLiteral("repeat_count"), count},
+				{QStringLiteral("modifiers"), int(modifiers)},
+			}, QStringLiteral("key"),
+			[target, type, keyValue, modifiers, scanCode, virtualKey,
+				 nativeModifiers, text, repeat, count](QJsonObject response) {
+				const auto result = response.value(QStringLiteral("result")).toObject();
+				if (response.value(QStringLiteral("ok")).toBool()
+					&& result.value(QStringLiteral("handled")).toBool()) {
+					return;
+				}
+				if (!target || !target->isEnabled() || !target->isVisible()
+					|| !target->hasFocus()) {
+					return;
+				}
+				QCoreApplication::postEvent(target,
+					new PluginReplayKeyEvent(
+						static_cast<QEvent::Type>(type), keyValue, modifiers,
+						scanCode, virtualKey, nativeModifiers, text, repeat,
+						static_cast<quint16>(std::clamp(count, 0, 0xFFFF))),
+					Qt::HighEventPriority);
+			});
 	}
 
 private:

@@ -416,6 +416,7 @@ def dispatch_view_action(dialog_id, view_id, value=None, action=None):
 	if view is None:
 		return {"delivered": False}
 	from runtime import _plugin_scope
+	handled = False
 	with _plugin_scope(plugin):
 		from android_views import CompoundButton, EditText
 		if action == "scroll":
@@ -450,7 +451,7 @@ def dispatch_view_action(dialog_id, view_id, value=None, action=None):
 				repeat=value.get("repeat", False),
 				modifiers=value.get("modifiers", 0),
 				repeat_count=value.get("repeat_count"))
-			view.dispatchKeyEvent(event)
+			handled = view.dispatchKeyEvent(event)
 		elif action == "focus":
 			view.dispatchFocusChange(value)
 		elif isinstance(view, CompoundButton):
@@ -463,7 +464,10 @@ def dispatch_view_action(dialog_id, view_id, value=None, action=None):
 			view.text = value
 		elif callable(view.click_listener):
 			view.click_listener(view)
-	return {"delivered": True}
+	result = {"delivered": True}
+	if action == "key":
+		result["handled"] = handled
+	return result
 
 
 def dispatch_closed(dialog_id, cancelled=False, back=False):

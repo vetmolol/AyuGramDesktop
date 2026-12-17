@@ -458,6 +458,7 @@ class Dialog(BasePlugin):
 		from android.view import KeyEvent
 		plugin = self.runtime._plugins["dialog"][0]
 		seen = []
+		consume = [True]
 		view = View()
 		class KeyListener:
 			def onKey(self, target, key_code, event):
@@ -465,7 +466,7 @@ class Dialog(BasePlugin):
 					event.getUnicodeChar(), event.getCharacters(),
 					event.isCtrlPressed(), event.isRepeat(),
 					event.getRepeatCount()))
-				return True
+				return consume[0]
 		view.setOnKeyListener(KeyListener())
 		builder = AlertDialogBuilder(None).set_view(view)
 		with collect_effects() as effects, _plugin_scope(plugin):
@@ -477,7 +478,7 @@ class Dialog(BasePlugin):
 			"action": "key", "value": {"action": 0, "key": ord('A'),
 				"text": "A", "repeat": True, "repeat_count": 3,
 				"modifiers": 0x04000000}}),
-			{"delivered": True})
+			{"delivered": True, "handled": True})
 		self.assertEqual(seen, [(view, 29, KeyEvent.ACTION_DOWN, ord('A'),
 			"A", True, True, 3)])
 		event = KeyEvent(qt_key=0x01000000, modifiers=0x02000000)
@@ -494,6 +495,13 @@ class Dialog(BasePlugin):
 			"KEYCODE_A")
 		self.assertTrue(KeyEvent.isModifierKey(KeyEvent.KEYCODE_CTRL_LEFT))
 		self.assertFalse(KeyEvent.isModifierKey(KeyEvent.KEYCODE_A))
+		consume[0] = False
+		self.assertEqual(dispatch(self.runtime, {
+			"op": "alert_dialog_view_action",
+			"dialog_id": effects[0]["dialog_id"], "view_id": view.view_id,
+			"action": "key", "value": {"action": 1, "key": ord('A'),
+				"text": "A"}}), {"delivered": True, "handled": False})
+		self.assertEqual(seen[-1][2], KeyEvent.ACTION_UP)
 		dispatch(self.runtime, {"op": "alert_dialog_closed",
 			"dialog_id": effects[0]["dialog_id"], "cancelled": False})
 
