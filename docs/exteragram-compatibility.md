@@ -158,6 +158,15 @@ they were not run. Chat Member Count and Privacy Cleaner both pass selected
 worker-level behavior, while native Qt UI behavior and live Telegram requests
 remain unverified in AyuGram Desktop.
 
+- `ListOfCommands` (public source, version `1.0.8`, SHA-256
+  `0f6eb5acde97359b2e959383f9058d4f15ea0809109cf3ce33693da0bca4bb0a`): the
+  unmodified plugin loaded in the packaged Debug worker with a companion
+  command plugin. A `command_suggestions` event for `.memb` returned the
+  expected `.members` suggestion and help text. The worker's 25 top-level
+  compatibility Python files matched the worktree by SHA-256 before this
+  check. This verifies the packaged worker/reflection/controller path; native
+  Qt typing and suggestion rendering remain unverified.
+
 ## References
 
 - exteraGram SDK introduction: https://plugins.exteragram.app/docs
