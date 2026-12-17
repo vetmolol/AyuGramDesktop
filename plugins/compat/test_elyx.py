@@ -189,6 +189,56 @@ class Probe(BasePlugin):
         finally:
             runtime.close()
 
+    def test_public_elyx_loads_python_localization_files(self):
+        from android_telegram import install_modules
+        install_modules()
+        self.write_archive({
+            "refmap.yaml": json.dumps({
+                "metainfo": "metainfo.yaml", "main": "src/main.py",
+                "strings": "strings",
+            }),
+            "metainfo.yaml": json.dumps({
+                "__id__": "elyx_probe", "__name__": "Elyx Probe",
+                "__version__": "1.2",
+            }),
+            "strings/strings_en.py": '''
+hello = "Hello, {name}!"
+forms = ["item", "items", "items"]
+count = 7
+_private = "hidden"
+def ignored():
+    return "callable"
+''',
+            "strings/strings_ru.py": '''
+hello = "Привет, {name}!"
+forms = ["предмет", "предмета", "предметов"]
+''',
+            "src/main.py": '''
+from base_plugin import BasePlugin, HookResult, HookStrategy
+from elyx import strings
+__id__ = "elyx_probe"
+__name__ = "Elyx Probe"
+class Probe(BasePlugin):
+    def on_plugin_load(self): self.add_on_send_message_hook()
+    def on_send_message_hook(self, account, params):
+        params.message = "|".join((
+            strings("hello", name="Ada", locale="en"),
+            strings("hello", name="Ada", locale="ru"),
+            str(strings("count", locale="en")),
+            str(strings("ignored", locale="en")),
+            str(strings("_private", locale="en")),
+        ))
+        return HookResult(strategy=HookStrategy.MODIFY, params=params)
+''',
+        })
+        runtime = PluginRuntime()
+        try:
+            runtime.load(self.archive, dependency_requirements=[])
+            self.assertEqual(runtime.send_message(0, "hello")["message"],
+                "Hello, Ada!|Привет, Ada!|7|ignored|_private")
+        finally:
+            runtime.close()
+
     def test_public_elyx_raster_asset_helpers_on_desktop(self):
         try:
             from PIL import Image

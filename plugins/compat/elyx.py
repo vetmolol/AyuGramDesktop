@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import inspect
 import importlib
+import runpy
 from pathlib import Path
 
 from elyxcore import (
@@ -86,18 +87,34 @@ def _environment(root):
 
 
 def _read_strings(path):
+	def simple_value(value):
+		if value is None or isinstance(value, (str, int, float, bool)):
+			return True
+		if isinstance(value, (list, tuple)):
+			return all(simple_value(item) for item in value)
+		if isinstance(value, dict):
+			return all(isinstance(key, (str, int, float, bool))
+				and simple_value(item) for key, item in value.items())
+		return False
+
 	if path.is_file():
-		data = _read_mapping(path)
+		if path.suffix.lower() == ".py":
+			namespace = runpy.run_path(str(path))
+			data = {key: value for key, value in namespace.items()
+				if not key.startswith("_") and not callable(value)
+				and simple_value(value)}
+		else:
+			data = _read_mapping(path)
 		return {"en": {str(key).strip("_"): value for key, value in data.items()}}
 	if not path.is_dir():
 		return {}
 	result = {}
 	for child in path.iterdir():
-		if not child.is_file() or child.suffix.lower() not in {".json", ".yaml", ".yml"}:
+		if not child.is_file() or child.suffix.lower() not in {".json", ".yaml", ".yml", ".py"}:
 			continue
 		parts = child.stem.split("_")
 		language = parts[-1].lower() if len(parts) > 1 else "en"
-		result.setdefault(language, {}).update(_read_mapping(child))
+		result.setdefault(language, {}).update(_read_strings(child)["en"])
 	return result
 
 
