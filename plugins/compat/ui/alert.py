@@ -195,6 +195,12 @@ class AlertDialogBuilder:
 			raise TypeError("background_color must be a 32-bit ARGB integer")
 		if not -(1 << 31) <= background_color <= 0xFFFFFFFF:
 			raise ValueError("background_color must be a 32-bit ARGB integer")
+		lottie = callable(getattr(drawable, "_desktop_lottie_descriptor", None))
+		if lottie:
+			from android_views import _image_resource_descriptor
+			self._top_image_data = _image_resource_descriptor(drawable)
+			self._top_background_color = background_color & 0xFFFFFFFF
+			return self
 		image_data = _bitmap_png_data(drawable)
 		if image_data is None:
 			raise NotImplementedError(

@@ -1399,19 +1399,25 @@ void ApplyAlertDialogEffect(Worker *worker, const QJsonObject &effect) {
 	auto parentWidget = parent ? parent->widget().get() : nullptr;
 	auto dialog = static_cast<QDialog*>(nullptr);
 	auto messageDialog = static_cast<QMessageBox*>(nullptr);
-	const auto topImage = PluginImagePixmap(
-		effect.value(QStringLiteral("top_image_data")));
+	const auto topImageValue = effect.value(QStringLiteral("top_image_data"));
+	const auto topImage = PluginImagePixmap(topImageValue);
+	const auto topImageIsLottie = topImageValue.isObject()
+		&& topImageValue.toObject().contains(QStringLiteral("lottie"));
+	const auto hasTopImage = !topImage.isNull() || topImageIsLottie;
 	const auto topBackground = SafeJsonInteger(
 		effect.value(QStringLiteral("top_background_color")));
-	const auto addTopImage = [&topImage, topBackground](
+	const auto addTopImage = [&topImageValue, hasTopImage, topBackground](
 			QVBoxLayout *layout, QWidget *parent) {
-		if (topImage.isNull()) return;
+		if (!hasTopImage) return;
 		auto header = new QWidget(parent);
 		auto headerLayout = new QVBoxLayout(header);
 		headerLayout->setContentsMargins(0, 0, 0, 0);
-		auto label = new QLabel(header);
+		auto label = new PluginImageLabel(header);
 		label->setAlignment(Qt::AlignCenter);
-		label->setPixmap(topImage);
+		if (!label->setSourceImage(topImageValue)) {
+			delete header;
+			return;
+		}
 		headerLayout->addWidget(label);
 		if (topBackground && *topBackground >= 0
 			&& *topBackground <= 0xFFFFFFFFLL) {
@@ -1423,7 +1429,7 @@ void ApplyAlertDialogEffect(Worker *worker, const QJsonObject &effect) {
 		}
 		layout->addWidget(header);
 	};
-	if (*progressStyle == 0 && (view.isObject() || !topImage.isNull())) {
+	if (*progressStyle == 0 && (view.isObject() || hasTopImage)) {
 		auto customDialog = new QDialog(parentWidget);
 		customDialog->setWindowTitle(title.toString());
 		customDialog->setWindowModality(Qt::WindowModal);

@@ -382,6 +382,24 @@ class Dialog(BasePlugin):
 		dispatch(self.runtime, {"op": "alert_dialog_closed",
 			"dialog_id": effects[0]["dialog_id"], "cancelled": False})
 
+	def test_lottie_top_drawable_keeps_animation_descriptor(self):
+		from runtime import _plugin_scope
+		from ui.alert import AlertDialogBuilder
+		plugin = self.runtime._plugins["dialog"][0]
+		class Drawable:
+			def _desktop_lottie_descriptor(self):
+				return {"lottie": base64.b64encode(b'{"v":"5.7.4"}').decode("ascii"),
+					"width": 32, "height": 32, "frame": 0,
+					"frame_revision": 1, "playing": True, "repeat": True}
+		builder = AlertDialogBuilder(None).set_top_drawable(Drawable(), 0)
+		with collect_effects() as effects, _plugin_scope(plugin):
+			builder.show()
+		self.assertEqual(effects[0]["top_image_data"]["width"], 32)
+		self.assertTrue(effects[0]["top_image_data"]["playing"])
+		self.assertTrue(effects[0]["top_image_data"]["repeat"])
+		dispatch(self.runtime, {"op": "alert_dialog_closed",
+			"dialog_id": effects[0]["dialog_id"], "cancelled": False})
+
 	def test_android_custom_view_serializes_and_routes_native_actions(self):
 		self.runtime.set_selected_account(0)
 		effect = self._show(row=4)
