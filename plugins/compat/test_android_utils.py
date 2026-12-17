@@ -209,6 +209,34 @@ class AndroidUtilsTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             Base64.decode("A", Base64.DEFAULT)
 
+    def test_android_base64_streams_round_trip_and_respect_no_close(self):
+        from android_telegram import install_modules
+        install_modules()
+        from android.util import Base64, Base64InputStream, Base64OutputStream
+
+        target = io.BytesIO()
+        output = Base64OutputStream(target,
+            Base64.URL_SAFE | Base64.NO_WRAP | Base64.NO_CLOSE)
+        output.write(b"binary ")
+        output.write(0xff)
+        output.write(b"payload", 0, 7)
+        output.close()
+        self.assertFalse(target.closed)
+        encoded = target.getvalue()
+        self.assertEqual(encoded, b"YmluYXJ5IP9wYXlsb2Fk")
+
+        source = io.BytesIO(encoded)
+        decoded = Base64InputStream(source,
+            Base64.URL_SAFE | Base64.NO_WRAP | Base64.NO_CLOSE)
+        self.assertEqual(decoded.available(), len(encoded))
+        buffer = bytearray(32)
+        count = decoded.read(buffer, 3, 6)
+        self.assertEqual(buffer[3:3 + count], b"binary")
+        self.assertEqual(decoded.read(), b" \xffpayload")
+        self.assertEqual(decoded.read(buffer), -1)
+        decoded.close()
+        self.assertFalse(source.closed)
+
     def test_media_metadata_retriever_reads_metadata_and_preview(self):
         from android_telegram import install_modules, jclass
         install_modules()

@@ -37,7 +37,8 @@ class MetadataTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "android_util.plugin"
             path.write_text(
-                'from android.util import Log, Base64, SparseArray, DisplayMetrics\n'
+                'from android.util import Log, Base64, Base64InputStream, '
+                'Base64OutputStream, SparseArray, DisplayMetrics\n'
                 '__id__ = "android_util"\n__name__ = "Android util"\n',
                 encoding="utf-8")
             self.assertEqual(inspect_source(path).compatibility_warnings, [])

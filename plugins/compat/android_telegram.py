@@ -6132,6 +6132,206 @@ class _AndroidBase64:
 			raise ValueError(f"Invalid Base64 input: {error}") from error
 
 
+class _AndroidBase64InputStream:
+	"""Incremental Base64 decoder over a Python or Java-style byte stream."""
+	def __init__(self, stream, flags):
+		self._stream = stream
+		self._flags = _AndroidBase64._flags(flags)
+		self._alphabet = (b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
+			b"0123456789-_=" if self._flags & _AndroidBase64.URL_SAFE else
+			b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/=")
+		self._encoded = bytearray()
+		self._decoded = bytearray()
+		self._eof = False
+		self._closed = False
+
+	def _read_chunk(self):
+		try:
+			data = self._stream.read(4096)
+		except TypeError:
+			buffer = bytearray(4096)
+			count = self._stream.read(buffer, 0, len(buffer))
+			data = b"" if count < 0 else buffer[:count]
+		if isinstance(data, int):
+			data = b"" if data < 0 else bytes((data & 0xff,))
+		elif data is None:
+			data = b""
+		else:
+			data = _AndroidBase64._bytes(data)
+		return data
+
+	def _fill(self, minimum=1):
+		while len(self._decoded) < minimum and not self._eof:
+			data = self._read_chunk()
+			if not data:
+				self._eof = True
+				if self._encoded:
+					self._decoded.extend(_AndroidBase64.decode(
+						self._encoded, self._flags | _AndroidBase64.NO_WRAP))
+					self._encoded.clear()
+				break
+			self._encoded.extend(byte for byte in data
+				if byte in self._alphabet)
+			while len(self._encoded) >= 4:
+				group = bytes(self._encoded[:4])
+				del self._encoded[:4]
+				self._decoded.extend(_AndroidBase64.decode(
+					group, self._flags | _AndroidBase64.NO_WRAP))
+				if b"=" in group:
+					self._encoded.clear()
+					self._eof = True
+					break
+
+	def read(self, buffer=None, offset=0, length=None):
+		if self._closed:
+			raise OSError("Base64InputStream is closed")
+		if buffer is None:
+			chunks = bytearray()
+			while True:
+				self._fill()
+				if not self._decoded:
+					return bytes(chunks)
+				chunks.extend(self._decoded)
+				self._decoded.clear()
+		if not isinstance(buffer, (bytearray, memoryview)):
+			raise TypeError("InputStream.read expects a mutable byte buffer")
+		if (isinstance(offset, bool) or not isinstance(offset, int)
+				or offset < 0):
+			raise ValueError("InputStream byte offset must be non-negative")
+		if length is None:
+			length = len(buffer) - offset
+		if (isinstance(length, bool) or not isinstance(length, int)
+				or length < 0):
+			raise ValueError("InputStream byte length must be non-negative")
+		if offset + length > len(buffer):
+			raise ValueError("InputStream byte range is out of bounds")
+		if not length:
+			return 0
+		self._fill(length)
+		data = self._decoded[:length]
+		if not data:
+			return -1
+		buffer[offset:offset + len(data)] = data
+		del self._decoded[:len(data)]
+		return len(data)
+
+	def available(self):
+		available = getattr(self._stream, "available", None)
+		if available:
+			return len(self._decoded) + max(0, int(available()))
+		try:
+			position = self._stream.tell()
+			self._stream.seek(0, os.SEEK_END)
+			end = self._stream.tell()
+			self._stream.seek(position)
+			return len(self._decoded) + max(0, end - position)
+		except (AttributeError, OSError):
+			return len(self._decoded)
+
+	def close(self):
+		if not self._closed:
+			self._closed = True
+			if not (self._flags & _AndroidBase64.NO_CLOSE):
+				self._stream.close()
+
+	def __enter__(self):
+		return self
+
+	def __exit__(self, *_error):
+		self.close()
+		return False
+
+
+class _AndroidBase64OutputStream:
+	"""Incremental Base64 encoder that bounds memory to one input block."""
+	def __init__(self, stream, flags):
+		self._stream = stream
+		self._flags = _AndroidBase64._flags(flags)
+		self._pending = bytearray()
+		self._column = 0
+		self._wrote_data = False
+		self._closed = False
+
+	def _write_encoded(self, data):
+		if not data:
+			return
+		self._wrote_data = True
+		if self._flags & _AndroidBase64.NO_WRAP:
+			self._stream.write(data)
+			return
+		separator = b"\r\n" if self._flags & _AndroidBase64.CRLF else b"\n"
+		position = 0
+		while position < len(data):
+			length = min(76 - self._column, len(data) - position)
+			self._stream.write(data[position:position + length])
+			position += length
+			self._column += length
+			if self._column == 76:
+				self._stream.write(separator)
+				self._column = 0
+
+	def _encode_complete_groups(self):
+		complete = len(self._pending) // 3 * 3
+		if not complete:
+			return
+		data = bytes(self._pending[:complete])
+		del self._pending[:complete]
+		self._write_encoded(_AndroidBase64.encode(data,
+			self._flags | _AndroidBase64.NO_WRAP | _AndroidBase64.NO_PADDING))
+
+	def write(self, data, offset=None, length=None):
+		if self._closed:
+			raise OSError("Base64OutputStream is closed")
+		if isinstance(data, int) and not isinstance(data, bool):
+			self._pending.append(data & 0xff)
+			self._encode_complete_groups()
+			return 1
+		data = _AndroidBase64._bytes(data)
+		if offset is None and length is None:
+			self._pending.extend(data)
+			self._encode_complete_groups()
+			return len(data)
+		if offset is None or length is None:
+			raise TypeError("write range requires both offset and length")
+		self._pending.extend(_AndroidBase64._slice(data, offset, length))
+		self._encode_complete_groups()
+		return length
+
+	def flush(self):
+		if self._closed:
+			raise OSError("Base64OutputStream is closed")
+		flush = getattr(self._stream, "flush", None)
+		if flush:
+			flush()
+
+	def close(self):
+		if self._closed:
+			return
+		self._closed = True
+		try:
+			if self._pending:
+				self._write_encoded(_AndroidBase64.encode(
+					self._pending, self._flags | _AndroidBase64.NO_WRAP))
+			if (self._wrote_data and not self._flags & _AndroidBase64.NO_WRAP
+					and self._column):
+				self._stream.write(b"\r\n" if self._flags & _AndroidBase64.CRLF
+					else b"\n")
+			flush = getattr(self._stream, "flush", None)
+			if flush:
+				flush()
+		finally:
+			self._pending.clear()
+			if not (self._flags & _AndroidBase64.NO_CLOSE):
+				self._stream.close()
+
+	def __enter__(self):
+		return self
+
+	def __exit__(self, *_error):
+		self.close()
+		return False
+
+
 class _DesktopLayoutHelper:
 	MATCH_PARENT = -1
 	WRAP_CONTENT = -2
@@ -10532,6 +10732,8 @@ def install_modules():
 	android.util = android_util
 	android_util.Log = _AndroidLog
 	android_util.Base64 = _AndroidBase64
+	android_util.Base64InputStream = _AndroidBase64InputStream
+	android_util.Base64OutputStream = _AndroidBase64OutputStream
 	android.content = android_content
 	android_content.res = android_content_res
 	android.text = android_text
