@@ -8018,22 +8018,49 @@ class _DesktopMediaMetadataRetriever:
 
 	def __init__(self):
 		self._path = None
+		self._headers = {}
 		self._metadata = {}
 
 	def setDataSource(self, path, *args):
+		if len(args) > 1:
+			raise TypeError("setDataSource accepts a path and optional HTTP headers")
+		try:
+			source = os.fspath(path)
+		except TypeError as error:
+			raise TypeError("setDataSource path must be a string or path-like object") from error
+		if not isinstance(source, str) or not source:
+			raise ValueError("setDataSource path must be a non-empty string")
+		parsed_source = urllib.parse.urlsplit(source)
+		remote = parsed_source.scheme.lower() in {"http", "https"}
+		if not remote:
+			source = os.path.abspath(source)
+			if not os.path.isfile(source):
+				raise FileNotFoundError(source)
+		headers = {}
 		if args:
-			raise NotImplementedError(
-				"MediaMetadataRetriever headers and file-descriptor sources are unavailable")
-
-		path = os.path.abspath(os.fspath(path))
-		if not os.path.isfile(path):
-			raise FileNotFoundError(path)
+			supplied_headers = args[0]
+			if supplied_headers is None:
+				supplied_headers = {}
+			if not hasattr(supplied_headers, "items"):
+				raise TypeError("HTTP headers must be a mapping")
+			for key, value in supplied_headers.items():
+				key = str(key)
+				value = str(value)
+				if (not re.fullmatch(r"[!#$%&'*+.^_`|~0-9A-Za-z-]+", key)
+						or any(char in key + value for char in "\r\n")):
+					raise ValueError("HTTP header names must be valid tokens and values cannot contain newlines")
+				headers[key] = value
 		ffprobe = shutil.which("ffprobe")
 		if not ffprobe:
 			raise RuntimeError("ffprobe is required for media metadata on AyuGram Desktop")
+		args = [ffprobe, "-v", "error", "-show_format", "-show_streams",
+			"-of", "json"]
+		if remote and headers:
+			args.extend(("-headers", "".join(f"{key}: {value}\r\n"
+				for key, value in headers.items())))
+		args.append(source)
 		result = subprocess.run(
-			[ffprobe, "-v", "error", "-show_format", "-show_streams",
-				"-of", "json", path], check=True, capture_output=True,
+			args, check=True, capture_output=True,
 			text=True, timeout=30)
 		probe = json.loads(result.stdout)
 		format_data = probe.get("format") or {}
@@ -8046,7 +8073,8 @@ class _DesktopMediaMetadataRetriever:
 		for key, value in (video.get("tags") or {}).items():
 			values.setdefault(key.lower(), str(value))
 		values["num_tracks"] = str(len(streams))
-		values["mime_type"] = mimetypes.guess_type(path, strict=False)[0] or ""
+		media_name = parsed_source.path if remote else source
+		values["mime_type"] = mimetypes.guess_type(media_name, strict=False)[0] or ""
 		if format_data.get("duration") is not None:
 			values["duration_ms"] = str(round(float(format_data["duration"]) * 1000))
 		elif video.get("duration") is not None:
@@ -8066,7 +8094,8 @@ class _DesktopMediaMetadataRetriever:
 						break
 			if rotation is not None:
 				values["rotation"] = str(rotation)
-		self._path = path
+		self._path = source
+		self._headers = headers if remote else {}
 		self._metadata = values
 
 	def extractMetadata(self, key):
@@ -8106,6 +8135,9 @@ class _DesktopMediaMetadataRetriever:
 		args = [ffmpeg, "-v", "error"]
 		if timeUs > 0:
 			args.extend(("-ss", str(float(timeUs) / 1_000_000)))
+		if self._headers:
+			args.extend(("-headers", "".join(f"{key}: {value}\r\n"
+				for key, value in self._headers.items())))
 		args.extend(("-i", self._path, "-frames:v", "1", "-f", "image2pipe",
 			"-vcodec", "png", "pipe:1"))
 		result = subprocess.run(args, check=True, capture_output=True, timeout=30)
@@ -8133,6 +8165,7 @@ class _DesktopMediaMetadataRetriever:
 
 	def release(self):
 		self._path = None
+		self._headers.clear()
 		self._metadata.clear()
 
 

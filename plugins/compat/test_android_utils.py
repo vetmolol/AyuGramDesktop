@@ -77,6 +77,53 @@ class AndroidUtilsTests(unittest.TestCase):
                     retriever.extractMetadata(
                         MediaMetadataRetriever.METADATA_KEY_DURATION)
 
+    def test_media_metadata_retriever_remote_source_preserves_headers(self):
+        from android_telegram import install_modules, jclass
+        install_modules()
+        MediaMetadataRetriever = jclass("android.media.MediaMetadataRetriever")
+        from PIL import Image
+        png = io.BytesIO()
+        Image.new("RGB", (2, 2), "blue").save(png, format="PNG")
+        probe = {
+            "format": {"duration": "1.25", "format_name": "mov,mp4"},
+            "streams": [{"codec_type": "video", "width": 640,
+                "height": 360}],
+        }
+        url = "https://cdn.example.test/video/clip.mp4?token=abc"
+        headers = {"Authorization": "Bearer token", "X-Source": "plugin"}
+        with patch("android_telegram.shutil.which",
+                side_effect=["ffprobe", "ffmpeg"]), patch(
+                "android_telegram.subprocess.run", side_effect=[
+                    SimpleNamespace(stdout=json.dumps(probe)),
+                    SimpleNamespace(stdout=png.getvalue())]) as run:
+            retriever = MediaMetadataRetriever()
+            retriever.setDataSource(url, headers)
+            self.assertEqual(retriever.extractMetadata(
+                MediaMetadataRetriever.METADATA_KEY_MIMETYPE), "video/mp4")
+            frame = retriever.getFrameAtTime(2_000_000)
+            self.assertEqual((frame.getWidth(), frame.getHeight()), (2, 2))
+            frame.recycle()
+
+            probe_args = run.call_args_list[0].args[0]
+            self.assertEqual(probe_args[-1], url)
+            self.assertEqual(probe_args[probe_args.index("-headers") + 1],
+                "Authorization: Bearer token\r\nX-Source: plugin\r\n")
+            frame_args = run.call_args_list[1].args[0]
+            self.assertEqual(frame_args[frame_args.index("-i") + 1], url)
+            self.assertEqual(frame_args[frame_args.index("-headers") + 1],
+                "Authorization: Bearer token\r\nX-Source: plugin\r\n")
+            retriever.release()
+            self.assertEqual(retriever._headers, {})
+
+    def test_media_metadata_retriever_rejects_header_injection(self):
+        from android_telegram import install_modules, jclass
+        install_modules()
+        MediaMetadataRetriever = jclass("android.media.MediaMetadataRetriever")
+        retriever = MediaMetadataRetriever()
+        with self.assertRaises(ValueError):
+            retriever.setDataSource("https://cdn.example.test/video.mp4",
+                {"X-Test\r\nInjected": "value"})
+
     def test_packit_drawable_fallback_context_chain(self):
         from android_telegram import (
             _DesktopActivityContext, ApplicationLoader, install_modules,
