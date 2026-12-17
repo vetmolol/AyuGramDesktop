@@ -19,6 +19,22 @@ int main(int argc, char **argv) {
 	}
 	std::fprintf(stderr, "worker starting\n");
 	QTimer::singleShot(15000, &app, [&] { app.exit(4); });
+	if (args.size() == 6 && args[5] == "async-effects") {
+		const auto accepted = worker.request({
+			{"op", "load"}, {"path", args[4]},
+		}, [&](QJsonObject response) {
+			if (!response.value("ok").toBool()) {
+				app.exit(11);
+				return;
+			}
+			if (!worker.request({{"op", "shutdown"}}, [&](QJsonObject done) {
+				app.exit(done.value("ok").toBool() ? 0 : 12);
+			})) {
+				app.exit(13);
+			}
+		});
+		return accepted ? app.exec() : 14;
+	}
 	if (args.size() == 6 && args[5] == "timeout") {
 		const auto accepted = worker.request({
 			{"op", "load"}, {"path", args[4]},

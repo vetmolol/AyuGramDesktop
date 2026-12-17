@@ -9,6 +9,60 @@ from pathlib import Path
 
 
 class WorkerTests(unittest.TestCase):
+    def test_background_plugin_thread_effects_use_async_worker_events(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "background_effect.plugin"
+            path.write_text('''
+import threading
+from android_utils import run_on_ui_thread
+from base_plugin import BasePlugin
+from client_utils import send_request
+from org.telegram.tgnet import TLRPC
+__id__ = "background_effect"
+__name__ = "Background effect"
+class Plugin(BasePlugin):
+    def on_plugin_load(self):
+        def work():
+            run_on_ui_thread(lambda: None)
+            request = TLRPC.TL_messages_getFullChat()
+            request.chat_id = 42
+            send_request(request, self.on_result)
+        thread = threading.Thread(target=work)
+        thread.start()
+        thread.join()
+    def on_result(self, response, error):
+        self.set_setting("request_callback_ran", True)
+''', encoding="utf-8")
+            requests = [
+                {"request_id": 1, "op": "set_selected_account", "account": 0},
+                {"request_id": 2, "op": "load", "path": str(path)},
+                {"request_id": 3, "op": "unload", "id": "background_effect"},
+                {"request_id": 4, "op": "request_result", "rpc_request_id": 1,
+                    "response": {"full_chat": {"participants_count": 7}}},
+                {"request_id": 5, "op": "shutdown"},
+            ]
+            worker = Path(__file__).with_name("worker.py")
+            result = subprocess.run([sys.executable, str(worker)],
+                input="".join(json.dumps(item) + "\n" for item in requests),
+                text=True, capture_output=True, timeout=10, check=True)
+            messages = [json.loads(line) for line in result.stdout.splitlines()]
+            events = [message for message in messages
+                if message.get("event") == "effects"]
+            responses = [message for message in messages
+                if "request_id" in message]
+            effects = [effect for event in events for effect in event["effects"]]
+            self.assertEqual({effect["type"] for effect in effects}, {
+                "schedule_ui_callback", "rpc_request"}, result.stderr)
+            rpc = next(effect for effect in effects
+                if effect["type"] == "rpc_request")
+            self.assertEqual((rpc["method"], rpc["params"]),
+                ("messages.getFullChat", {"chat_id": 42}))
+            self.assertTrue(next(response for response in responses
+                if response["request_id"] == 2)["ok"])
+            result = next(response for response in responses
+                if response["request_id"] == 4)
+            self.assertEqual(result["result"], {"delivered": False})
+
     def test_chat_transition_dispatches_xposed_hooks_with_peer_context(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "chat_transition.plugin"

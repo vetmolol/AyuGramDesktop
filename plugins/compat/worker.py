@@ -4,6 +4,7 @@ import contextlib
 import argparse
 import json
 import sys
+import threading
 from pathlib import Path
 
 from metadata import inspect_source
@@ -175,6 +176,18 @@ def main():
         _DesktopPillStackConfig.loadPillsLayout(
             registry.path.parent / "pill-stack.json")
     output = sys.stdout
+    output_lock = threading.RLock()
+    sys.stdout = sys.stderr
+
+    def emit_async_effect(effect):
+        event = json.dumps({"event": "effects", "effects": [effect]},
+            ensure_ascii=True) + "\n"
+        with output_lock:
+            output.write(event)
+            output.flush()
+
+    from desktop_effects import set_async_effect_sink
+    previous_async_sink = set_async_effect_sink(emit_async_effect)
     try:
         for line in sys.stdin:
             request_id = None
@@ -204,13 +217,17 @@ def main():
             except Exception as error:
                 encoded = json.dumps({"request_id": request_id, "ok": False,
                                       "error": f"{type(error).__name__}: {error}"}, ensure_ascii=True)
-            output.write(encoded + "\n")
-            output.flush()
+            with output_lock:
+                output.write(encoded + "\n")
+                output.flush()
             if isinstance(request, dict) and request.get("op") == "shutdown":
                 break
     finally:
         with contextlib.redirect_stdout(sys.stderr):
-            runtime.close()
+            try:
+                runtime.close()
+            finally:
+                set_async_effect_sink(previous_async_sink)
 
 
 if __name__ == "__main__":

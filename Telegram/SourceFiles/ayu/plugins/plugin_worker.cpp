@@ -4794,6 +4794,16 @@ void Worker::readOutput() {
 			return;
 		}
 		const auto response = parsed.object();
+		if (response.contains(QStringLiteral("event"))) {
+			if (response.value(QStringLiteral("event")).toString()
+					!= QStringLiteral("effects")
+				|| !response.value(QStringLiteral("effects")).isArray()) {
+				abort(QStringLiteral("Invalid asynchronous event from plugin worker"));
+				return;
+			}
+			ApplyEffects(this, response);
+			continue;
+		}
 		const auto id = response.value(QStringLiteral("request_id")).toInt(-1);
 		const auto found = _pending.find(id);
 		if (found == _pending.end()) {

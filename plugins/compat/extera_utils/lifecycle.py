@@ -3,10 +3,10 @@
 from __future__ import annotations
 
 from contextlib import contextmanager
-from contextvars import ContextVar
+from contextvars import ContextVar, copy_context
 import inspect
 import sys
-from threading import Event, RLock
+from threading import Event, RLock, Thread
 from weakref import WeakSet
 
 
@@ -14,6 +14,30 @@ _scopes = {}
 _lock = RLock()
 _current = ContextVar("ayugram_plugin_lifecycle", default=None)
 _cleanup_scope = ContextVar("ayugram_plugin_cleanup", default=None)
+_thread_start_lock = RLock()
+_original_thread_start = None
+
+
+def _plugin_thread_start(thread, *args, **kwargs):
+	scope = _current.get()
+	if scope is not None and not getattr(thread, "_extera_context_wrapped", False):
+		context = copy_context()
+		from desktop_effects import clear_effect_collection
+		context.run(clear_effect_collection)
+		original_run = thread.run
+		def run_in_plugin_context():
+			return context.run(original_run)
+		thread.run = run_in_plugin_context
+		thread._extera_context_wrapped = True
+	return _original_thread_start(thread, *args, **kwargs)
+
+
+def _install_thread_context_propagation():
+	global _original_thread_start
+	with _thread_start_lock:
+		if _original_thread_start is None:
+			_original_thread_start = Thread.start
+			Thread.start = _plugin_thread_start
 
 
 class PluginScope:
@@ -146,6 +170,7 @@ class ManagedCallback:
 
 
 def begin(plugin_id, plugin=None):
+	_install_thread_context_propagation()
 	stop(plugin_id)
 	with _lock:
 		_scopes[plugin_id] = PluginScope(plugin_id, plugin)
