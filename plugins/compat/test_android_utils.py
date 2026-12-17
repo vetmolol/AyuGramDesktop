@@ -256,6 +256,23 @@ class AndroidUtilsTests(unittest.TestCase):
         self.assertFalse(audio.isStreamMute(AudioManager.STREAM_MUSIC))
         self.assertEqual(audio.requestAudioFocus(None, AudioManager.STREAM_MUSIC, 1), 1)
 
+    def test_android_video_view_lifecycle_is_stateful(self):
+        from android_telegram import install_modules
+        install_modules()
+        from android.widget import VideoView
+
+        view = VideoView()
+        prepared = []
+        class Listener:
+            def onPrepared(self, player): prepared.append(player)
+        view.setOnPreparedListener(Listener())
+        view.setVideoPath("preview.mp4")
+        self.assertIs(prepared[0], view)
+        view.start(); self.assertTrue(view.isPlaying())
+        view.seekTo(500); self.assertEqual(view.getCurrentPosition(), 500)
+        view.pause(); self.assertFalse(view.isPlaying())
+        view.stopPlayback(); self.assertEqual(view.getCurrentPosition(), 0)
+
     def test_android_intent_extras_use_bundle_semantics(self):
         from android_telegram import install_modules
         install_modules()

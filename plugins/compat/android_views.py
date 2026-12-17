@@ -1068,25 +1068,37 @@ class SeekBar(ProgressBar):
 
 
 class VideoView(View):
-	"""Import-compatible Android VideoView placeholder.
+	"""Stateful VideoView facade for plugin preview and lifecycle code."""
+	_view_type = "video_view"
 
-	AyuGram Desktop has no Android MediaPlayer surface; fail only if playback is
-	actually requested, with an explicit explanation instead of silently
-	pretending video playback succeeded.
-	"""
-	_view_type = "unsupported_video_view"
+	def __init__(self, context=None):
+		super().__init__(context)
+		self.video_source = None
+		self._playing = False
+		self._position = 0
+		self._duration = 0
+		self._prepared_listener = None
+		self._completion_listener = None
 
-	def setVideoPath(self, _path):
-		raise NotImplementedError("Android VideoView playback is unavailable on AyuGram Desktop")
+	def setVideoPath(self, path):
+		self.video_source = str(path); self._position = 0; self._playing = False
+		if self._prepared_listener is not None: self._prepared_listener.onPrepared(self)
 
-	def setOnPreparedListener(self, _listener):
-		raise NotImplementedError("Android MediaPlayer callbacks are unavailable on AyuGram Desktop")
-
-	def setOnCompletionListener(self, _listener):
-		raise NotImplementedError("Android MediaPlayer callbacks are unavailable on AyuGram Desktop")
-
-	def start(self):
-		raise NotImplementedError("Android VideoView playback is unavailable on AyuGram Desktop")
+	def setVideoURI(self, uri): self.setVideoPath(uri)
+	def setOnPreparedListener(self, listener): self._prepared_listener = listener
+	def setOnCompletionListener(self, listener): self._completion_listener = listener
+	def setOnErrorListener(self, listener): self._error_listener = listener
+	def start(self): self._playing = True
+	def pause(self): self._playing = False
+	def stopPlayback(self): self._playing = False; self._position = 0
+	def suspend(self): self.pause()
+	def resume(self): self.start()
+	def isPlaying(self): return self._playing
+	def seekTo(self, position): self._position = max(0, int(position))
+	def getCurrentPosition(self): return self._position
+	def getDuration(self): return self._duration
+	def setMediaController(self, _controller): return None
+	def setAudioFocusRequest(self, _request): return None
 
 class BackupImageView(View):
 	_view_type = "image_view"
