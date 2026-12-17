@@ -4286,6 +4286,26 @@ class _DesktopLocationManager:
 	def removeUpdates(self, *_args): return None
 
 
+class _DesktopVibrator:
+	def __init__(self): self._vibrating = False
+	def hasVibrator(self): return False
+	def vibrate(self, *_args): self._vibrating = False
+	def cancel(self): self._vibrating = False
+	def isVibrating(self): return self._vibrating
+
+
+class _DesktopPowerManager:
+	PARTIAL_WAKE_LOCK = 1
+	SCREEN_DIM_WAKE_LOCK = 6
+	class WakeLock:
+		def __init__(self): self._held = False
+		def acquire(self, *_args): self._held = True
+		def release(self): self._held = False
+		def isHeld(self): return self._held
+	def newWakeLock(self, *_args): return self.WakeLock()
+	def isPowerSaveMode(self): return False
+
+
 class _AndroidContext:
 	CLIPBOARD_SERVICE = "clipboard"
 	NSD_SERVICE = "servicediscovery"
@@ -4293,6 +4313,8 @@ class _AndroidContext:
 	NOTIFICATION_SERVICE = "notification"
 	AUDIO_SERVICE = "audio"
 	LOCATION_SERVICE = "location"
+	VIBRATOR_SERVICE = "vibrator"
+	POWER_SERVICE = "power"
 	MODE_PRIVATE = 0
 	MODE_WORLD_READABLE = 1
 	MODE_WORLD_WRITEABLE = 2
@@ -4323,6 +4345,10 @@ class _AndroidContext:
 			return _DesktopNotificationManager()
 		if name == self.LOCATION_SERVICE:
 			return _DesktopLocationManager()
+		if name == self.VIBRATOR_SERVICE:
+			return _DesktopVibrator()
+		if name == self.POWER_SERVICE:
+			return _DesktopPowerManager()
 		return None
 
 	def getSharedPreferences(self, name, mode=MODE_PRIVATE):

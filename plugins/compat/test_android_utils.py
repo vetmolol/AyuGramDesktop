@@ -342,6 +342,15 @@ class AndroidUtilsTests(unittest.TestCase):
         self.assertFalse(manager.isProviderEnabled("gps"))
         self.assertIsNone(manager.getLastKnownLocation("gps"))
 
+    def test_android_vibrator_and_power_services(self):
+        from android_telegram import install_modules
+        install_modules()
+        from android.content import Context
+        context = Context(); vibrator = context.getSystemService(Context.VIBRATOR_SERVICE)
+        power = context.getSystemService(Context.POWER_SERVICE)
+        self.assertFalse(vibrator.hasVibrator())
+        lock = power.newWakeLock(1, "plugin"); lock.acquire(); self.assertTrue(lock.isHeld()); lock.release(); self.assertFalse(lock.isHeld())
+
     def test_android_media_format_and_codec_buffers(self):
         from android_telegram import install_modules
         install_modules()
