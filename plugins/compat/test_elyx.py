@@ -230,10 +230,11 @@ class Probe(BasePlugin):
             }),
             "metainfo.yaml": json.dumps({
                 "__id__": "elyx_probe", "__name__": "Elyx Probe",
-                "__version__": "1.2",
+                "__version__": "1.2", "__description__": "{plugin_description}",
             }),
             "assets/greeting.txt": "asset text",
-            "strings/strings_en.json": json.dumps({"greeting": "Hello"}),
+            "strings/strings_en.json": json.dumps({
+                "greeting": "Hello", "plugin_description": "Localized description"}),
             "src/main.py": '''
 from base_plugin import BasePlugin, HookResult, HookStrategy
 from elyx import assets, metainfo, refmap, settings, strings
@@ -248,6 +249,7 @@ class Probe(BasePlugin):
         params.message += "|" + strings("greeting")
         params.message += "|" + strings.greeting
         params.message += "|" + metainfo["__name__"]
+        params.message += "|" + metainfo["__description__"]
         params.message += "|" + str(settings.get_setting("counter"))
         params.message += "|" + refmap["main"]
         return HookResult(strategy=HookStrategy.MODIFY, params=params)
@@ -257,7 +259,7 @@ class Probe(BasePlugin):
         try:
             runtime.load(self.archive, dependency_requirements=[])
             self.assertEqual(runtime.send_message(0, "hello")["message"],
-                "hello|asset text|Hello|Hello|Elyx Probe|3|src/main.py")
+                "hello|asset text|Hello|Hello|Elyx Probe|Localized description|3|src/main.py")
         finally:
             runtime.close()
 

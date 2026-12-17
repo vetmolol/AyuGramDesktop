@@ -116,6 +116,19 @@ def _environment(root):
 	if not metadata:
 		metadata = dict(refmap.get("metadata", {})) if isinstance(refmap.get("metadata"), dict) else {}
 	plugin_id = str(metadata.get("__id__", metadata.get("id", root.name)))
+	strings_path = refmap.get("strings")
+	strings = None
+	if isinstance(strings_path, str):
+		candidate = (root / strings_path).resolve()
+		if candidate.is_relative_to(root.resolve()):
+			strings = Strings(_read_strings(candidate))
+	if strings is not None:
+		for key, value in tuple(metadata.items()):
+			if isinstance(value, str):
+				try:
+					metadata[key] = value.format_map(_MetadataStringValues(strings))
+				except (KeyError, ValueError, IndexError):
+					pass
 	environment = {
 		"refmap": refmap,
 		"metainfo": metadata,
@@ -127,12 +140,21 @@ def _environment(root):
 		candidate = (root / assets_path).resolve()
 		if candidate.is_relative_to(root.resolve()) and candidate.is_dir():
 			environment["assets"] = Assets(candidate, plugin_id)
-	strings_path = refmap.get("strings")
-	if isinstance(strings_path, str):
-		candidate = (root / strings_path).resolve()
-		if candidate.is_relative_to(root.resolve()):
-			environment["strings"] = Strings(_read_strings(candidate))
+	if strings is not None:
+		environment["strings"] = strings
 	return environment
+
+
+class _MetadataStringValues(dict):
+	def __init__(self, strings):
+		super().__init__()
+		self.strings = strings
+
+	def __missing__(self, key):
+		value = self.strings.get_with_locale(key, None, locale="en")
+		if value == key:
+			raise KeyError(key)
+		return value
 
 
 def _read_strings(path):
