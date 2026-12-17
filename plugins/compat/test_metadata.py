@@ -83,9 +83,11 @@ class MetadataTests(unittest.TestCase):
                 encoding="utf-8")
             warnings = inspect_source(path).compatibility_warnings
             self.assertTrue(any("com.google.android.exoplayer2" in warning
-                and "not shipped" in warning for warning in warnings), warnings)
+                and ("desktop player facade" in warning or "not shipped" in warning)
+                for warning in warnings), warnings)
             self.assertTrue(any("androidx.media3.exoplayer" in warning
-                and "not shipped" in warning for warning in warnings), warnings)
+                and ("desktop player facade" in warning or "not shipped" in warning)
+                for warning in warnings), warnings)
 
     def test_metadata_without_execution(self):
         with tempfile.TemporaryDirectory() as directory:

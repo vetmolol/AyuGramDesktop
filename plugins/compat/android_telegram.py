@@ -7531,6 +7531,57 @@ class _DesktopAudioManager:
 	def abandonAudioFocus(self, *_args): return 1
 
 
+class _Media3MediaItem:
+	def __init__(self, uri=None, media_id=None): self.uri, self.mediaId = uri, media_id or str(uri or "")
+	@classmethod
+	def fromUri(cls, uri): return cls(str(uri))
+	class Builder:
+		def __init__(self): self._uri = None; self._id = None
+		def setUri(self, uri): self._uri = str(uri); return self
+		def setMediaId(self, media_id): self._id = str(media_id); return self
+		def build(self): return _Media3MediaItem(self._uri, self._id)
+
+
+class _Media3Format:
+	class Builder:
+		def __init__(self): self._values = {}
+		def setSampleMimeType(self, value): self._values["sampleMimeType"] = str(value); return self
+		def setWidth(self, value): self._values["width"] = int(value); return self
+		def setHeight(self, value): self._values["height"] = int(value); return self
+		def setFrameRate(self, value): self._values["frameRate"] = float(value); return self
+		def build(self): return _Media3Format(self._values)
+	def __init__(self, values=None): self.__dict__.update(values or {})
+
+
+class _Media3Player:
+	STATE_IDLE = 1
+	STATE_BUFFERING = 2
+	STATE_READY = 3
+	STATE_ENDED = 4
+	PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST = 1
+	class Listener: pass
+
+
+class _DesktopExoPlayer(_Media3Player):
+	def __init__(self): self.mediaItems = []; self.currentMediaItem = None; self._state = self.STATE_IDLE; self._playing = False; self._listeners = []
+	class Builder:
+		def __init__(self, *_args): pass
+		def build(self): return _DesktopExoPlayer()
+	def addListener(self, listener): self._listeners.append(listener); return self
+	def removeListener(self, listener):
+		if listener in self._listeners: self._listeners.remove(listener)
+	def setMediaItem(self, item): self.mediaItems = [item]; self.currentMediaItem = item
+	def setMediaItems(self, items): self.mediaItems = list(items); self.currentMediaItem = self.mediaItems[0] if self.mediaItems else None
+	def prepare(self): self._state = self.STATE_READY
+	def play(self): self._playing = True
+	def pause(self): self._playing = False
+	def stop(self): self._playing = False; self._state = self.STATE_IDLE
+	def release(self): self.stop(); self._listeners.clear()
+	def isPlaying(self): return self._playing
+	def getPlaybackState(self): return self._state
+	def getCurrentMediaItem(self): return self.currentMediaItem
+
+
 class _DesktopViewTreeObserver:
 	"""Python callback interface types; native layout observation is unavailable."""
 	OnGlobalLayoutListener = _ViewTreeGlobalLayoutListener
@@ -11217,6 +11268,12 @@ def install_modules():
 	androidx_core = package("androidx.core")
 	androidx_core_content = package("androidx.core.content")
 	androidx_core_widget = package("androidx.core.widget")
+	androidx_media3 = package("androidx.media3")
+	androidx_media3_common = package("androidx.media3.common")
+	androidx_media3_exoplayer = package("androidx.media3.exoplayer")
+	google = package("com.google")
+	google_android = package("com.google.android")
+	google_exoplayer2 = package("com.google.android.exoplayer2")
 	android.graphics = android_graphics
 	android.media = android_media
 	android.widget = android_widget
@@ -11247,6 +11304,19 @@ def install_modules():
 	androidx.core = androidx_core
 	androidx_core.content = androidx_core_content
 	androidx_core.widget = androidx_core_widget
+	androidx.media3 = androidx_media3
+	androidx_media3.common = androidx_media3_common
+	androidx_media3.exoplayer = androidx_media3_exoplayer
+	androidx_media3_common.MediaItem = _Media3MediaItem
+	androidx_media3_common.MediaFormat = _Media3Format
+	androidx_media3_common.MimeTypes = SimpleNamespace(VIDEO_AV1="video/av01", VIDEO_H264="video/avc", VIDEO_H265="video/hevc")
+	androidx_media3_common.Player = _Media3Player
+	androidx_media3_exoplayer.ExoPlayer = _DesktopExoPlayer
+	google.android = google_android
+	google_android.exoplayer2 = google_exoplayer2
+	google_exoplayer2.ExoPlayer = _DesktopExoPlayer
+	google_exoplayer2.MediaItem = _Media3MediaItem
+	google_exoplayer2.Player = _Media3Player
 	androidx_core_content.ContextCompat = _DesktopContextCompat
 	android_widget.Button = Button
 	android_widget.CheckBox = CheckBox
@@ -11475,14 +11545,16 @@ def install_modules():
 		"org.telegram.ui", "org.telegram.ui.Adapters", "org.telegram.ui.Stories",
 		"org.telegram.ui.Stories.recorder", "org.telegram.ui.ActionBar", "java", "java.lang",
 		"java.util", "java.io", "java.net",
-		"java.chaquopy", "java.chaquopy.dynamic_proxy",
+		"java.chaquopy", "java.chaquopy.dynamic_proxy", "java.nio",
 		"android", "android.graphics", "android.graphics.drawable",
 		"android.media", "android.os",
 		"android.widget", "android.view", "android.util", "android.content",
 		"android.content.res", "android.text", "android.text.style",
 		"android.text.method", "androidx", "androidx.core",
 		"androidx.core.content",
-		"androidx.core.widget",
+		"androidx.core.widget", "androidx.media3", "androidx.media3.common",
+		"androidx.media3.exoplayer", "com.google", "com.google.android",
+		"com.google.android.exoplayer2",
 		"android.net", "android.net.nsd", "com", "com.exteragram", "com.exteragram.messenger",
 		"com.exteragram.messenger.plugins",
 		"com.exteragram.messenger.plugins.ui",

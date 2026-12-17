@@ -340,6 +340,21 @@ class AndroidUtilsTests(unittest.TestCase):
         allocated.put(b"xy").flip()
         self.assertEqual(allocated.array(), b"xy\0\0")
 
+    def test_androidx_media3_exoplayer_lifecycle_facade(self):
+        from android_telegram import install_modules
+        install_modules()
+        from androidx.media3.common import MediaItem, MimeTypes
+        from androidx.media3.exoplayer import ExoPlayer
+
+        item = MediaItem.Builder().setUri("file:///preview.av1").build()
+        self.assertEqual(MimeTypes.VIDEO_AV1, "video/av01")
+        player = ExoPlayer.Builder(None).build()
+        player.setMediaItem(item); player.prepare()
+        self.assertEqual(player.getPlaybackState(), player.STATE_READY)
+        player.play(); self.assertTrue(player.isPlaying())
+        player.pause(); self.assertFalse(player.isPlaying())
+        player.release()
+
     def test_android_intent_extras_use_bundle_semantics(self):
         from android_telegram import install_modules
         install_modules()
