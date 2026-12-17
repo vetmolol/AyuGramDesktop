@@ -47,6 +47,7 @@
 #include <QtCore/QHash>
 #include <QtCore/QPointer>
 #include <QtCore/QFileInfo>
+#include <QtCore/QRegularExpression>
 #include <QtCore/QDir>
 #include <QtCore/QCoreApplication>
 #include <QtCore/QTimer>
@@ -57,7 +58,7 @@
 #include <QtGui/QPainterPath>
 #include <QtGui/QResizeEvent>
 #include <QtGui/QKeyEvent>
-#include <QtGui/QIntValidator>
+#include <QtGui/QRegularExpressionValidator>
 #include <QtGui/QPalette>
 #include <QtWidgets/QMessageBox>
 #include <QtWidgets/QAbstractButton>
@@ -1173,6 +1174,30 @@ Qt::Alignment PluginGravityAlignment(qint64 gravity) {
 	return result;
 }
 
+void ApplyPluginInputType(QLineEdit *edit, qint64 inputType) {
+	const auto inputClass = int(inputType & 0xF);
+	const auto variation = int(inputType & 0xFF0);
+	const auto password = (inputClass == 1
+		&& (variation == 0x80 || variation == 0x90 || variation == 0xE0))
+		|| (inputClass == 2 && variation == 0x10);
+	edit->setEchoMode(password ? QLineEdit::Password : QLineEdit::Normal);
+	if (inputClass != 2 || variation == 0x10) {
+		edit->setValidator(nullptr);
+		return;
+	}
+	const auto signedNumber = (inputType & 0x1000) != 0;
+	const auto decimal = (inputType & 0x2000) != 0;
+	const auto pattern = decimal
+		? (signedNumber
+			? QStringLiteral("-?[0-9]*(\\.[0-9]*)?")
+			: QStringLiteral("[0-9]*(\\.[0-9]*)?"))
+		: (signedNumber
+			? QStringLiteral("-?[0-9]*")
+			: QStringLiteral("[0-9]*"));
+	edit->setValidator(new QRegularExpressionValidator(
+		QRegularExpression(pattern), edit));
+}
+
 void ApplyPluginTextSize(QWidget *widget, const QJsonObject &spec) {
 	const auto value = spec.value(QStringLiteral("text_size"));
 	if (!value.isDouble()) return;
@@ -1472,9 +1497,8 @@ QWidget *BuildAlertView(
 	} else if (type == QStringLiteral("edit_text")) {
 		auto edit = new QLineEdit(spec.value(QStringLiteral("text")).toString());
 		edit->setPlaceholderText(spec.value(QStringLiteral("hint")).toString());
-		if (spec.value(QStringLiteral("input_type")).toInt() == 2) {
-			edit->setValidator(new QIntValidator(edit));
-		}
+		ApplyPluginInputType(edit,
+			spec.value(QStringLiteral("input_type")).toInteger());
 		const auto workerGuard = worker;
 		QObject::connect(edit, &QLineEdit::textEdited, edit,
 			[workerGuard, dialogId, viewId = *id](const QString &text) {
@@ -2072,11 +2096,7 @@ void UpdateAlertViewEffect(const QJsonObject &effect) {
 		effect.value(QStringLiteral("input_type")));
 	if (inputType) {
 		if (auto edit = qobject_cast<QLineEdit*>(view.data())) {
-			if (*inputType == 2) {
-				edit->setValidator(new QIntValidator(edit));
-			} else {
-				edit->setValidator(nullptr);
-			}
+			ApplyPluginInputType(edit, *inputType);
 		}
 	}
 	if (effect.contains(QStringLiteral("text_size"))) {

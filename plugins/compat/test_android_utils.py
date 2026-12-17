@@ -103,6 +103,27 @@ class AndroidUtilsTests(unittest.TestCase):
         self.assertIn("plugin started", logs.output[0])
         self.assertEqual(Log.println(99, "test", "ignored"), -1)
 
+    def test_android_input_type_exposes_standard_classes_and_variations(self):
+        from android_telegram import install_modules
+        install_modules()
+        from android.text import InputType
+
+        self.assertEqual(InputType.TYPE_MASK_CLASS, 0x0F)
+        self.assertEqual(InputType.TYPE_CLASS_TEXT, 1)
+        self.assertEqual(InputType.TYPE_CLASS_NUMBER, 2)
+        self.assertEqual(InputType.TYPE_CLASS_PHONE, 3)
+        self.assertEqual(InputType.TYPE_CLASS_DATETIME, 4)
+        self.assertEqual(InputType.TYPE_TEXT_VARIATION_PASSWORD, 0x80)
+        self.assertEqual(InputType.TYPE_TEXT_FLAG_MULTI_LINE, 0x20000)
+        self.assertEqual(InputType.TYPE_NUMBER_FLAG_SIGNED, 0x1000)
+        self.assertEqual(InputType.TYPE_NUMBER_FLAG_DECIMAL, 0x2000)
+        from android_views import EditText
+        edit = EditText()
+        edit.setInputType(InputType.TYPE_CLASS_NUMBER
+            | InputType.TYPE_NUMBER_FLAG_SIGNED
+            | InputType.TYPE_NUMBER_FLAG_DECIMAL)
+        self.assertEqual(edit.serialize()["input_type"], 0x3002)
+
     def test_android_bundle_typed_values_nested_bundles_and_arrays(self):
         from android_telegram import install_modules
         install_modules()

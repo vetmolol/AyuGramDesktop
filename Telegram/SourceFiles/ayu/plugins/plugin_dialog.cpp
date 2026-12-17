@@ -32,7 +32,6 @@
 #include <QtNetwork/QNetworkReply>
 #include <QtNetwork/QNetworkRequest>
 #include <QtGui/QRegularExpressionValidator>
-#include <QtGui/QIntValidator>
 #include <QtGui/QColor>
 #include <QtGui/QMoveEvent>
 #include <QtGui/QResizeEvent>
@@ -64,6 +63,30 @@
 
 namespace Ayu::Plugins {
 namespace {
+
+void ApplyPluginEditInputType(QLineEdit *edit, int inputType) {
+	const auto inputClass = inputType & 0xF;
+	const auto variation = inputType & 0xFF0;
+	const auto password = (inputClass == 1
+		&& (variation == 0x80 || variation == 0x90 || variation == 0xE0))
+		|| (inputClass == 2 && variation == 0x10);
+	edit->setEchoMode(password ? QLineEdit::Password : QLineEdit::Normal);
+	if (inputClass != 2 || variation == 0x10) {
+		edit->setValidator(nullptr);
+		return;
+	}
+	const auto signedNumber = (inputType & 0x1000) != 0;
+	const auto decimal = (inputType & 0x2000) != 0;
+	const auto pattern = decimal
+		? (signedNumber
+			? QStringLiteral("-?[0-9]*(\\.[0-9]*)?")
+			: QStringLiteral("[0-9]*(\\.[0-9]*)?"))
+		: (signedNumber
+			? QStringLiteral("-?[0-9]*")
+			: QStringLiteral("[0-9]*"));
+	edit->setValidator(new QRegularExpressionValidator(
+		QRegularExpression(pattern), edit));
+}
 
 QString NormalizeRepositoryUrl(const QString &input, QUrl *indexUrl) {
 	auto url = QUrl(input.trimmed());
@@ -1543,9 +1566,8 @@ private:
 					auto edit = new QLineEdit(
 						spec.value(QStringLiteral("text")).toString(), content);
 					edit->setPlaceholderText(spec.value(QStringLiteral("hint")).toString());
-					if (spec.value(QStringLiteral("input_type")).toInt() == 2) {
-						edit->setValidator(new QIntValidator(edit));
-					}
+					ApplyPluginEditInputType(edit,
+						spec.value(QStringLiteral("input_type")).toInt());
 					QObject::connect(edit, &QLineEdit::editingFinished, edit,
 						[path, invokeCustomView, rowIndex, edit] {
 							invokeCustomView(rowIndex, path,
