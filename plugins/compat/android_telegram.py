@@ -6039,6 +6039,99 @@ class _AndroidLog:
 		return "".join(traceback.format_exception(throwable)) if throwable else ""
 
 
+class _AndroidBase64:
+	DEFAULT = 0
+	NO_PADDING = 1
+	NO_WRAP = 2
+	CRLF = 4
+	URL_SAFE = 8
+	NO_CLOSE = 16
+
+	@staticmethod
+	def _flags(flags):
+		if isinstance(flags, bool) or not isinstance(flags, int):
+			raise TypeError("Base64 flags must be an integer")
+		return flags
+
+	@staticmethod
+	def _bytes(value):
+		if isinstance(value, str):
+			return value.encode("utf-8")
+		if isinstance(value, (bytes, bytearray, memoryview)):
+			return bytes(value)
+		raise TypeError("Base64 input must be a string or byte sequence")
+
+	@classmethod
+	def _slice(cls, value, offset, length):
+		data = cls._bytes(value)
+		if (isinstance(offset, bool) or not isinstance(offset, int)
+				or isinstance(length, bool) or not isinstance(length, int)):
+			raise TypeError("Base64 offset and length must be integers")
+		if offset < 0 or length < 0 or offset + length > len(data):
+			raise ValueError("Base64 input range is out of bounds")
+		return data[offset:offset + length]
+
+	@classmethod
+	def encode(cls, input_data, *args):
+		if len(args) == 1:
+			data, flags = cls._bytes(input_data), cls._flags(args[0])
+		elif len(args) == 3:
+			offset, length, flags = args
+			data = cls._slice(input_data, offset, length)
+			flags = cls._flags(flags)
+		else:
+			raise TypeError("encode expects input/flags or input/offset/length/flags")
+		import base64
+		encoded = (base64.urlsafe_b64encode(data) if flags & cls.URL_SAFE
+			else base64.b64encode(data))
+		if flags & cls.NO_PADDING:
+			encoded = encoded.rstrip(b"=")
+		if flags & cls.NO_WRAP or not data:
+			return encoded
+		separator = b"\r\n" if flags & cls.CRLF else b"\n"
+		return separator.join(encoded[i:i + 76]
+			for i in range(0, len(encoded), 76)) + separator
+
+	@classmethod
+	def encodeToString(cls, input_data, *args):
+		return cls.encode(input_data, *args).decode("ascii")
+
+	@classmethod
+	def decode(cls, input_data, *args):
+		if len(args) == 1:
+			data, flags = cls._bytes(input_data), cls._flags(args[0])
+		elif len(args) == 3:
+			offset, length, flags = args
+			data = cls._slice(input_data, offset, length)
+			flags = cls._flags(flags)
+		else:
+			raise TypeError("decode expects input/flags or input/offset/length/flags")
+		import base64
+		if flags & cls.URL_SAFE:
+			alphabet = (b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
+				b"0123456789-_=")
+		else:
+			alphabet = (b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
+				b"0123456789+/=")
+		compact = bytes(byte for byte in data if byte in alphabet)
+		padding = compact.find(b"=")
+		if padding >= 0:
+			padding_count = len(compact) - padding
+			if (padding_count not in (1, 2) or len(compact) % 4
+					or any(byte != ord("=") for byte in compact[padding:])
+					or padding % 4 != 4 - padding_count):
+				raise ValueError("Invalid Base64 padding")
+		else:
+			if len(compact) % 4 == 1:
+				raise ValueError("Invalid Base64 input length")
+			compact += b"=" * ((-len(compact)) % 4)
+		try:
+			return base64.b64decode(compact,
+				altchars=b"-_" if flags & cls.URL_SAFE else None, validate=True)
+		except (ValueError, base64.binascii.Error) as error:
+			raise ValueError(f"Invalid Base64 input: {error}") from error
+
+
 class _DesktopLayoutHelper:
 	MATCH_PARENT = -1
 	WRAP_CONTENT = -2
@@ -10438,6 +10531,7 @@ def install_modules():
 		IME_ACTION_SEARCH=3, IME_ACTION_DONE=6)
 	android.util = android_util
 	android_util.Log = _AndroidLog
+	android_util.Base64 = _AndroidBase64
 	android.content = android_content
 	android_content.res = android_content_res
 	android.text = android_text

@@ -184,6 +184,31 @@ class AndroidUtilsTests(unittest.TestCase):
         with self.assertRaises(OverflowError):
             SparseArray().put(1 << 40, "too large")
 
+    def test_android_base64_flags_padding_wrapping_and_ranges(self):
+        from android_telegram import install_modules
+        install_modules()
+        from android.util import Base64
+
+        self.assertEqual(Base64.encodeToString(b"foo", Base64.DEFAULT),
+            "Zm9v\n")
+        flags = Base64.URL_SAFE | Base64.NO_WRAP | Base64.NO_PADDING
+        encoded = Base64.encodeToString(b"\xfb\xff", flags)
+        self.assertEqual(encoded, "-_8")
+        self.assertEqual(Base64.decode(encoded, flags), b"\xfb\xff")
+        self.assertEqual(Base64.decode(" YWJj\r\n", Base64.DEFAULT), b"abc")
+        self.assertEqual(Base64.encodeToString(b"abcd", 1, 3,
+            Base64.NO_WRAP), "YmNk")
+        self.assertEqual(Base64.decode(b"xYWJjz", 1, 4, Base64.NO_WRAP), b"abc")
+        wrapped = Base64.encodeToString(b"x" * 57, Base64.DEFAULT)
+        self.assertEqual(len(wrapped), 77)
+        self.assertTrue(wrapped.endswith("\n"))
+        crlf = Base64.encodeToString(b"foo", Base64.CRLF)
+        self.assertEqual(crlf, "Zm9v\r\n")
+        with self.assertRaises(ValueError):
+            Base64.decode("YQ=", Base64.DEFAULT)
+        with self.assertRaises(ValueError):
+            Base64.decode("A", Base64.DEFAULT)
+
     def test_media_metadata_retriever_reads_metadata_and_preview(self):
         from android_telegram import install_modules, jclass
         install_modules()

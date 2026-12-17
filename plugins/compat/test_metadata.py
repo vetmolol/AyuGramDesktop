@@ -37,18 +37,18 @@ class MetadataTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "android_util.plugin"
             path.write_text(
-                'from android.util import Log, SparseArray, DisplayMetrics\n'
+                'from android.util import Log, Base64, SparseArray, DisplayMetrics\n'
                 '__id__ = "android_util"\n__name__ = "Android util"\n',
                 encoding="utf-8")
             self.assertEqual(inspect_source(path).compatibility_warnings, [])
 
             path.write_text(
-                'from android.util import SparseArray, Base64\n'
+                'from android.util import SparseArray, UnknownUtility\n'
                 '__id__ = "android_base64"\n__name__ = "Android Base64"\n',
                 encoding="utf-8")
             warnings = inspect_source(path).compatibility_warnings
             self.assertEqual(len(warnings), 1)
-            self.assertIn("android.util.Base64", warnings[0])
+            self.assertIn("android.util.UnknownUtility", warnings[0])
 
     def test_metadata_without_execution(self):
         with tempfile.TemporaryDirectory() as directory:
