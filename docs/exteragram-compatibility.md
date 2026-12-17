@@ -188,6 +188,19 @@ verification in AyuGram Desktop.
   direct unhook for method and partial-hook handles. Native Qt typing and
   suggestion rendering remain unverified.
 
+- `MKultra6969/MK_OlbanskiyLang/olbanskiy.plugin` (version `0.6.9`, upstream
+  commit `972d557dada63c65a7a7ad15495f024164cb5053`, SHA-256
+  `a0dc543ab4fc1cb0526eab96b3fc2e0dd7a154b6aada586fb32710f0f3ea06c1`):
+  the unmodified public source loaded in an isolated Python 3.11 runtime;
+  its settings builder produced 25 rows and `on_plugin_load()` registered two
+  menu entries. Sending `.padonki` cancelled the outgoing message, toggled the
+  plugin setting, and emitted the expected bulletin effect. The source imports
+  `client_utils.log` in its exception path; the real-plugin probe exposed that
+  missing legacy alias, which is now bridged to the plugin-scoped logger and
+  covered by a regression test. The probe ran against the Release-staged
+  runtime modules with effects collected by the isolated harness;
+  native Qt rendering and live Telegram interaction remain unverified.
+
 ## References
 
 - exteraGram SDK introduction: https://plugins.exteragram.app/docs
@@ -201,6 +214,7 @@ verification in AyuGram Desktop.
 - Telegram notification IDs: https://github.com/exteraSquad/exteraGram/blob/main/TMessagesProj/src/main/java/org/telegram/messenger/NotificationCenter.java
 - Privacy Cleaner probe: https://github.com/py-sato/Privacy-Cleaner/blob/69398b801af3bff1f1e6c9ea089cac9229e354e5/privacy_cleaner.plugin
 - Chat Member Count probe: https://github.com/ogr42/telegram/blob/31a0f262d69d6dcc9cd4ec1236db2abcaac535d8/chat_member_count.py
+- Olbanskiy Language probe: https://github.com/MKultra6969/MK_OlbanskiyLang/blob/972d557dada63c65a7a7ad15495f024164cb5053/olbanskiy.plugin
 - exteraless compatibility and package formats: https://github.com/exteraless/exteraless
 - exteria compatibility observations: https://github.com/sqmrak/exteria/blob/main/docs/plugins.md
 

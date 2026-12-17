@@ -378,6 +378,29 @@ class LegacyAndroidLog(BasePlugin):
         self.assertIn("message_id", records[1].message)
         self.assertIn("42", records[1].message)
 
+    def test_client_utils_legacy_log_is_plugin_scoped(self):
+        path = self.plugin("legacy_client_log", """
+class LegacyClientLog(BasePlugin):
+    pass
+""")
+        self.runtime.load(path)
+        plugin = self.runtime._plugins["legacy_client_log"][0]
+        records = []
+        plugin.logger.add_handler(records.append)
+
+        from client_utils import log
+        from log_utils import LogLevel
+        from runtime import _plugin_scope
+        with _plugin_scope(plugin):
+            log("fallback message", {"plugin": "legacy_client_log"})
+
+        self.assertEqual(len(records), 2)
+        self.assertTrue(all(item.level == LogLevel.DEBUG for item in records))
+        self.assertTrue(all(item.tag == "plugin.legacy_client_log"
+            for item in records))
+        self.assertEqual(records[0].message, "fallback message")
+        self.assertIn("legacy_client_log", records[1].message)
+
     def test_failed_plugin_load_restores_module_id_alias(self):
         import sys
         import types

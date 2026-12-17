@@ -76,6 +76,12 @@ def get_selected_account():
 	return account
 
 
+def log(*values):
+	"""Legacy logging alias used by older exteraGram plugins."""
+	from android_utils import log as android_log
+	return android_log(*values)
+
+
 def _resolve_account(account):
 	if account is not None:
 		return account
