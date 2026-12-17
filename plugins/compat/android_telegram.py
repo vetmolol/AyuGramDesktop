@@ -7356,9 +7356,39 @@ class _DesktopMediaCodec:
 
 class _DesktopAudioManager:
 	STREAM_MUSIC = 3
+	STREAM_VOICE_CALL = 0
+	STREAM_SYSTEM = 1
+	STREAM_RING = 2
+	STREAM_ALARM = 4
+	STREAM_NOTIFICATION = 5
+	GET_STREAM_VOLUME = 0
+	FLAG_SHOW_UI = 1
+	_MODE_NORMAL = 0
+	_MODE_IN_CALL = 2
 
-	def __new__(cls, *_args, **_kwargs):
-		raise NotImplementedError("Android AudioManager is unavailable on AyuGram Desktop")
+	def __init__(self, *_args, **_kwargs):
+		self._volumes = {self.STREAM_MUSIC: 8}
+		self._max_volumes = {self.STREAM_MUSIC: 15}
+		self._muted = set()
+		self._mode = self._MODE_NORMAL
+
+	def getStreamVolume(self, stream): return self._volumes.get(int(stream), 0)
+	def getStreamMaxVolume(self, stream): return self._max_volumes.get(int(stream), 15)
+	def setStreamVolume(self, stream, value, *_args):
+		stream = int(stream); maximum = self.getStreamMaxVolume(stream)
+		self._volumes[stream] = max(0, min(int(value), maximum)); self._muted.discard(stream)
+	def adjustStreamVolume(self, stream, direction, *_args):
+		self.setStreamVolume(stream, self.getStreamVolume(stream) + int(direction))
+	def setStreamMute(self, stream, muted):
+		stream = int(stream)
+		if muted: self._muted.add(stream)
+		else: self._muted.discard(stream)
+	def isStreamMute(self, stream): return int(stream) in self._muted
+	def getMode(self): return self._mode
+	def setMode(self, mode): self._mode = int(mode)
+	def isMusicActive(self): return False
+	def requestAudioFocus(self, *_args): return 1
+	def abandonAudioFocus(self, *_args): return 1
 
 
 class _DesktopViewTreeObserver:

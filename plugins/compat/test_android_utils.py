@@ -241,6 +241,21 @@ class AndroidUtilsTests(unittest.TestCase):
         self.assertEqual(codec.dequeueOutputBuffer({}, 0), MediaCodec.INFO_TRY_AGAIN_LATER)
         codec.stop(); codec.release()
 
+    def test_android_audio_manager_volume_and_focus_facade(self):
+        from android_telegram import install_modules
+        install_modules()
+        from android.media import AudioManager
+
+        audio = AudioManager()
+        self.assertGreater(audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC), 0)
+        audio.setStreamVolume(AudioManager.STREAM_MUSIC, 4, 0)
+        self.assertEqual(audio.getStreamVolume(AudioManager.STREAM_MUSIC), 4)
+        audio.setStreamMute(AudioManager.STREAM_MUSIC, True)
+        self.assertTrue(audio.isStreamMute(AudioManager.STREAM_MUSIC))
+        audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, 1, 0)
+        self.assertFalse(audio.isStreamMute(AudioManager.STREAM_MUSIC))
+        self.assertEqual(audio.requestAudioFocus(None, AudioManager.STREAM_MUSIC, 1), 1)
+
     def test_android_intent_extras_use_bundle_semantics(self):
         from android_telegram import install_modules
         install_modules()
