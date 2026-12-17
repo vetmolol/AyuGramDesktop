@@ -176,6 +176,8 @@ class View:
 	def __init__(self, context=None):
 		self.context = context
 		self.view_id = next(_ids)
+		self.android_id = self.NO_ID
+		self._parent = None
 		self.visibility = self.VISIBLE
 		self.enabled = True
 		self.padding = [0, 0, 0, 0]
@@ -215,6 +217,35 @@ class View:
 
 	def getContext(self):
 		return self.context
+
+	def setId(self, view_id):
+		if isinstance(view_id, bool) or not isinstance(view_id, int):
+			raise TypeError("Android view ID must be an integer")
+		self.android_id = view_id
+
+	def getId(self):
+		return self.android_id
+
+	def getParent(self):
+		return self._parent
+
+	def getRootView(self):
+		root = self
+		while root._parent is not None:
+			root = root._parent
+		return root
+
+	def findViewById(self, view_id):
+		if isinstance(view_id, bool) or not isinstance(view_id, int):
+			raise TypeError("Android view ID must be an integer")
+		if self.android_id == view_id:
+			return self
+		if isinstance(self, ViewGroup):
+			for child in self.children:
+				found = child.findViewById(view_id)
+				if found is not None:
+					return found
+		return None
 
 	def setMinimumWidth(self, width):
 		self.minimum_width = _dimension(width)
@@ -516,6 +547,13 @@ class ViewGroup(View):
 			raise TypeError("addView expects an Android View")
 		if len(self.children) >= 512:
 			raise ValueError("Android dialog view has too many children")
+		if child._parent is not None:
+			raise ValueError("Android view already has a parent")
+		ancestor = self
+		while ancestor is not None:
+			if ancestor is child:
+				raise ValueError("Android view hierarchy cannot contain a cycle")
+			ancestor = ancestor._parent
 		index = None
 		if isinstance(params, int) and not isinstance(params, bool):
 			index = params
@@ -528,6 +566,7 @@ class ViewGroup(View):
 			if not 0 <= index <= len(self.children):
 				raise IndexError("Android child index is out of range")
 			self.children.insert(index, child)
+		child._parent = self
 		if self._dialog_builder is not None:
 			child.serialize(self._dialog_builder, 1)
 			self._changed(children=self._serialize_children())
@@ -548,13 +587,17 @@ class ViewGroup(View):
 
 
 	def removeView(self, child):
+		if child not in self.children:
+			return
 		self.children.remove(child)
+		child._parent = None
 		self._changed(children=self._serialize_children())
 
 	def removeViewAt(self, index):
 		if isinstance(index, bool) or not isinstance(index, int):
 			raise TypeError("Android child index must be an integer")
-		del self.children[index]
+		child = self.children.pop(index)
+		child._parent = None
 		self._changed(children=self._serialize_children())
 
 	def bringChildToFront(self, child):
@@ -565,6 +608,8 @@ class ViewGroup(View):
 		self._changed(children=self._serialize_children())
 
 	def removeAllViews(self):
+		for child in self.children:
+			child._parent = None
 		self.children.clear()
 		self._changed(children=[])
 

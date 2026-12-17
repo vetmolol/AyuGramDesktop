@@ -98,6 +98,34 @@ class AlertDialogTests(unittest.TestCase):
 		self.assertEqual(parent.indexOfChild(second), 1)
 		parent.removeViewAt(0)
 		self.assertIs(parent.getChildAt(0), second)
+		self.assertIsNone(first.getParent())
+		self.assertIs(second.getParent(), parent)
+
+	def test_android_view_parent_root_and_id_lookup(self):
+		from android_views import ViewGroup
+		root = ViewGroup()
+		row = LinearLayout()
+		label = TextView()
+		root.setId(100)
+		row.setId(200)
+		label.setId(300)
+		root.addView(row)
+		row.addView(label)
+		self.assertIs(row.getParent(), root)
+		self.assertIs(label.getParent(), row)
+		self.assertIs(label.getRootView(), root)
+		self.assertIs(root.findViewById(100), root)
+		self.assertIs(root.findViewById(200), row)
+		self.assertIs(root.findViewById(300), label)
+		self.assertIsNone(root.findViewById(999))
+		with self.assertRaisesRegex(ValueError, "already has a parent"):
+			ViewGroup().addView(row)
+		with self.assertRaisesRegex(ValueError, "cannot contain a cycle"):
+			row.addView(root)
+		root.removeView(row)
+		self.assertIsNone(row.getParent())
+		self.assertIs(row.getRootView(), row)
+		self.assertIsNone(root.findViewById(300))
 
 	def setUp(self):
 		self.temp = tempfile.TemporaryDirectory()
