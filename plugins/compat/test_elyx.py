@@ -241,8 +241,8 @@ class Probe(BasePlugin):
             drawable.setAlpha(128)
             self.assertEqual(drawable.getBounds(), (1, 2, 5, 8))
             self.assertEqual(drawable.getAlpha(), 128)
-            with self.assertRaisesRegex(NotImplementedError,
-                    "Canvas drawing is unavailable"):
+            with self.assertRaisesRegex(TypeError,
+                    "desktop Canvas facade"):
                 drawable.draw(None)
         finally:
             runtime.close()

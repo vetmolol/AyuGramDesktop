@@ -5388,6 +5388,61 @@ class _AndroidPoint:
 		return f"Point({self.x}, {self.y})"
 
 
+class _AndroidRectF(_AndroidRect):
+	def set(self, left, top, right, bottom):
+		self.left, self.top, self.right, self.bottom = map(float, (left, top, right, bottom))
+
+
+class _AndroidPaint:
+	FILL = 1
+	STROKE = 2
+	ANTI_ALIAS_FLAG = 1
+	def __init__(self, flags=0):
+		self.flags = int(flags); self.color = 0xff000000; self.style = self.FILL
+		self.stroke_width = 1.0; self.text_size = 12.0; self.alpha = 255
+	def setColor(self, color): self.color = int(color)
+	def getColor(self): return self.color
+	def setStyle(self, style): self.style = style
+	def getStyle(self): return self.style
+	def setStrokeWidth(self, width): self.stroke_width = float(width)
+	def getStrokeWidth(self): return self.stroke_width
+	def setTextSize(self, size): self.text_size = float(size)
+	def getTextSize(self): return self.text_size
+	def setAlpha(self, alpha): self.alpha = max(0, min(255, int(alpha)))
+	def getAlpha(self): return self.alpha
+
+
+class _AndroidPath:
+	def __init__(self): self.commands = []
+	def moveTo(self, x, y): self.commands.append(("move", float(x), float(y)))
+	def lineTo(self, x, y): self.commands.append(("line", float(x), float(y)))
+	def close(self): self.commands.append(("close",))
+	def reset(self): self.commands.clear()
+
+
+class _AndroidCanvas:
+	def __init__(self, width=0, height=0):
+		self.width, self.height = int(width), int(height); self.operations = []; self._save_depth = 0
+	def getWidth(self): return self.width
+	def getHeight(self): return self.height
+	def _record(self, name, *args): self.operations.append((name, *args)); return True
+	def drawColor(self, color, *_args): return self._record("color", int(color))
+	def drawRect(self, *args): return self._record("rect", *args)
+	def drawRoundRect(self, *args): return self._record("round_rect", *args)
+	def drawCircle(self, *args): return self._record("circle", *args)
+	def drawLine(self, *args): return self._record("line", *args)
+	def drawText(self, *args): return self._record("text", *args)
+	def drawBitmap(self, *args): return self._record("bitmap", *args)
+	def drawPath(self, path, paint): return self._record("path", path, paint)
+	def save(self): self._save_depth += 1; return self._save_depth
+	def restore(self): self._save_depth = max(0, self._save_depth - 1)
+	def restoreToCount(self, count): self._save_depth = max(0, int(count) - 1)
+	def translate(self, x, y): return self._record("translate", float(x), float(y))
+	def scale(self, x, y, *_args): return self._record("scale", float(x), float(y))
+	def rotate(self, degrees, *_args): return self._record("rotate", float(degrees))
+	def clipRect(self, *args): return self._record("clip_rect", *args)
+
+
 class _AndroidProcess:
 	@staticmethod
 	def myPid():
@@ -11182,7 +11237,11 @@ def install_modules():
 	android_graphics.Bitmap = _DesktopBitmap
 	android_graphics.Matrix = _DesktopMatrix
 	android_graphics.Rect = _AndroidRect
+	android_graphics.RectF = _AndroidRectF
 	android_graphics.Point = _AndroidPoint
+	android_graphics.Paint = _AndroidPaint
+	android_graphics.Path = _AndroidPath
+	android_graphics.Canvas = _AndroidCanvas
 	android_graphics.Typeface = _DesktopTypeface
 	android_graphics.Color = _AndroidColor
 	android_graphics.PorterDuff = _AndroidPorterDuff

@@ -273,6 +273,21 @@ class AndroidUtilsTests(unittest.TestCase):
         view.pause(); self.assertFalse(view.isPlaying())
         view.stopPlayback(); self.assertEqual(view.getCurrentPosition(), 0)
 
+    def test_android_canvas_records_common_draw_operations(self):
+        from android_telegram import install_modules
+        install_modules()
+        from android.graphics import Canvas, Paint, Path, RectF
+
+        canvas = Canvas(320, 240); paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        path = Path(); path.moveTo(1, 2); path.lineTo(3, 4); path.close()
+        canvas.drawColor(0xff112233); canvas.drawRect(0, 0, 10, 10, paint)
+        canvas.drawPath(path, paint); canvas.translate(2, 3)
+        self.assertEqual((canvas.getWidth(), canvas.getHeight()), (320, 240))
+        self.assertEqual([entry[0] for entry in canvas.operations],
+            ["color", "rect", "path", "translate"])
+        rect = RectF(1, 2, 4, 6)
+        self.assertEqual((rect.width(), rect.height()), (3.0, 4.0))
+
     def test_android_intent_extras_use_bundle_semantics(self):
         from android_telegram import install_modules
         install_modules()

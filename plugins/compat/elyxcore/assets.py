@@ -70,9 +70,12 @@ class DesktopBitmapDrawable:
 	def getAlpha(self):
 		return self._alpha
 
-	def draw(self, *_args, **_kwargs):
-		raise NotImplementedError(
-			"Android Canvas drawing is unavailable on AyuGram Desktop")
+	def draw(self, canvas, *args, **kwargs):
+		"""Record a bitmap draw on the desktop Canvas facade when available."""
+		draw_bitmap = getattr(canvas, "drawBitmap", None)
+		if not callable(draw_bitmap):
+			raise TypeError("draw() expects a desktop Canvas facade")
+		return draw_bitmap(self._bitmap, *args, **kwargs)
 
 
 class DesktopLottieDrawable(DesktopBitmapDrawable):
