@@ -56,6 +56,7 @@
 #include <QtGui/QPainter>
 #include <QtGui/QPainterPath>
 #include <QtGui/QResizeEvent>
+#include <QtGui/QKeyEvent>
 #include <QtGui/QIntValidator>
 #include <QtGui/QPalette>
 #include <QtWidgets/QMessageBox>
@@ -1084,6 +1085,38 @@ private:
 	quint64 _downTime = 0;
 };
 
+class PluginViewKeyFilter final : public QObject {
+public:
+	PluginViewKeyFilter(QPointer<Worker> worker, qint64 dialogId,
+			qint64 viewId, QObject *parent)
+	: QObject(parent), _worker(std::move(worker)),
+	  _dialogId(dialogId), _viewId(viewId) {
+	}
+
+protected:
+	bool eventFilter(QObject *watched, QEvent *event) override {
+		if (event->type() != QEvent::KeyPress
+			&& event->type() != QEvent::KeyRelease) {
+			return QObject::eventFilter(watched, event);
+		}
+		const auto key = static_cast<QKeyEvent*>(event);
+		RequestAlertDialogViewAction(_worker, _dialogId, _viewId,
+			QJsonObject{
+				{QStringLiteral("action"), event->type() == QEvent::KeyPress ? 0 : 1},
+				{QStringLiteral("key"), key->key()},
+				{QStringLiteral("text"), key->text()},
+				{QStringLiteral("repeat"), key->isAutoRepeat()},
+				{QStringLiteral("modifiers"), int(key->modifiers())},
+			}, QStringLiteral("key"));
+		return QObject::eventFilter(watched, event);
+	}
+
+private:
+	QPointer<Worker> _worker;
+	qint64 _dialogId = 0;
+	qint64 _viewId = 0;
+};
+
 Qt::Alignment PluginGravityAlignment(qint64 gravity) {
 	auto result = Qt::Alignment();
 	auto horizontal = int(gravity & 0x7);
@@ -1371,6 +1404,11 @@ QWidget *BuildAlertView(
 	if (spec.value(QStringLiteral("touch_listener")).toBool()) {
 		widget->setMouseTracking(true);
 		widget->installEventFilter(new PluginViewTouchFilter(
+			worker, dialogId, *id, widget));
+	}
+	if (spec.value(QStringLiteral("key_listener")).toBool()) {
+		widget->setFocusPolicy(Qt::StrongFocus);
+		widget->installEventFilter(new PluginViewKeyFilter(
 			worker, dialogId, *id, widget));
 	}
 	const auto focusable = spec.value(QStringLiteral("focusable")).toBool();

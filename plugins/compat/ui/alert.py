@@ -440,6 +440,16 @@ def dispatch_view_action(dialog_id, view_id, value=None, action=None):
 				down_time=value.get("down_time", 0),
 				button_state=value.get("button_state", 0))
 			view.dispatchTouchEvent(event)
+		elif action == "key":
+			if not isinstance(value, dict):
+				raise TypeError("key view action requires an event object")
+			from android_telegram import _AndroidKeyEvent
+			event = _AndroidKeyEvent(
+				action=value.get("action", _AndroidKeyEvent.ACTION_DOWN),
+				qt_key=value.get("key", 0), text=value.get("text", ""),
+				repeat=value.get("repeat", False),
+				modifiers=value.get("modifiers", 0))
+			view.dispatchKeyEvent(event)
 		elif action == "focus":
 			view.dispatchFocusChange(value)
 		elif isinstance(view, CompoundButton):

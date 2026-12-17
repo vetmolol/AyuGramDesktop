@@ -156,6 +156,10 @@ class View:
 		def onTouch(self, view, event):
 			raise NotImplementedError
 
+	class OnKeyListener:
+		def onKey(self, view, key_code, event):
+			raise NotImplementedError
+
 	class OnFocusChangeListener:
 		def onFocusChange(self, view, has_focus):
 			raise NotImplementedError
@@ -179,6 +183,7 @@ class View:
 		self.click_listener = None
 		self.long_click_listener = None
 		self.touch_listener = None
+		self.key_listener = None
 		self.focus_change_listener = None
 		self.focusable = False
 		self.focusable_in_touch_mode = False
@@ -358,6 +363,15 @@ class View:
 			return bool(self.touch_listener(self, event))
 		return False
 
+	def setOnKeyListener(self, listener):
+		self.key_listener = _listener(listener, "onKey") if listener else None
+		self._changed(key_listener=self.key_listener is not None)
+
+	def dispatchKeyEvent(self, event):
+		if self.enabled and self.key_listener:
+			return bool(self.key_listener(self, event.getKeyCode(), event))
+		return False
+
 	def setOnFocusChangeListener(self, listener):
 		self.focus_change_listener = (_listener(listener, "onFocusChange")
 			if listener else None)
@@ -462,6 +476,7 @@ class View:
 			"background": self._drawable_descriptor(self.background_drawable),
 			"layout_listener": bool(self.layout_change_listeners),
 			"touch_listener": self.touch_listener is not None,
+			"key_listener": self.key_listener is not None,
 			"focus_listener": self.focus_change_listener is not None,
 			"focusable": self.focusable,
 			"focusable_in_touch_mode": self.focusable_in_touch_mode,

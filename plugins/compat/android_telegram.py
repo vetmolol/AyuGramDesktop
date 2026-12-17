@@ -4521,6 +4521,66 @@ class _AndroidMotionEvent:
 		return self.button_state
 
 
+class _AndroidKeyEvent:
+	ACTION_DOWN = 0
+	ACTION_UP = 1
+	_QT_TO_ANDROID_KEY = {
+		0x01000000: 4,  # Escape / Back
+		0x01000001: 61,  # Tab
+		0x01000003: 67,  # Backspace
+		0x01000004: 66,  # Return
+		0x01000005: 66,  # Enter
+		0x0100000C: 3,  # Home
+		0x0100000D: 123,  # End
+		0x0100000E: 21,  # Left
+		0x0100000F: 19,  # Up
+		0x01000010: 22,  # Right
+		0x01000011: 20,  # Down
+		0x01000012: 92,  # Page Up
+		0x01000013: 93,  # Page Down
+		0x01000007: 112,  # Delete
+		0x20: 62,  # Space
+	}
+
+	def __init__(self, action=ACTION_DOWN, qt_key=0, text="", repeat=False,
+			modifiers=0):
+		self.action = int(action)
+		self.qt_key = int(qt_key)
+		self.text = str(text)
+		self.repeat = bool(repeat)
+		self.modifiers = int(modifiers)
+		if 0x41 <= self.qt_key <= 0x5A:
+			self.key_code = 29 + self.qt_key - 0x41
+		elif 0x30 <= self.qt_key <= 0x39:
+			self.key_code = 7 + self.qt_key - 0x30
+		else:
+			self.key_code = self._QT_TO_ANDROID_KEY.get(self.qt_key, self.qt_key)
+
+	def getAction(self):
+		return self.action
+
+	def getKeyCode(self):
+		return self.key_code
+
+	def getUnicodeChar(self, *_args):
+		return ord(self.text[0]) if self.text else 0
+
+	def getCharacters(self):
+		return self.text or None
+
+	def isShiftPressed(self):
+		return bool(self.modifiers & 0x02000000)
+
+	def isCtrlPressed(self):
+		return bool(self.modifiers & 0x04000000)
+
+	def isAltPressed(self):
+		return bool(self.modifiers & 0x08000000)
+
+	def isRepeat(self):
+		return self.repeat
+
+
 class _AndroidBuild:
 	MODEL = "AyuGram Desktop"
 	MANUFACTURER = "AyuGram"
@@ -9022,6 +9082,7 @@ def install_modules():
 	android_view.ViewGroup = ViewGroup
 	android_view.Gravity = Gravity
 	android_view.MotionEvent = _AndroidMotionEvent
+	android_view.KeyEvent = _AndroidKeyEvent
 	android_view.ViewTreeObserver = _DesktopViewTreeObserver
 	android_util.TypedValue = _TypedValue
 	android_content_res.ColorStateList = ColorStateList

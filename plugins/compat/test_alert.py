@@ -452,6 +452,35 @@ class Dialog(BasePlugin):
 		dispatch(self.runtime, {"op": "alert_dialog_closed",
 			"dialog_id": effects[0]["dialog_id"], "cancelled": False})
 
+	def test_android_key_listener_receives_android_key_event_from_native_view(self):
+		from runtime import _plugin_scope
+		from ui.alert import AlertDialogBuilder
+		from android.view import KeyEvent
+		plugin = self.runtime._plugins["dialog"][0]
+		seen = []
+		view = View()
+		class KeyListener:
+			def onKey(self, target, key_code, event):
+				seen.append((target, key_code, event.getAction(),
+					event.getUnicodeChar(), event.getCharacters(),
+					event.isCtrlPressed(), event.isRepeat()))
+				return True
+		view.setOnKeyListener(KeyListener())
+		builder = AlertDialogBuilder(None).set_view(view)
+		with collect_effects() as effects, _plugin_scope(plugin):
+			builder.show()
+		self.assertTrue(effects[0]["view"]["key_listener"])
+		self.assertEqual(dispatch(self.runtime, {
+			"op": "alert_dialog_view_action",
+			"dialog_id": effects[0]["dialog_id"], "view_id": view.view_id,
+			"action": "key", "value": {"action": 0, "key": ord('A'),
+				"text": "A", "repeat": True, "modifiers": 0x04000000}}),
+			{"delivered": True})
+		self.assertEqual(seen, [(view, 29, KeyEvent.ACTION_DOWN, ord('A'),
+			"A", True, True)])
+		dispatch(self.runtime, {"op": "alert_dialog_closed",
+			"dialog_id": effects[0]["dialog_id"], "cancelled": False})
+
 	def test_android_scroll_listener_receives_native_scroll_position(self):
 		from runtime import _plugin_scope
 		from ui.alert import AlertDialogBuilder
