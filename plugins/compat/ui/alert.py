@@ -122,6 +122,8 @@ class AlertDialogBuilder:
 		self._view = None
 		self._view_height = -2
 		self._button_color_key = None
+		self._top_image_data = None
+		self._top_background_color = None
 
 	def get_context(self):
 		"""Return the context supplied when this dialog builder was created."""
@@ -173,8 +175,20 @@ class AlertDialogBuilder:
 			"Android drawable resources are unavailable in the Desktop dialog")
 
 	def set_top_drawable(self, drawable, background_color):
-		raise NotImplementedError(
-			"Android Drawable objects cannot be rendered in the Desktop dialog")
+		from android_views import _bitmap_png_data
+		if drawable is None:
+			raise TypeError("drawable must be a bitmap-backed Android Drawable")
+		if isinstance(background_color, bool) or not isinstance(background_color, int):
+			raise TypeError("background_color must be a 32-bit ARGB integer")
+		if not -(1 << 31) <= background_color <= 0xFFFFFFFF:
+			raise ValueError("background_color must be a 32-bit ARGB integer")
+		image_data = _bitmap_png_data(drawable)
+		if image_data is None:
+			raise NotImplementedError(
+				"Only bitmap-backed Android Drawable objects are supported")
+		self._top_image_data = image_data
+		self._top_background_color = background_color & 0xFFFFFFFF
+		return self
 
 	def set_top_animation(self, res_id, size, auto_repeat, background_color,
 			layer_colors=None):
@@ -309,6 +323,8 @@ class AlertDialogBuilder:
 			raise RuntimeError("A dismissed dialog builder cannot be shown again")
 		view = self._view.serialize(self) if self._view is not None else None
 		_validate_view_image_payload(view)
+		if self._top_image_data is not None and len(self._top_image_data) > 7 * 1024 * 1024:
+			raise ValueError("Android dialog top image exceeds the payload limit")
 		self._dialog_id = next(_ids)
 		_dialogs[self._dialog_id] = (plugin, self)
 		buttons = []
@@ -325,7 +341,9 @@ class AlertDialogBuilder:
 			"cancelable": self.cancelable, "progress_style": self.progress_style,
 			"progress": self._progress,
 			"message_text_clickable": self.message_text_clickable,
-			"view": view, "view_height": self._view_height})
+			"view": view, "view_height": self._view_height,
+			"top_image_data": self._top_image_data,
+			"top_background_color": self._top_background_color})
 		return self
 
 	def dismiss(self):

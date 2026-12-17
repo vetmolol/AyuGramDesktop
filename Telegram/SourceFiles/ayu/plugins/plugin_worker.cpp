@@ -1399,14 +1399,42 @@ void ApplyAlertDialogEffect(Worker *worker, const QJsonObject &effect) {
 	auto parentWidget = parent ? parent->widget().get() : nullptr;
 	auto dialog = static_cast<QDialog*>(nullptr);
 	auto messageDialog = static_cast<QMessageBox*>(nullptr);
-	if (*progressStyle == 0 && view.isObject()) {
+	const auto topImage = PluginImagePixmap(
+		effect.value(QStringLiteral("top_image_data")));
+	const auto topBackground = SafeJsonInteger(
+		effect.value(QStringLiteral("top_background_color")));
+	const auto addTopImage = [&topImage, topBackground](
+			QVBoxLayout *layout, QWidget *parent) {
+		if (topImage.isNull()) return;
+		auto header = new QWidget(parent);
+		auto headerLayout = new QVBoxLayout(header);
+		headerLayout->setContentsMargins(0, 0, 0, 0);
+		auto label = new QLabel(header);
+		label->setAlignment(Qt::AlignCenter);
+		label->setPixmap(topImage);
+		headerLayout->addWidget(label);
+		if (topBackground && *topBackground >= 0
+			&& *topBackground <= 0xFFFFFFFFLL) {
+			auto palette = header->palette();
+			palette.setColor(QPalette::Window,
+				QColor::fromRgba(static_cast<QRgb>(*topBackground)));
+			header->setPalette(palette);
+			header->setAutoFillBackground(true);
+		}
+		layout->addWidget(header);
+	};
+	if (*progressStyle == 0 && (view.isObject() || !topImage.isNull())) {
 		auto customDialog = new QDialog(parentWidget);
 		customDialog->setWindowTitle(title.toString());
 		customDialog->setWindowModality(Qt::WindowModal);
 		auto layout = new QVBoxLayout(customDialog);
+		addTopImage(layout, customDialog);
 		if (!message.toString().isEmpty()) {
 			auto label = new QLabel(message.toString(), customDialog);
 			label->setWordWrap(true);
+			if (effect.value(QStringLiteral("message_text_clickable")).toBool()) {
+				label->setTextInteractionFlags(Qt::TextBrowserInteraction);
+			}
 			layout->addWidget(label);
 		}
 		AlertDialogViews().insert(dialogId, AlertViewMap());
@@ -1468,6 +1496,7 @@ void ApplyAlertDialogEffect(Worker *worker, const QJsonObject &effect) {
 		progressDialog->setWindowTitle(title.toString());
 		progressDialog->setWindowModality(Qt::WindowModal);
 		auto layout = new QVBoxLayout(progressDialog);
+		addTopImage(layout, progressDialog);
 		if (!message.toString().isEmpty()) {
 			auto label = new QLabel(message.toString(), progressDialog);
 			label->setWordWrap(true);

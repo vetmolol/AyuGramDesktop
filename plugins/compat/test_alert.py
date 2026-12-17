@@ -327,6 +327,26 @@ class Dialog(BasePlugin):
 		dispatch(self.runtime, {"op": "alert_dialog_closed",
 			"dialog_id": effects[0]["dialog_id"], "cancelled": False})
 
+	def test_bitmap_top_drawable_is_sent_to_desktop_dialog(self):
+		from PIL import Image
+		from android_telegram import _DesktopBitmap
+		from elyxcore.assets import DesktopBitmapDrawable
+		from runtime import _plugin_scope
+		from ui.alert import AlertDialogBuilder
+		plugin = self.runtime._plugins["dialog"][0]
+		builder = AlertDialogBuilder(None)
+		builder.set_top_drawable(DesktopBitmapDrawable(_DesktopBitmap(
+			Image.new("RGBA", (16, 8), (12, 34, 56, 255)))), 0xFF102030)
+		with collect_effects() as effects, _plugin_scope(plugin):
+			builder.show()
+		self.assertEqual(effects[0]["top_background_color"], 0xFF102030)
+		png = base64.b64decode(effects[0]["top_image_data"], validate=True)
+		with Image.open(BytesIO(png)) as image:
+			self.assertEqual(image.size, (16, 8))
+			self.assertEqual(image.getpixel((0, 0)), (12, 34, 56, 255))
+		dispatch(self.runtime, {"op": "alert_dialog_closed",
+			"dialog_id": effects[0]["dialog_id"], "cancelled": False})
+
 	def test_android_custom_view_serializes_and_routes_native_actions(self):
 		self.runtime.set_selected_account(0)
 		effect = self._show(row=4)
