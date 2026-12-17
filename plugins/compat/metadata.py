@@ -28,6 +28,16 @@ FIELDS = frozenset({
 # early desktop plugins that used undelimited names.
 ALIASES = {f"__{name}__": name for name in FIELDS}
 SUPPORTED_IMPORTS = ("com.exteragram.messenger.plugins",)
+SUPPORTED_ANDROID_SYMBOLS = {
+	"android.content": {"ClipData", "Context", "Intent"},
+	"android.content.res": {"ColorStateList"},
+	"android.view": {"View", "Gravity", "MotionEvent"},
+	"androidx.core.widget": {"NestedScrollView"},
+	"com.exteragram.messenger.api.dto": {"BadgeDTO"},
+	"com.exteragram.messenger.api.model": {"ProfileStatus"},
+	"com.exteragram.messenger.badges": {"BadgesController"},
+	"com.exteragram.messenger.badges.source": {"ApiBadgeSource", "BadgeInfo"},
+}
 SUPPORTED_ANDROID_CLASSES = {
 	"org.telegram.ui.Adapters.MentionsAdapter",
 	"android.os.Bundle",
@@ -275,6 +285,10 @@ def _compatibility_warnings(references: set[str]) -> list[str]:
 	warnings = set()
 	for reference in references:
 		if reference in SUPPORTED_ANDROID_CLASSES:
+			continue
+		if any(reference == package + "." + symbol
+				for package, symbols in SUPPORTED_ANDROID_SYMBOLS.items()
+				for symbol in symbols):
 			continue
 		# `from package import Symbol` produces both references. Prefer warnings
 		# for the concrete imported symbols to a duplicate package-level warning.
