@@ -13,6 +13,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "api/api_text_entities.h"
 #include "api/api_user_names.h"
 #include "apiwrap.h"
+#include "ayu/plugins/plugin_service.h"
 #include "base/platform/base_platform_info.h"
 #include "base/call_delayed.h"
 #include "base/options.h"
@@ -3222,6 +3223,7 @@ proceed:
 	}, [&](const auto &data) {
 		existing->applyEdition(HistoryMessageEdition(_session, data));
 	});
+	Ayu::Plugins::DispatchMessageEdited(_session, existing);
 }
 
 void Session::processMessages(

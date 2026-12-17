@@ -611,8 +611,15 @@ void DispatchNotificationEvent(
 	}
 }
 
-void DispatchMessageEdited(int account, HistoryItem *item) {
-	if (account < 0 || !item) return;
+void DispatchMessageEdited(Main::Session *session, HistoryItem *item) {
+	if (!session || !item) return;
+	const auto account = [&] {
+		for (const auto &[index, candidate] : Core::App().domain().accounts()) {
+			if (candidate && candidate->maybeSession() == session) return index;
+		}
+		return -1;
+	}();
+	if (account < 0) return;
 	const auto peerId = item->history()->peer->id;
 	DispatchNotificationEvent(
 		QStringLiteral("replaceMessagesObjects"),

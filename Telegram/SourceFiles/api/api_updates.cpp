@@ -1604,10 +1604,6 @@ void Updates::applyUpdateNoPtsCheck(const MTPUpdate &update) {
 	case mtpc_updateEditChannelMessage: {
 		const auto &d = update.c_updateEditChannelMessage();
 		_session->data().updateEditedMessage(d.vmessage());
-		const auto peerId = PeerFromMessage(d.vmessage());
-		const auto itemId = IdFromMessage(d.vmessage());
-		Ayu::Plugins::DispatchMessageEdited(account,
-			session().data().message(peerId, itemId));
 	} break;
 
 	case mtpc_updatePinnedChannelMessages: {
@@ -1633,10 +1629,6 @@ void Updates::applyUpdateNoPtsCheck(const MTPUpdate &update) {
 	case mtpc_updateEditMessage: {
 		const auto &d = update.c_updateEditMessage();
 		_session->data().updateEditedMessage(d.vmessage());
-		const auto peerId = PeerFromMessage(d.vmessage());
-		const auto itemId = IdFromMessage(d.vmessage());
-		Ayu::Plugins::DispatchMessageEdited(account,
-			session().data().message(peerId, itemId));
 	} break;
 
 	case mtpc_updateMessageWidgetData: {
