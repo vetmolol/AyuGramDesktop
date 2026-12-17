@@ -392,6 +392,16 @@ class AndroidUtilsTests(unittest.TestCase):
         activity.requestPermissions([permission], 42)
         self.assertEqual(activity._last_permission_request, ([permission], 42))
 
+    def test_android_resources_configuration_and_asset_manager(self):
+        from android_telegram import install_modules
+        install_modules()
+        from android.content.res import Configuration, Resources
+        resources = Resources(); configuration = resources.getConfiguration()
+        self.assertIsInstance(configuration, Configuration)
+        self.assertIn(configuration.orientation, (Configuration.ORIENTATION_UNDEFINED,
+            Configuration.ORIENTATION_PORTRAIT, Configuration.ORIENTATION_LANDSCAPE))
+        self.assertEqual(resources.getAssets().list(""), [])
+
     def test_android_media_format_and_codec_buffers(self):
         from android_telegram import install_modules
         install_modules()

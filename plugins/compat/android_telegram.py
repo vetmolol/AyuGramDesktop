@@ -6133,7 +6133,49 @@ _ANDROID_RESOURCE_COLORS = {
 }
 
 
+
+class _DesktopConfiguration:
+	ORIENTATION_UNDEFINED = 0
+	ORIENTATION_PORTRAIT = 1
+	ORIENTATION_LANDSCAPE = 2
+	SCREENLAYOUT_SIZE_UNDEFINED = 0
+	SCREENLAYOUT_SIZE_SMALL = 1
+	SCREENLAYOUT_SIZE_NORMAL = 2
+	SCREENLAYOUT_SIZE_LARGE = 3
+	SCREENLAYOUT_SIZE_XLARGE = 4
+	def __init__(self):
+		self.orientation = self.ORIENTATION_UNDEFINED
+		self.screenWidthDp = 0; self.screenHeightDp = 0; self.smallestScreenWidthDp = 0
+		self.uiMode = 0; self.densityDpi = _DesktopDisplayMetrics().densityDpi
+		self.locale = self._system_locale()
+		self.locales = [self.locale] if self.locale else []
+	@staticmethod
+	def _system_locale():
+		try:
+			import locale
+			language, encoding = locale.getlocale()
+			return language
+		except (ValueError, OSError): return None
+	def setToDefaults(self):
+		self.__init__()
+	def setLocale(self, value):
+		self.locale = value; self.locales = [value] if value else []
+
+
+class _DesktopAssetManager:
+	ACCESS_UNKNOWN = 0
+	ACCESS_RANDOM = 1
+	ACCESS_STREAMING = 2
+	ACCESS_BUFFER = 3
+	def list(self, _path): return []
+	def open(self, path, *_args): raise FileNotFoundError(str(path))
+	def close(self): return None
+
+
 class _DesktopResources:
+	def __init__(self): self._configuration = _DesktopConfiguration(); self._assets = _DesktopAssetManager()
+	def getConfiguration(self): return self._configuration
+	def getAssets(self): return self._assets
 	@staticmethod
 	def getDisplayMetrics():
 		return _DesktopDisplayMetrics()
@@ -11746,6 +11788,9 @@ def install_modules():
 	android_util.Base64OutputStream = _AndroidBase64OutputStream
 	android.content = android_content
 	android_content.res = android_content_res
+	android_content_res.Configuration = _DesktopConfiguration
+	android_content_res.AssetManager = _DesktopAssetManager
+	android_content_res.Resources = _DesktopResources
 	android.text = android_text
 	android_text.style = android_text_style
 	android.text.method = android_text_method
