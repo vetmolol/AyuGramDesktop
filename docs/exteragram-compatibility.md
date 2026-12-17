@@ -121,7 +121,10 @@ Status below is tied to current source evidence, not metadata inspection alone.
   photo decoding and re-encoding. The native source
   integration is not yet verified in an AyuGram build; media replacement/edit
   flows, other prepared-media entry points, and Android dialog UI remain
-  unavailable.
+  unavailable. A fresh packaged Release-worker run loaded this exact SHA-256
+  file, registered all six media-preparation hooks plus `Browser.openUrl`,
+  removed `utm_source` from an outgoing URL, and unloaded with clean worker
+  shutdown; this did not send a Telegram request.
 - Packit's local `integrations/chat/AfpFile.py` source and
   `integrations/chat/export/DecryptorBottomSheet.py` both locate the exact
   reflected `AndroidUtilities.openForView` signature and cancel matching file
