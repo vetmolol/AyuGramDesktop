@@ -69,7 +69,7 @@ SUPPORTED_METHOD_HOOK_TARGETS = {
 UNSUPPORTED_IMPORTS = {
 	"android.app": "Android Activity and Fragment APIs have no Desktop host.",
 	"android.content": "Context, Intent, preferences, and clipboard have partial Desktop shims; other content services are unavailable.",
-	"android.media": "MediaMetadataRetriever has a partial FFmpeg-backed shim; Android MediaCodecList, MediaCodec, and device codec APIs are unavailable.",
+	"android.media": "MediaMetadataRetriever and a stateful local-preview MediaPlayer facade use FFmpeg-backed desktop shims; Android MediaCodecList, MediaCodec, and device codec APIs are unavailable.",
 "android.os": "Bundle, Handler, Message, Looper, Parcel, Binder, SystemClock, and Build metadata have Desktop shims; Android device services are unavailable.",
 	"android.util": "Log, Base64 and its streams, TypedValue, DisplayMetrics, SparseArray, and LongSparseArray have Desktop shims; other Android utility APIs are unavailable.",
 	"android.view": "Android View support is partial; some widgets and listeners are bridged to Qt.",

@@ -207,6 +207,25 @@ class AndroidUtilsTests(unittest.TestCase):
         self.assertIsNone(binder.queryLocalInterface("other"))
         self.assertIs(binder.asBinder(), binder)
 
+    def test_android_media_player_lifecycle_is_stateful(self):
+        from android_telegram import install_modules
+        install_modules()
+        from android.media import MediaPlayer
+
+        player = MediaPlayer()
+        player.setDataSource("file:///missing-preview.mp3")
+        player.prepare()
+        self.assertFalse(player.isPlaying())
+        player.start()
+        self.assertTrue(player.isPlaying())
+        player.seekTo(1200)
+        self.assertEqual(player.getCurrentPosition(), 1200)
+        player.pause()
+        self.assertFalse(player.isPlaying())
+        player.release()
+        with self.assertRaisesRegex(RuntimeError, "released"):
+            player.start()
+
     def test_android_intent_extras_use_bundle_semantics(self):
         from android_telegram import install_modules
         install_modules()

@@ -7232,12 +7232,62 @@ class _MediaPlayerCompletionListener:
 
 
 class _DesktopMediaPlayer:
-	"""Android callback type surface; playback engine is not implemented."""
+	"""Stateful desktop media facade for plugins that manage local previews."""
 	OnPreparedListener = _MediaPlayerPreparedListener
 	OnCompletionListener = _MediaPlayerCompletionListener
 
-	def __new__(cls, *_args, **_kwargs):
-		raise NotImplementedError("Android MediaPlayer is unavailable on AyuGram Desktop")
+	def __init__(self):
+		self._source = None
+		self._duration = 0
+		self._position = 0
+		self._playing = False
+		self._prepared = False
+		self._released = False
+		self._prepared_listener = None
+		self._completion_listener = None
+
+	@classmethod
+	def create(cls, _context, source):
+		player = cls(); player.setDataSource(source); player.prepare(); return player
+
+	def setOnPreparedListener(self, listener): self._prepared_listener = listener
+	def setOnCompletionListener(self, listener): self._completion_listener = listener
+
+	def setDataSource(self, source):
+		if self._released: raise RuntimeError("MediaPlayer has been released")
+		value = getattr(source, "toString", lambda: source)()
+		value = str(value)
+		if value.startswith("file://"): value = urllib.parse.urlparse(value).path
+		self._source = value; self._prepared = False; self._position = 0
+
+	def _probe_duration(self):
+		if not self._source or urllib.parse.urlparse(self._source).scheme in ("http", "https"):
+			return 0
+		ffprobe = shutil.which("ffprobe")
+		if not ffprobe or not os.path.exists(self._source): return 0
+		try:
+			result = subprocess.run([ffprobe, "-v", "error", "-show_entries", "format=duration", "-of", "default=nw=1:nk=1", self._source], capture_output=True, text=True, timeout=10, check=True)
+			return max(0, int(float(result.stdout.strip()) * 1000))
+		except (OSError, ValueError, subprocess.SubprocessError):
+			return 0
+
+	def prepare(self):
+		if self._released: raise RuntimeError("MediaPlayer has been released")
+		self._duration = self._probe_duration(); self._prepared = True
+		if self._prepared_listener is not None: self._prepared_listener.onPrepared(self)
+
+	def prepareAsync(self): self.prepare()
+	def start(self):
+		if not self._prepared: self.prepare()
+		self._playing = True
+	def pause(self): self._playing = False
+	def stop(self): self._playing = False; self._position = 0
+	def reset(self): self._playing = False; self._prepared = False; self._source = None; self._position = 0; self._duration = 0
+	def release(self): self.reset(); self._released = True
+	def isPlaying(self): return self._playing
+	def getDuration(self): return self._duration
+	def getCurrentPosition(self): return self._position
+	def seekTo(self, position, *_args): self._position = max(0, min(int(position), self._duration or int(position)))
 
 
 class _DesktopAudioManager:
