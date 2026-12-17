@@ -28,6 +28,9 @@ FIELDS = frozenset({
 # early desktop plugins that used undelimited names.
 ALIASES = {f"__{name}__": name for name in FIELDS}
 SUPPORTED_IMPORTS = ("com.exteragram.messenger.plugins",)
+SUPPORTED_ANDROID_CLASSES = {
+	"org.telegram.ui.Adapters.MentionsAdapter",
+}
 SUPPORTED_HOOK_TARGETS = {
 	"org.telegram.messenger.LocaleController",
 	"org.telegram.messenger.UserObject",
@@ -96,6 +99,7 @@ def inspect_source(path: Path) -> Inspection:
     tree = ast.parse(raw.decode(encoding), filename=str(path))
     metadata: dict[str, Any] = {}
     imports: set[str] = set()
+    imported_symbols: set[str] = set()
     hook_targets: set[str] = set()
     warnings: list[str] = []
     for node in tree.body:
@@ -121,7 +125,12 @@ def inspect_source(path: Path) -> Inspection:
             imports.update(alias.name for alias in node.names)
         elif isinstance(node, ast.ImportFrom) and node.module:
             imports.add(node.module)
-    references = set(imports)
+            imported_symbols.update(
+                f"{node.module}.{alias.name}"
+                for alias in node.names
+                if f"{node.module}.{alias.name}" in SUPPORTED_ANDROID_CLASSES
+            )
+    references = set(imports) | imported_symbols
 
     # Resolve simple module-level class-name constants without executing code.
     # This catches the common SDK style `TARGET = "..."; get_method(TARGET, ...)`
@@ -218,6 +227,11 @@ def _scan_python_tree(tree: ast.AST, imports: set[str], references: set[str],
 			imports.update(alias.name for alias in node.names)
 		elif isinstance(node, ast.ImportFrom) and node.module:
 			imports.add(node.module)
+			references.update(
+				f"{node.module}.{alias.name}"
+				for alias in node.names
+					if f"{node.module}.{alias.name}" in SUPPORTED_ANDROID_CLASSES
+			)
 	references.update(imports)
 	constants: dict[str, str] = {}
 	for statement in tree.body:
@@ -263,6 +277,11 @@ def _scan_python_tree(tree: ast.AST, imports: set[str], references: set[str],
 def _compatibility_warnings(references: set[str]) -> list[str]:
 	warnings = set()
 	for reference in references:
+		if reference in SUPPORTED_ANDROID_CLASSES:
+			continue
+		if reference == "org.telegram.ui.Adapters" and any(
+				symbol in references for symbol in SUPPORTED_ANDROID_CLASSES):
+			continue
 		for prefix, reason in UNSUPPORTED_IMPORTS.items():
 			if reference != prefix and not reference.startswith(prefix + "."):
 				continue

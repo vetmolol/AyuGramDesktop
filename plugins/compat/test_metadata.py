@@ -47,7 +47,7 @@ class MetadataTests(unittest.TestCase):
             self.assertTrue(any("Invalid __app_version__" in warning
                 for warning in result.compatibility_warnings))
 
-    def test_android_class_lookups_are_reported_as_unsupported(self):
+    def test_desktop_mentions_adapter_lookup_is_not_reported_unsupported(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "android_api.plugin"
             path.write_text(
@@ -55,8 +55,27 @@ class MetadataTests(unittest.TestCase):
                 'MentionsAdapter = find_class("org.telegram.ui.Adapters.MentionsAdapter")\n',
                 encoding="utf-8")
             result = inspect_source(path)
-            self.assertEqual(len(result.compatibility_warnings), 1)
-            self.assertIn("MentionsAdapter", result.compatibility_warnings[0])
+            self.assertEqual(result.compatibility_warnings, [])
+
+    def test_supported_import_from_adapter_module_does_not_warn(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "adapter_import.plugin"
+            path.write_text(
+                'from org.telegram.ui.Adapters import MentionsAdapter\n',
+                encoding="utf-8")
+            result = inspect_source(path)
+            self.assertEqual(result.compatibility_warnings, [])
+
+    def test_unbridged_android_adapter_is_still_reported(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "unbridged_adapter.plugin"
+            path.write_text(
+                'from hook_utils import find_class\n'
+                'Cell = find_class("org.telegram.ui.Adapters.ChatMessageCell")\n',
+                encoding="utf-8")
+            result = inspect_source(path)
+            self.assertTrue(any("ChatMessageCell" in warning
+                for warning in result.compatibility_warnings))
 
     def test_java_class_for_name_lookups_are_reported_as_unsupported(self):
         with tempfile.TemporaryDirectory() as directory:

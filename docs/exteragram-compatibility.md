@@ -168,8 +168,10 @@ verification in AyuGram Desktop.
   command plugin. A `command_suggestions` event for `.memb` returned the
   expected `.members` suggestion and help text. The worker's 25 top-level
   compatibility Python files matched the worktree by SHA-256 before this
-  check. This verifies the packaged worker/reflection/controller path; native
-  Qt typing and suggestion rendering remain unverified.
+  check. The static compatibility analyzer now recognizes its bridged
+  `MentionsAdapter` target and leaves warnings enabled for other unbridged
+  adapters. This verifies the packaged worker/reflection/controller path;
+  native Qt typing and suggestion rendering remain unverified.
 
 ## References
 
