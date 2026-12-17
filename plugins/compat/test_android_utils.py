@@ -4,6 +4,8 @@ import os
 import unittest
 import tempfile
 import contextvars
+import shutil
+import subprocess
 from threading import Event
 from types import SimpleNamespace
 import urllib.error
@@ -302,6 +304,28 @@ class AndroidUtilsTests(unittest.TestCase):
         buf = codec.getInputBuffer(codec.dequeueInputBuffer(0))
         buf.put(b"abc"); self.assertEqual(buf.array(), b"abc")
         info = MediaCodec.BufferInfo(); self.assertEqual(codec.dequeueOutputBuffer(info, 0), -1)
+        codec.release()
+
+    @unittest.skipUnless(shutil.which("ffmpeg"), "ffmpeg is required for codec decode smoke")
+    def test_android_media_codec_decodes_ivf_frame_through_ffmpeg(self):
+        from android_telegram import install_modules
+        install_modules()
+        from android.media import MediaCodec, MediaFormat
+
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "frame.ivf"
+            subprocess.run([shutil.which("ffmpeg"), "-y", "-v", "error", "-f", "lavfi",
+                "-i", "color=c=red:s=16x16:d=0.1", "-c:v", "libaom-av1",
+                "-frames:v", "1", "-f", "ivf", str(path)], check=True)
+            payload = path.read_bytes()
+        codec = MediaCodec.createDecoderByType("video/av01")
+        codec.configure(MediaFormat.createVideoFormat("video/av01", 16, 16), None, None, 0)
+        codec.start(); codec.getInputBuffer(0).put(payload)
+        codec.queueInputBuffer(0, 0, len(payload), 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
+        info = MediaCodec.BufferInfo()
+        self.assertEqual(codec.dequeueOutputBuffer(info, 0), 0)
+        self.assertGreater(info.size, 0)
+        self.assertEqual(len(codec.getOutputBuffer(0).array()), info.size)
         codec.release()
 
     def test_android_intent_extras_use_bundle_semantics(self):

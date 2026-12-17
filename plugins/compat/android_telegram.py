@@ -7434,7 +7434,10 @@ class _DesktopMediaCodec:
 	INFO_OUTPUT_FORMAT_CHANGED = -2
 	BUFFER_FLAG_END_OF_STREAM = 4
 	CONFIGURE_FLAG_ENCODE = 1
-	def __init__(self, name): self.name = name; self._format = None; self._started = False; self._released = False
+	def __init__(self, name):
+		self.name = name; self._format = None; self._started = False; self._released = False
+		self._input = _DesktopByteBuffer(0); self._output = _DesktopByteBuffer(0)
+		self._pending = bytearray(); self._output_ready = False
 	class BufferInfo:
 		def __init__(self): self.offset = 0; self.size = 0; self.presentationTimeUs = 0; self.flags = 0
 		def set(self, offset, size, presentation_time_us, flags): self.offset, self.size, self.presentationTimeUs, self.flags = int(offset), int(size), int(presentation_time_us), int(flags)
@@ -7445,7 +7448,9 @@ class _DesktopMediaCodec:
 		return cls(name)
 	@classmethod
 	def createEncoderByType(cls, mime): raise ValueError("desktop codec facade has no encoder")
-	def configure(self, format, *_args): self._format = format; self._input = _DesktopByteBuffer(0); self._output = _DesktopByteBuffer(0)
+	def configure(self, format, *_args):
+		self._format = format; self._input = _DesktopByteBuffer(0); self._output = _DesktopByteBuffer(0)
+		self._pending.clear(); self._output_ready = False
 	def start(self):
 		if self._released: raise RuntimeError("MediaCodec has been released")
 		self._started = True
@@ -7457,10 +7462,33 @@ class _DesktopMediaCodec:
 	def getOutputBuffer(self, index): return self._output if int(index) == 0 else None
 	def getInputBuffers(self): return [self._input]
 	def getOutputBuffers(self): return [self._output]
-	def queueInputBuffer(self, *_args):
+	def queueInputBuffer(self, index, offset, size, presentation_time_us, flags):
 		if not self._started: raise RuntimeError("MediaCodec is not started")
-	def dequeueOutputBuffer(self, info, *_args): return self.INFO_TRY_AGAIN_LATER
+		buffer = self.getInputBuffer(index)
+		if buffer is not None: self._pending.extend(buffer.array()[int(offset):int(offset) + int(size)])
+		if int(flags) & self.BUFFER_FLAG_END_OF_STREAM: self._decode_pending()
+
+	def _decode_pending(self):
+		if self._output_ready or not self._pending: return
+		mime = self._format.getString("mime") if hasattr(self._format, "getString") else None
+		input_format = {"video/av01": "av1", "video/avc": "h264", "video/hevc": "hevc", "video/x-vnd.on2.vp9": "ivf"}.get(mime)
+		if self._pending[:4] == b"DKIF": input_format = "ivf"
+		ffmpeg = shutil.which("ffmpeg")
+		if not ffmpeg or input_format is None: return
+		try:
+			result = subprocess.run([ffmpeg, "-v", "error", "-f", input_format, "-i", "pipe:0", "-f", "rawvideo", "-pix_fmt", "rgba", "pipe:1"], input=bytes(self._pending), capture_output=True, timeout=30, check=True)
+		except (OSError, subprocess.SubprocessError):
+			return
+		if result.stdout:
+			self._output = _DesktopByteBuffer(len(result.stdout)); self._output.put(result.stdout).flip(); self._output_ready = True
+
+	def dequeueOutputBuffer(self, info, *_args):
+		if not self._output_ready: return self.INFO_TRY_AGAIN_LATER
+		if info is not None: info.set(0, self._output.remaining(), 0, 0)
+		return 0
 	def getOutputFormat(self): return self._format or _AndroidBundle()
+	def releaseOutputBuffer(self, index, *_args):
+		if int(index) == 0: self._output_ready = False; self._output = _DesktopByteBuffer(0)
 
 
 class _DesktopAudioManager:
