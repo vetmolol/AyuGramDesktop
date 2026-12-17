@@ -284,6 +284,22 @@ class AndroidUtilsTests(unittest.TestCase):
         self.assertEqual(spec["color_filter"], 0xFF112233)
         self.assertEqual(spec["color_filter_mode"], 5)
 
+    def test_androidx_context_compat_resolves_android_and_telegram_colors(self):
+        from android_telegram import install_modules
+        install_modules()
+        from android import R as AndroidR
+        from androidx.core.content import ContextCompat
+        from org.telegram.messenger import R as TelegramR
+
+        self.assertEqual(ContextCompat.getColor(None, AndroidR.color.white),
+            0xFFFFFFFF)
+        self.assertEqual(ContextCompat.getColor(None, AndroidR.color.holo_blue_dark),
+            0xFF0099CC)
+        self.assertEqual(ContextCompat.getColor(None,
+            TelegramR.color.key_windowBackgroundWhiteBlueText), 0xFF3390EC)
+        with self.assertRaisesRegex(ValueError, "No desktop color mapping"):
+            ContextCompat.getColor(None, TelegramR.color.plugin_custom_color)
+
     def test_pill_stack_lists_active_pills_and_dispatches_click(self):
         from types import SimpleNamespace
         from android_telegram import _DesktopPillRegistry, _DesktopPillStackConfig

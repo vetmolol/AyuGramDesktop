@@ -138,7 +138,8 @@ class MetadataTests(unittest.TestCase):
             self.assertEqual(len(warnings), 1)
             self.assertIn("ContextCompat.getDrawable", warnings[0])
             self.assertIn("NestedScrollView", warnings[0])
-            self.assertIn("ContextCompat.getColor", warnings[0])
+            self.assertIn("named Android and Telegram color resources", warnings[0])
+            self.assertNotIn("ContextCompat.getColor", warnings[0])
 
     def test_plugin_settings_activity_import_reports_desktop_limit(self):
         with tempfile.TemporaryDirectory() as directory:

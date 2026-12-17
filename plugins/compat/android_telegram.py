@@ -4353,9 +4353,11 @@ class _DesktopContextCompat:
 		return _DesktopResources().getDrawable(resource_id)
 
 	@staticmethod
-	def getColor(_context, _resource_id):
-		raise NotImplementedError(
-			"Android resource colors are unavailable on AyuGram Desktop")
+	def getColor(context, resource_id):
+		resources = (context.getResources() if context is not None
+			and callable(getattr(context, "getResources", None))
+			else _DesktopResources())
+		return resources.getColor(resource_id)
 
 
 class _DesktopLocaleController:
@@ -4610,6 +4612,7 @@ class _DesktopResourceNamespace:
 class _DesktopResourceTable:
 	def __init__(self, namespace):
 		self.drawable = _DesktopResourceNamespace(namespace, "drawable")
+		self.color = _DesktopResourceNamespace(namespace, "color")
 
 
 class _DesktopResourceDrawable:
@@ -4665,6 +4668,25 @@ class _DesktopResourceDrawable:
 		return self.getIntrinsicHeight()
 
 
+_ANDROID_RESOURCE_COLORS = {
+	"black": 0xFF000000,
+	"white": 0xFFFFFFFF,
+	"transparent": 0x00000000,
+	"darker_gray": 0xFF444444,
+	"background_dark": 0xFF000000,
+	"background_light": 0xFFFAF9F6,
+	"holo_blue_dark": 0xFF0099CC,
+	"holo_blue_light": 0xFF33B5E5,
+	"holo_green_dark": 0xFF669900,
+	"holo_green_light": 0xFF99CC00,
+	"holo_red_dark": 0xFFCC0000,
+	"holo_red_light": 0xFFFF4444,
+	"holo_orange_dark": 0xFFCC7A00,
+	"holo_orange_light": 0xFFFFBB33,
+	"holo_purple": 0xFF9933CC,
+}
+
+
 class _DesktopResources:
 	@staticmethod
 	def getDisplayMetrics():
@@ -4677,6 +4699,26 @@ class _DesktopResources:
 		if resource_id <= 0:
 			return None
 		return _DesktopResourceDrawable(resource_id)
+
+	@staticmethod
+	def getColor(resource_id, _theme=None):
+		if isinstance(resource_id, bool) or not isinstance(resource_id, int):
+			raise TypeError("Android color resource id must be an integer")
+		entry = _desktop_resource_names.get(resource_id)
+		if entry is None or entry[1] != "color":
+			raise ValueError(f"Unknown desktop color resource id: {resource_id}")
+		namespace, _resource_type, name = entry
+		if namespace == "android":
+			color = _ANDROID_RESOURCE_COLORS.get(name)
+			if color is not None:
+				return color
+		if namespace == "org.telegram.messenger":
+			color = _DesktopTheme._colors.get(name)
+			if color is not None:
+				return color
+			raise ValueError(f"No desktop color mapping for R.color.{name}")
+		raise ValueError(
+			f"No desktop color mapping for {namespace}.R.color.{name}")
 
 
 class _DesktopSharedPreferences:
