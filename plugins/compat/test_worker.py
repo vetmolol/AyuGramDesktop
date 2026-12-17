@@ -9,6 +9,37 @@ from pathlib import Path
 
 
 class WorkerTests(unittest.TestCase):
+    def test_plugin_unload_can_release_hook_handle_directly(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "unhook_handle.plugin"
+            path.write_text('''
+from base_plugin import BasePlugin, MethodHook
+from hook_utils import get_method
+from org.telegram.messenger import ChatObject
+__id__ = "unhook_handle"
+__name__ = "Unhook handle regression"
+class Hook(MethodHook):
+    def before_hooked_method(self, param):
+        param.setResult(True)
+class Plugin(BasePlugin):
+    def on_plugin_load(self):
+        self.handle = self.hook_method(
+            get_method(ChatObject, "isChannel"), Hook())
+    def on_plugin_unload(self):
+        self.unhooked = self.handle.unhook()
+''', encoding="utf-8")
+            requests = [
+                {"request_id": 1, "op": "load", "path": str(path)},
+                {"request_id": 2, "op": "unload", "id": "unhook_handle"},
+                {"request_id": 3, "op": "shutdown"},
+            ]
+            worker = Path(__file__).with_name("worker.py")
+            result = subprocess.run([sys.executable, str(worker)],
+                input="".join(json.dumps(item) + "\n" for item in requests),
+                text=True, capture_output=True, timeout=10, check=True)
+            responses = [json.loads(line) for line in result.stdout.splitlines()]
+            self.assertTrue(all(response["ok"] for response in responses),
+                (responses, result.stderr))
     def test_background_plugin_thread_effects_use_async_worker_events(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "background_effect.plugin"

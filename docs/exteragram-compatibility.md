@@ -171,7 +171,9 @@ verification in AyuGram Desktop.
   check. The static compatibility analyzer now recognizes its bridged
   `MentionsAdapter` target and leaves warnings enabled for other unbridged
   adapters. This verifies the packaged worker/reflection/controller path;
-  native Qt typing and suggestion rendering remain unverified.
+  native Qt typing and suggestion rendering remain unverified. A worker regression
+  verifies plugin-side handle.unhook() from on_plugin_unload() completes
+  cleanly through plugin unload and worker shutdown.
 
 ## References
 
