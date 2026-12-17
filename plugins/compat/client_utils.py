@@ -618,6 +618,8 @@ def send_request(request, callback, *, account=None):
 		params = {"chat_id": chat_id}
 	elif request.method == "messages.checkChatInvite":
 		invite_hash = getattr(request, "hash", None)
+		if isinstance(invite_hash, str) and invite_hash.startswith("+"):
+			invite_hash = invite_hash[1:]
 		if not isinstance(invite_hash, str) or not invite_hash or len(invite_hash) > 256:
 			raise ValueError("messages.checkChatInvite requires a valid invite hash")
 		params = {"hash": invite_hash}

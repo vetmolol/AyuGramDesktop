@@ -1122,7 +1122,7 @@ class Plugin(BasePlugin):
     def on_plugin_load(self): self.add_on_send_message_hook()
     def on_send_message_hook(self, account, params):
         request = TLRPC.TL_messages_checkChatInvite()
-        request.hash = "invite_hash_123"
+        request.hash = "+invite_hash_123"
         send_request(request, RequestCallback(lambda response, error: None))
         return HookResult()
 ''')

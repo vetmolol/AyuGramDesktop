@@ -2248,13 +2248,15 @@ void ApplyRpcRequestEffect(Worker *worker, const QJsonObject &effect) {
 		}).send();
 	} else if (method == QStringLiteral("messages.checkChatInvite")) {
 		const auto hash = params.value(QStringLiteral("hash"));
-		if (!hash.isString() || hash.toString().isEmpty()
-			|| hash.toString().size() > 256) {
+		auto inviteHash = hash.toString();
+		if (inviteHash.startsWith(QChar('+'))) inviteHash.remove(0, 1);
+		if (!hash.isString() || inviteHash.isEmpty()
+			|| inviteHash.size() > 256) {
 			complete({}, QStringLiteral("INVITE_HASH_INVALID"));
 			return;
 		}
 		session->api().request(MTPmessages_CheckChatInvite(
-			MTP_string(hash.toString())
+			MTP_string(inviteHash)
 		)).done([complete](const MTPChatInvite &result) {
 			mtpBuffer serialized;
 			result.write(serialized);
