@@ -722,6 +722,38 @@ class Menu(BasePlugin):
                 "invoked": True, "result": {"dialog_id": 42}})
             self.assertEqual(responses[3]["result"][0]["text"], "Inspect")
 
+    def test_plugin_menu_callback_can_return_ui_thread_handle(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "menu_ui_callback.plugin"
+            path.write_text('''
+from android_utils import run_on_ui_thread
+from base_plugin import BasePlugin, MenuItemData, MenuItemType
+__id__ = "menu_ui_callback"
+__name__ = "Menu UI callback"
+class Menu(BasePlugin):
+    def on_plugin_load(self):
+        self.add_menu_item(MenuItemData(MenuItemType.DRAWER_MENU,
+            "Open settings", self.on_click, item_id="settings"))
+    def on_click(self, context):
+        return run_on_ui_thread(lambda: None)
+''', encoding="utf-8")
+            requests = [
+                {"request_id": 1, "op": "load", "path": str(path)},
+                {"request_id": 2, "op": "invoke_menu_item",
+                    "plugin_id": "menu_ui_callback", "item_id": "settings"},
+                {"request_id": 3, "op": "shutdown"},
+            ]
+            worker = Path(__file__).with_name("worker.py")
+            result = subprocess.run([sys.executable, str(worker)],
+                input="".join(json.dumps(item) + "\n" for item in requests),
+                text=True, capture_output=True, timeout=10, check=True)
+            responses = [json.loads(line) for line in result.stdout.splitlines()]
+            self.assertTrue(responses[0]["ok"])
+            self.assertTrue(responses[1]["ok"], responses[1])
+            self.assertEqual(responses[1]["result"], {"invoked": True})
+            self.assertEqual([effect["type"] for effect in
+                responses[1].get("effects", [])], ["schedule_ui_callback"])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -1676,7 +1676,16 @@ class PluginRuntime:
         with _plugin_scope(plugin, context.get("account")), peer_scope(
                 context, context.get("account")):
             result = callback(context)
-        return {"invoked": True, "result": result}
+        response = {"invoked": True, "result": result}
+        try:
+            json.dumps(result, ensure_ascii=False, allow_nan=False)
+        except (TypeError, ValueError, OverflowError, RecursionError):
+            # Menu callback return values are not consumed by the native UI.
+            # Android SDK callbacks can return Runnable/ManagedCallback objects
+            # (for example run_on_ui_thread), which must not break IPC after
+            # their UI effects have already been queued.
+            response.pop("result")
+        return response
 
     def open_file(self, path, place="unknown", context=None):
         # exteraGram plugins commonly hook AndroidUtilities.openForView rather
