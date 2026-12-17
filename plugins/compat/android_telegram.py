@@ -4306,6 +4306,47 @@ class _DesktopPowerManager:
 	def isPowerSaveMode(self): return False
 
 
+class _DesktopNetworkInfo:
+	TYPE_MOBILE = 0
+	TYPE_WIFI = 1
+	TYPE_ETHERNET = 9
+	def __init__(self, connected=False, network_type=TYPE_ETHERNET): self._connected = bool(connected); self._type = int(network_type)
+	def isConnected(self): return self._connected
+	def isConnectedOrConnecting(self): return self._connected
+	def isAvailable(self): return True
+	def getType(self): return self._type
+	def getTypeName(self): return "ETHERNET"
+	def getState(self): return "CONNECTED" if self._connected else "DISCONNECTED"
+
+
+class _DesktopNetwork:
+	def __init__(self, connected=False): self._connected = connected
+	def isConnected(self): return self._connected
+
+
+class _DesktopNetworkCapabilities:
+	NET_CAPABILITY_INTERNET = 12
+	NET_CAPABILITY_VALIDATED = 16
+	TRANSPORT_CELLULAR = 0
+	TRANSPORT_WIFI = 1
+	TRANSPORT_ETHERNET = 3
+	def __init__(self, connected=False): self._connected = connected
+	def hasCapability(self, capability): return self._connected and capability in (12, 16)
+	def hasTransport(self, transport): return self._connected and transport == self.TRANSPORT_ETHERNET
+
+
+class _DesktopConnectivityManager:
+	TYPE_MOBILE = 0
+	TYPE_WIFI = 1
+	TYPE_ETHERNET = 9
+	def __init__(self): self._connected = bool(os.environ.get("HTTP_PROXY") or os.environ.get("HTTPS_PROXY"))
+	def getActiveNetworkInfo(self): return _DesktopNetworkInfo(self._connected)
+	def isActiveNetworkMetered(self): return False
+	def getActiveNetwork(self): return _DesktopNetwork(self._connected) if self._connected else None
+	def getNetworkCapabilities(self, network): return _DesktopNetworkCapabilities(self._connected and network is not None)
+	def getNetworkInfo(self, *_args): return _DesktopNetworkInfo(self._connected)
+
+
 class _AndroidContext:
 	CLIPBOARD_SERVICE = "clipboard"
 	NSD_SERVICE = "servicediscovery"
@@ -4315,6 +4356,7 @@ class _AndroidContext:
 	LOCATION_SERVICE = "location"
 	VIBRATOR_SERVICE = "vibrator"
 	POWER_SERVICE = "power"
+	CONNECTIVITY_SERVICE = "connectivity"
 	MODE_PRIVATE = 0
 	MODE_WORLD_READABLE = 1
 	MODE_WORLD_WRITEABLE = 2
@@ -4349,6 +4391,8 @@ class _AndroidContext:
 			return _DesktopVibrator()
 		if name == self.POWER_SERVICE:
 			return _DesktopPowerManager()
+		if name == self.CONNECTIVITY_SERVICE:
+			return _DesktopConnectivityManager()
 		return None
 
 	def getSharedPreferences(self, name, mode=MODE_PRIVATE):
@@ -11603,6 +11647,10 @@ def install_modules():
 	android_text_style = package("android.text.style")
 	android_text_method = package("android.text.method")
 	android_net = package("android.net")
+	android_net_ConnectivityManager = _DesktopConnectivityManager
+	android_net_Network = _DesktopNetwork
+	android_net_NetworkCapabilities = _DesktopNetworkCapabilities
+	android_net_NetworkInfo = _DesktopNetworkInfo
 	android_net_nsd = package("android.net.nsd")
 	android_webkit = package("android.webkit")
 	android_provider = package("android.provider")
@@ -11650,6 +11698,10 @@ def install_modules():
 	android_text.style = android_text_style
 	android.text.method = android_text_method
 	android.net = android_net
+	android_net.ConnectivityManager = android_net_ConnectivityManager
+	android_net.Network = android_net_Network
+	android_net.NetworkCapabilities = android_net_NetworkCapabilities
+	android_net.NetworkInfo = android_net_NetworkInfo
 	android_net.nsd = android_net_nsd
 	android.webkit = android_webkit
 	android_webkit.WebView = _DesktopWebView

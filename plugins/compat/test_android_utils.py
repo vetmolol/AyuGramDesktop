@@ -351,6 +351,20 @@ class AndroidUtilsTests(unittest.TestCase):
         self.assertFalse(vibrator.hasVibrator())
         lock = power.newWakeLock(1, "plugin"); lock.acquire(); self.assertTrue(lock.isHeld()); lock.release(); self.assertFalse(lock.isHeld())
 
+    def test_android_connectivity_service_facade(self):
+        from android_telegram import install_modules
+        install_modules()
+        from android.content import Context
+        from android.net import ConnectivityManager, NetworkCapabilities
+        manager = Context().getSystemService(Context.CONNECTIVITY_SERVICE)
+        info = manager.getActiveNetworkInfo()
+        self.assertIsNotNone(info)
+        self.assertTrue(info.isAvailable())
+        network = manager.getActiveNetwork()
+        if network is not None:
+            capabilities = manager.getNetworkCapabilities(network)
+            self.assertTrue(capabilities.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET))
+
     def test_android_media_format_and_codec_buffers(self):
         from android_telegram import install_modules
         install_modules()
