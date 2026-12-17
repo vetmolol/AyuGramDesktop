@@ -4259,12 +4259,40 @@ class _DesktopWebView(View):
 	def destroy(self): self._destroyed = True
 
 
+class _DesktopLocation:
+	def __init__(self, provider="desktop"): self.provider = str(provider); self.latitude = 0.0; self.longitude = 0.0; self.time = 0
+	def setLatitude(self, value): self.latitude = float(value)
+	def setLongitude(self, value): self.longitude = float(value)
+	def getLatitude(self): return self.latitude
+	def getLongitude(self): return self.longitude
+	def getProvider(self): return self.provider
+	def getTime(self): return self.time
+
+
+class _DesktopCriteria:
+	def setAccuracy(self, value): self.accuracy = value; return self
+	def setPowerRequirement(self, value): self.power = value; return self
+
+
+class _DesktopLocationManager:
+	GPS_PROVIDER = "gps"
+	NETWORK_PROVIDER = "network"
+	PASSIVE_PROVIDER = "passive"
+	def isProviderEnabled(self, _provider): return False
+	def getProviders(self, _enabled_only=False): return []
+	def getBestProvider(self, *_args): return None
+	def getLastKnownLocation(self, _provider): return None
+	def requestLocationUpdates(self, *_args): return None
+	def removeUpdates(self, *_args): return None
+
+
 class _AndroidContext:
 	CLIPBOARD_SERVICE = "clipboard"
 	NSD_SERVICE = "servicediscovery"
 	WINDOW_SERVICE = "window"
 	NOTIFICATION_SERVICE = "notification"
 	AUDIO_SERVICE = "audio"
+	LOCATION_SERVICE = "location"
 	MODE_PRIVATE = 0
 	MODE_WORLD_READABLE = 1
 	MODE_WORLD_WRITEABLE = 2
@@ -4293,6 +4321,8 @@ class _AndroidContext:
 			return _DesktopAudioManager()
 		if name == self.NOTIFICATION_SERVICE:
 			return _DesktopNotificationManager()
+		if name == self.LOCATION_SERVICE:
+			return _DesktopLocationManager()
 		return None
 
 	def getSharedPreferences(self, name, mode=MODE_PRIVATE):
@@ -11550,6 +11580,7 @@ def install_modules():
 	android_net_nsd = package("android.net.nsd")
 	android_webkit = package("android.webkit")
 	android_provider = package("android.provider")
+	android_location = package("android.location")
 	androidx = package("androidx")
 	androidx_core = package("androidx.core")
 	androidx_core_content = package("androidx.core.content")
@@ -11600,6 +11631,11 @@ def install_modules():
 	android_webkit.WebViewClient = _DesktopWebViewClient
 	android_webkit.WebChromeClient = _DesktopWebChromeClient
 	android.provider = android_provider
+	android.location = android_location
+	android_location.Location = _DesktopLocation
+	android_location.LocationManager = _DesktopLocationManager
+	android_location.Criteria = _DesktopCriteria
+	android_location.LocationListener = type("LocationListener", (), {})
 	android_provider.Settings = _DesktopSettings
 	androidx.core = androidx_core
 	androidx_core.content = androidx_core_content
@@ -11862,7 +11898,7 @@ def install_modules():
 		"android", "android.app", "android.graphics", "android.graphics.drawable",
 		"android.media", "android.os",
 		"android.widget", "android.view", "android.util", "android.content",
-		"android.content.res", "android.text", "android.text.style", "android.provider",
+		"android.content.res", "android.text", "android.text.style", "android.provider", "android.location",
 		"android.text.method", "androidx", "androidx.core",
 		"androidx.core.content",
 		"androidx.core.widget", "androidx.media3", "androidx.media3.common",

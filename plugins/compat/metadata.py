@@ -71,6 +71,7 @@ UNSUPPORTED_IMPORTS = {
 	"android.content": "Context, Intent, preferences, clipboard, audio and notification system services have Desktop shims; other content services are unavailable.",
 	"android.provider": "Settings.Secure, Settings.System, and Settings.Global use a desktop key-value facade.",
 	"android.webkit": "WebView, WebSettings, WebViewClient, WebChromeClient, and MimeTypeMap use a desktop navigation facade.",
+	"android.location": "Location and provider APIs expose a safe desktop facade with no fake GPS coordinates.",
 	"android.media": "MediaMetadataRetriever, MediaPlayer, MediaCodecList, MediaCodec lifecycle, and AudioManager volume/focus APIs use desktop shims; native Android codec buffers and hardware device APIs are unavailable; VideoView uses the same desktop lifecycle facade.",
 "android.os": "Bundle, Handler, Message, Looper, Parcel, Binder, SystemClock, and Build metadata have Desktop shims; Android device services are unavailable.",
 	"android.util": "Log, Base64 and its streams, TypedValue, DisplayMetrics, SparseArray, and LongSparseArray have Desktop shims; other Android utility APIs are unavailable.",

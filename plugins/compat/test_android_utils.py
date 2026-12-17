@@ -333,6 +333,15 @@ class AndroidUtilsTests(unittest.TestCase):
         self.assertTrue(view.canGoBack()); view.goBack(); self.assertEqual(view.getUrl(), "https://example.test/one")
         view.evaluateJavascript("1 + 1"); view.destroy()
 
+    def test_android_location_manager_safe_provider_facade(self):
+        from android_telegram import install_modules
+        install_modules()
+        from android.content import Context
+        manager = Context().getSystemService(Context.LOCATION_SERVICE)
+        self.assertEqual(manager.getProviders(True), [])
+        self.assertFalse(manager.isProviderEnabled("gps"))
+        self.assertIsNone(manager.getLastKnownLocation("gps"))
+
     def test_android_media_format_and_codec_buffers(self):
         from android_telegram import install_modules
         install_modules()
