@@ -6059,17 +6059,33 @@ class _DialogOnShowListener:
 
 
 class _DesktopAnimator:
-	"""Deterministic final-state Android animator for desktop UI shims."""
+	"""Timed Android animator facade for Python-backed desktop objects."""
 	AnimatorListener = _AnimatorListener
 	AnimatorUpdateListener = _AnimatorUpdateListener
+	DEFAULT_DURATION = 300
+	INFINITE = -1
+	RESTART = 1
+	REVERSE = 2
+	_FRAME_INTERVAL = 1 / 60
 
 	def __init__(self, values):
 		self.values = tuple(values)
-		self.duration = 0
+		self.duration = self.DEFAULT_DURATION
+		self.start_delay = 0
+		self.repeat_count = 0
+		self.repeat_mode = self.RESTART
 		self.listeners = []
 		self.update_listeners = []
 		self.animated_fraction = 0.0
 		self.animated_value = self.values[-1] if self.values else 0
+		self.interpolator = None
+		self._started = False
+		self._running = False
+		self._start_time = None
+		self._timer = None
+		self._generation = 0
+		self._completed_repeats = 0
+		self._lock = threading.RLock()
 
 	@classmethod
 	def ofInt(cls, *values):
@@ -6080,18 +6096,58 @@ class _DesktopAnimator:
 		return cls(tuple(float(value) for value in values))
 
 	def setDuration(self, duration):
-		self.duration = max(0, int(duration))
+		if isinstance(duration, bool) or not isinstance(duration, (int, float)):
+			raise TypeError("animation duration must be numeric")
+		if duration < 0:
+			raise ValueError("animation duration must be non-negative")
+		self.duration = int(duration)
 		return self
 
-	def setInterpolator(self, _interpolator):
+	def getDuration(self):
+		return self.duration
+
+	def setStartDelay(self, delay):
+		if isinstance(delay, bool) or not isinstance(delay, (int, float)):
+			raise TypeError("animation start delay must be numeric")
+		if delay < 0:
+			raise ValueError("animation start delay must be non-negative")
+		self.start_delay = int(delay)
+		return self
+
+	def getStartDelay(self):
+		return self.start_delay
+
+	def setRepeatCount(self, count):
+		if isinstance(count, bool) or not isinstance(count, int) or count < self.INFINITE:
+			raise ValueError("animation repeat count must be -1 or a non-negative integer")
+		self.repeat_count = count
+		return self
+
+	def setRepeatMode(self, mode):
+		if mode not in (self.RESTART, self.REVERSE):
+			raise ValueError("animation repeat mode must be RESTART or REVERSE")
+		self.repeat_mode = mode
+		return self
+
+	def setInterpolator(self, interpolator):
+		self.interpolator = interpolator
 		return self
 
 	def addListener(self, listener):
 		self.listeners.append(listener)
 		return self
 
+	def removeListener(self, listener):
+		self.listeners = [item for item in self.listeners if item is not listener]
+		return self
+
 	def addUpdateListener(self, listener):
 		self.update_listeners.append(listener)
+		return self
+
+	def removeUpdateListener(self, listener):
+		self.update_listeners = [item for item in self.update_listeners
+			if item is not listener]
 		return self
 
 	def getAnimatedValue(self):
@@ -6100,17 +6156,194 @@ class _DesktopAnimator:
 	def getAnimatedFraction(self):
 		return self.animated_fraction
 
-	def start(self):
-		self.animated_fraction = 1.0
+	def isRunning(self):
+		with self._lock:
+			return self._running
+
+	def isStarted(self):
+		with self._lock:
+			return self._started
+
+	def _notify(self, callback_name):
 		for listener in tuple(self.listeners):
-			callback = getattr(listener, "onAnimationStart", None)
-			if callable(callback): callback(self)
+			callback = getattr(listener, callback_name, None)
+			if callable(callback):
+				try:
+					callback(self)
+				except Exception:
+					import logging
+					logging.getLogger("ayugram.plugin.animation").exception(
+						"Android animator listener failed")
+
+	def _notify_update(self):
+		self._apply_animated_value()
 		for listener in tuple(self.update_listeners):
 			callback = getattr(listener, "onAnimationUpdate", None)
-			if callable(callback): callback(self)
-		for listener in tuple(self.listeners):
-			callback = getattr(listener, "onAnimationEnd", None)
-			if callable(callback): callback(self)
+			if callable(callback):
+				try:
+					callback(self)
+				except Exception:
+					import logging
+					logging.getLogger("ayugram.plugin.animation").exception(
+						"Android animator update listener failed")
+
+	def _apply_animated_value(self):
+		pass
+
+	def _value_at(self, fraction):
+		if not self.values:
+			return 0
+		if len(self.values) == 1:
+			return self.values[0]
+		position = max(0.0, min(1.0, fraction)) * (len(self.values) - 1)
+		index = min(int(position), len(self.values) - 2)
+		part = position - index
+		start, end = self.values[index], self.values[index + 1]
+		value = start + (end - start) * part
+		if isinstance(start, int) and not isinstance(start, bool) and isinstance(end, int):
+			return round(value)
+		return value
+
+	def _schedule(self, generation, delay, callback):
+		callback_context = contextvars.copy_context()
+		from extera_utils.lifecycle import bind_task
+		managed = bind_task(lambda: callback_context.run(callback, generation),
+			once=True)
+		def run():
+			with self._lock:
+				if generation != self._generation or not self._started:
+					return
+			self._timer = None
+			managed()
+		timer = threading.Timer(max(0.0, delay), run)
+		timer.daemon = True
+		managed.set_cancel(timer.cancel)
+		with self._lock:
+			if generation != self._generation or not self._started:
+				return
+			self._timer = timer
+		timer.start()
+
+	def _begin(self, generation):
+		with self._lock:
+			if generation != self._generation or not self._started:
+				return
+			self._running = True
+			self._start_time = time.monotonic()
+		self._notify("onAnimationStart")
+		self._tick(generation)
+
+	def _tick(self, generation):
+		with self._lock:
+			if generation != self._generation or not self._running:
+				return
+			duration = self.duration / 1000.0
+			elapsed = max(0.0, time.monotonic() - self._start_time)
+			if duration <= 0:
+				cycle = max(0, self.repeat_count)
+				fraction = 1.0
+				done = True
+			else:
+				cycle = int(elapsed / duration)
+				done = self.repeat_count != self.INFINITE and cycle > self.repeat_count
+				if done:
+					cycle = self.repeat_count
+					fraction = 1.0
+				else:
+					fraction = (elapsed - cycle * duration) / duration
+			repeat_limit = (cycle if self.repeat_count == self.INFINITE
+				else min(cycle, self.repeat_count))
+			if self._completed_repeats < repeat_limit:
+				self._completed_repeats += 1
+				repeated = True
+				boundary_fraction = (0.0 if self.repeat_mode == self.REVERSE
+					and (self._completed_repeats - 1) % 2 else 1.0)
+			else:
+				repeated = False
+				boundary_fraction = None
+			if self.repeat_mode == self.REVERSE and cycle % 2:
+				fraction = 1.0 - fraction
+			if done:
+				self._running = False
+				self._started = False
+			self._timer = None
+			interpolator = self.interpolator
+			generation = self._generation
+		if repeated:
+			boundary = boundary_fraction
+			if interpolator is not None:
+				transform = getattr(interpolator, "getInterpolation", None)
+				if callable(transform):
+					boundary = float(transform(boundary))
+			self.animated_fraction = boundary
+			self.animated_value = self._value_at(boundary)
+			self._notify_update()
+			self._notify("onAnimationRepeat")
+		fraction = max(0.0, min(1.0, fraction))
+		if interpolator is not None:
+			transform = getattr(interpolator, "getInterpolation", None)
+			if callable(transform):
+				fraction = float(transform(fraction))
+		self.animated_fraction = fraction
+		self.animated_value = self._value_at(fraction)
+		self._notify_update()
+		if done:
+			self._notify("onAnimationEnd")
+		elif duration <= 0:
+			self._schedule(generation, self._FRAME_INTERVAL, self._tick)
+		else:
+			self._schedule(generation, min(self._FRAME_INTERVAL,
+				max(0.001, duration - (elapsed % duration))), self._tick)
+
+	def start(self):
+		if self.isStarted():
+			self.cancel()
+		with self._lock:
+			self._generation += 1
+			generation = self._generation
+			self._started = True
+			self._running = False
+			self._completed_repeats = 0
+			self.animated_fraction = 0.0
+			self.animated_value = self._value_at(0.0)
+		if self.start_delay:
+			self._schedule(generation, self.start_delay / 1000.0, self._begin)
+		else:
+			self._begin(generation)
+		return self
+
+	def cancel(self):
+		with self._lock:
+			if not self._started:
+				return self
+			self._started = False
+			self._running = False
+			self._generation += 1
+			timer, self._timer = self._timer, None
+		if timer is not None:
+			timer.cancel()
+		self._notify("onAnimationCancel")
+		self._notify("onAnimationEnd")
+		return self
+
+	def end(self):
+		if not self.isStarted():
+			with self._lock:
+				self._started = True
+				self._running = True
+				self._generation += 1
+		self._notify("onAnimationStart")
+		with self._lock:
+			self._started = False
+			self._running = False
+			self._generation += 1
+			timer, self._timer = self._timer, None
+		if timer is not None:
+			timer.cancel()
+		self.animated_fraction = 1.0
+		self.animated_value = self._value_at(1.0)
+		self._notify_update()
+		self._notify("onAnimationEnd")
 		return self
 
 
@@ -6129,17 +6362,22 @@ class _DesktopObjectAnimator(_DesktopAnimator):
 		return cls(target, property_name, tuple(int(value) for value in values))
 
 	def start(self):
+		return super().start()
+
+	def _apply_animated_value(self):
 		setter = getattr(self.target, "set" + self.property_name[:1].upper()
 			+ self.property_name[1:], None)
 		if callable(setter):
 			setter(self.animated_value)
-		return super().start()
 
 
 class _DesktopAnimatorSet(_DesktopAnimator):
 	def __init__(self):
 		super().__init__(())
 		self.animations = []
+		self.sequential = False
+		self._sequence_generation = 0
+		self._pending_animations = 0
 
 	def playTogether(self, *animations):
 		self.animations = list(animations)
@@ -6147,12 +6385,99 @@ class _DesktopAnimatorSet(_DesktopAnimator):
 
 	def playSequentially(self, *animations):
 		self.animations = list(animations)
+		self.sequential = True
 		return self
 
 	def start(self):
+		if self.isStarted():
+			self.cancel()
+		self._sequence_generation += 1
+		generation = self._sequence_generation
+		with self._lock:
+			self._generation += 1
+			timer_generation = self._generation
+			self._started = True
+			self._running = False
+		if self.start_delay:
+			self._schedule(timer_generation, self.start_delay / 1000.0,
+				lambda _generation: self._begin_children(generation))
+		else:
+			self._begin_children(generation)
+		return self
+
+	def _begin_children(self, generation):
+		with self._lock:
+			if generation != self._sequence_generation or not self._started:
+				return
+			self._running = True
+		self._notify("onAnimationStart")
+		if not self.animations:
+			with self._lock:
+				self._started = self._running = False
+			self._notify("onAnimationEnd")
+			return self
+		if self.sequential:
+			self._start_sequence_item(generation, 0)
+		else:
+			self._pending_animations = len(self.animations)
+			owner = self
+			class _TogetherChild:
+				def onAnimationEnd(self, animator, *args):
+					animator.removeListener(self)
+					owner._together_child_ended(generation)
+			for animation in self.animations:
+				animation.addListener(_TogetherChild())
+				animation.start()
+
+	def _together_child_ended(self, generation):
+		with self._lock:
+			if generation != self._sequence_generation or not self._started:
+				return
+			self._pending_animations -= 1
+			finished = self._pending_animations <= 0
+			if finished:
+				self._started = self._running = False
+		if finished:
+			self._notify("onAnimationEnd")
+
+	def _start_sequence_item(self, generation, index):
+		if generation != self._sequence_generation or index >= len(self.animations):
+			if index >= len(self.animations):
+				with self._lock:
+					if generation != self._sequence_generation:
+						return
+					self._running = False
+					self._started = False
+				self._notify("onAnimationEnd")
+			return
+		animation = self.animations[index]
+		owner = self
+		class _Next:
+			def onAnimationEnd(self, animator, *args):
+				animator.removeListener(self)
+				owner._start_sequence_item(generation, index + 1)
+		animation.addListener(_Next())
+		animation.start()
+
+	def cancel(self):
+		if not self.isStarted():
+			return self
+		self._sequence_generation += 1
 		for animation in self.animations:
-			animation.start()
-		return super().start()
+			animation.cancel()
+		return super().cancel()
+
+	def end(self):
+		self._sequence_generation += 1
+		for animation in self.animations:
+			animation.end()
+		return super().end()
+
+	def setDuration(self, duration):
+		super().setDuration(duration)
+		for animation in self.animations:
+			animation.setDuration(duration)
+		return self
 
 
 class _DesktopDecelerateInterpolator:

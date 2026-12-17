@@ -3,6 +3,8 @@ import json
 import os
 import unittest
 import tempfile
+import contextvars
+from threading import Event
 from types import SimpleNamespace
 import urllib.error
 from email.message import Message
@@ -208,12 +210,16 @@ class AndroidUtilsTests(unittest.TestCase):
         from android.widget import TextView
         from java import dynamic_proxy
         seen = []
+        scopes = []
+        plugin_scope = contextvars.ContextVar("animator_plugin_scope", default=None)
+        plugin_scope.set("active-plugin")
         class Update(dynamic_proxy(ValueAnimator.AnimatorUpdateListener)):
             def onAnimationUpdate(self, animator):
                 seen.append(animator.getAnimatedValue())
+                scopes.append(plugin_scope.get())
         class End(dynamic_proxy(Animator.AnimatorListener)):
             def onAnimationStart(self, animator, *args):
-                pass
+                seen.append("start")
             def onAnimationEnd(self, animator, *args):
                 seen.append("end")
             def onAnimationCancel(self, animator, *args):
@@ -221,10 +227,113 @@ class AndroidUtilsTests(unittest.TestCase):
             def onAnimationRepeat(self, animator, *args):
                 pass
         view = TextView()
-        ObjectAnimator.ofFloat(view, "alpha", 0.2, 0.75).start()
+        ObjectAnimator.ofFloat(view, "alpha", 0.2, 0.75).setDuration(0).start()
         self.assertEqual(view.alpha, 0.75)
-        ValueAnimator.ofInt(0, 4).addUpdateListener(Update()).addListener(End()).start()
-        self.assertEqual(seen, [4, "end"])
+        finished = Event()
+        class Finishes(End):
+            def onAnimationEnd(self, animator, *args):
+                super().onAnimationEnd(animator, *args)
+                finished.set()
+        animator = (ValueAnimator.ofInt(0, 4).setDuration(300)
+            .addUpdateListener(Update()).addListener(Finishes()))
+        animator.start()
+        self.assertTrue(finished.wait(2))
+        self.assertEqual(seen[0], "start")
+        self.assertEqual(seen[-2:], [4, "end"])
+        self.assertTrue(any(isinstance(value, int) and 0 < value < 4
+            for value in seen))
+        self.assertIn("active-plugin", scopes)
+        self.assertFalse(animator.isRunning())
+        self.assertFalse(animator.isStarted())
+
+    def test_android_animator_repeat_reverse_and_sequential_set(self):
+        from android_telegram import install_modules
+        install_modules()
+        from android.animation import AnimatorSet, ValueAnimator
+        from java import dynamic_proxy
+        events = []
+
+        class Update(dynamic_proxy(ValueAnimator.AnimatorUpdateListener)):
+            def __init__(self, name):
+                self.name = name
+            def onAnimationUpdate(self, animator):
+                events.append((self.name, animator.getAnimatedValue()))
+
+        class End(dynamic_proxy(ValueAnimator.AnimatorListener)):
+            def __init__(self, name):
+                self.name = name
+            def onAnimationStart(self, animator, *args):
+                events.append((self.name, "start"))
+            def onAnimationEnd(self, animator, *args):
+                events.append((self.name, "end"))
+            def onAnimationCancel(self, animator, *args):
+                events.append((self.name, "cancel"))
+            def onAnimationRepeat(self, animator, *args):
+                events.append((self.name, "repeat"))
+
+        first_done = Event()
+        second_done = Event()
+        first = (ValueAnimator.ofInt(0, 10).setDuration(50)
+            .setRepeatCount(1).setRepeatMode(ValueAnimator.REVERSE)
+            .addUpdateListener(Update("first")).addListener(End("first")))
+        second = (ValueAnimator.ofInt(20, 30).setDuration(40)
+            .addUpdateListener(Update("second")))
+        class SecondEnd(End):
+            def onAnimationEnd(self, animator, *args):
+                super().onAnimationEnd(animator, *args)
+                second_done.set()
+        second.addListener(SecondEnd("second"))
+        first.addListener(type("FirstEnd", (End,), {
+            "onAnimationEnd": lambda self, animator, *args: (
+                End.onAnimationEnd(self, animator, *args), first_done.set())
+        })("first"))
+        sequence = AnimatorSet().playSequentially(first, second)
+        sequence.start()
+        self.assertTrue(first_done.wait(2))
+        self.assertTrue(second_done.wait(2))
+        self.assertLess(events.index(("first", "end")),
+            events.index(("second", "start")))
+        self.assertIn(("first", "repeat"), events)
+        values = [value for name, value in events if name == "first"
+            and isinstance(value, int)]
+        self.assertIn(10, values)
+        self.assertEqual(values[-1], 0)
+
+    def test_android_animator_set_together_waits_for_all_children(self):
+        from android_telegram import install_modules
+        install_modules()
+        from android.animation import AnimatorSet, ValueAnimator
+        from java import dynamic_proxy
+        finished = Event()
+        events = []
+
+        class End(dynamic_proxy(ValueAnimator.AnimatorListener)):
+            def __init__(self, name):
+                self.name = name
+            def onAnimationStart(self, animator, *args):
+                events.append((self.name, "start"))
+            def onAnimationEnd(self, animator, *args):
+                events.append((self.name, "end"))
+            def onAnimationCancel(self, animator, *args):
+                pass
+            def onAnimationRepeat(self, animator, *args):
+                pass
+
+        first = ValueAnimator.ofInt(0, 1).setDuration(35).addListener(End("short"))
+        second = ValueAnimator.ofInt(0, 1).setDuration(110).addListener(End("long"))
+        class SetEnd(End):
+            def onAnimationEnd(self, animator, *args):
+                events.append((self.name, "end"))
+                finished.set()
+        sequence = AnimatorSet().playTogether(first, second).setStartDelay(150)
+        sequence.addListener(SetEnd("set")).start()
+        self.assertTrue(sequence.isStarted())
+        self.assertFalse(sequence.isRunning())
+        self.assertTrue(finished.wait(2))
+        self.assertLess(events.index(("short", "end")),
+            events.index(("long", "end")))
+        self.assertGreater(events.index(("set", "end")),
+            events.index(("long", "end")))
 
     def test_packit_button_with_counter_view_subset(self):
         from android_telegram import install_modules
