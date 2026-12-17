@@ -421,6 +421,27 @@ class ControllerModel(BasePlugin):
         self.assertEqual(controller.plugins.values().toArray(), [])
         self.assertFalse(info.isEnabled())
 
+    def test_java_map_default_compute_merge_and_conditional_operations(self):
+        from android_telegram import _JavaMap
+
+        values = _JavaMap({"count": 2, "nullable": None})
+        self.assertEqual(values.getOrDefault("missing", 7), 7)
+        self.assertIsNone(values.getOrDefault("nullable", 7))
+        self.assertEqual(values.putIfAbsent("count", 9), 2)
+        self.assertIsNone(values.putIfAbsent("new", 3))
+        self.assertEqual(values.computeIfAbsent("new", lambda _key: 4), 3)
+        self.assertEqual(values.computeIfAbsent("next", lambda _key: 5), 5)
+        self.assertEqual(values.computeIfPresent(
+            "count", lambda _key, value: value + 1), 3)
+        self.assertEqual(values.compute("count", lambda _key, value: value * 2), 6)
+        self.assertEqual(values.merge("count", 4, lambda left, right: left + right), 10)
+        self.assertTrue(values.replace("count", 10, 11))
+        self.assertFalse(values.replace("count", 10, 12))
+        self.assertTrue(values.remove("count", 11))
+        seen = []
+        values.forEach(lambda key, value: seen.append((key, value)))
+        self.assertCountEqual(seen, [("nullable", None), ("new", 3), ("next", 5)])
+
     def test_exteragram_python_engine_installs_and_updates_plugins(self):
         from registry import PluginRegistry
         from com.exteragram.messenger.plugins import PluginsController

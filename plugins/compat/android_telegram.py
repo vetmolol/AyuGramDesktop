@@ -3194,9 +3194,21 @@ class _JavaMapEntry:
 
 
 class _JavaMap(dict):
+	_MISSING = object()
+
+	def getOrDefault(self, key, default):
+		value = self.get(key, self._MISSING)
+		return default if value is self._MISSING else value
+
 	def put(self, key, value):
 		previous = self.get(key)
 		super().__setitem__(key, value)
+		return previous
+
+	def putIfAbsent(self, key, value):
+		previous = self.get(key)
+		if previous is None:
+			super().__setitem__(key, value)
 		return previous
 
 	def putAll(self, values):
@@ -3208,8 +3220,72 @@ class _JavaMap(dict):
 	def containsValue(self, value):
 		return value in self.values()
 
-	def remove(self, key):
-		return super().pop(key, None)
+	def remove(self, key, *expected):
+		if not expected:
+			return super().pop(key, None)
+		if len(expected) != 1:
+			raise TypeError("remove expects key or key and value")
+		if key not in self or self[key] != expected[0]:
+			return False
+		del self[key]
+		return True
+
+	def replace(self, key, *values):
+		if len(values) == 1:
+			if key not in self:
+				return None
+			previous = self[key]
+			self[key] = values[0]
+			return previous
+		if len(values) == 2:
+			if key not in self or self[key] != values[0]:
+				return False
+			self[key] = values[1]
+			return True
+		raise TypeError("replace expects key/value or key/oldValue/newValue")
+
+	def computeIfAbsent(self, key, mapping_function):
+		value = self.get(key)
+		if value is not None:
+			return value
+		value = mapping_function(key)
+		if value is not None:
+			self[key] = value
+		return value
+
+	def computeIfPresent(self, key, remapping_function):
+		previous = self.get(key)
+		if previous is None:
+			return None
+		value = remapping_function(key, previous)
+		if value is None:
+			self.pop(key, None)
+		else:
+			self[key] = value
+		return value
+
+	def compute(self, key, remapping_function):
+		value = remapping_function(key, self.get(key))
+		if value is None:
+			self.pop(key, None)
+		else:
+			self[key] = value
+		return value
+
+	def merge(self, key, value, remapping_function):
+		if value is None:
+			raise TypeError("merge value must not be None")
+		previous = self.get(key)
+		merged = value if previous is None else remapping_function(previous, value)
+		if merged is None:
+			self.pop(key, None)
+		else:
+			self[key] = merged
+		return merged
+
+	def forEach(self, action):
+		for key, value in tuple(self.items()):
+			action(key, value)
 
 	def size(self):
 		return len(self)
