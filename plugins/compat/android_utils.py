@@ -98,7 +98,12 @@ def _complete_future(future, callback, args, kwargs):
 def dispatch_ui_callback(callback_id):
 	with _ui_callbacks_lock:
 		callback = _ui_callbacks.pop(callback_id, None)
-	return callback() if callback is not None else None
+	if callback is not None:
+		# Android's UI-thread dispatch is a void operation. Plugin callbacks
+		# commonly pass bound methods such as AlertDialogBuilder.show(), whose
+		# fluent return value is not part of the host IPC response.
+		callback()
+	return None
 
 
 class _Listener:

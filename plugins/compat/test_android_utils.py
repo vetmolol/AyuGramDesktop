@@ -879,6 +879,11 @@ class AndroidUtilsTests(unittest.TestCase):
         self.assertEqual(seen, ["done"])
         self.assertFalse(handle.cancelled)
 
+    def test_ui_thread_dispatch_discards_callback_return_value(self):
+        with collect_effects() as effects:
+            run_on_ui_thread(lambda: object())
+        self.assertIsNone(dispatch_ui_callback(effects[0]["callback_id"]))
+
     def test_ui_thread_delay_uses_milliseconds_and_is_cancellable(self):
         called = []
         with collect_effects() as effects:

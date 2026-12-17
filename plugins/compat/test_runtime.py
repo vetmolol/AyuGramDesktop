@@ -1329,7 +1329,7 @@ class Plugin(BasePlugin):
         self.assertEqual(len(callback_effects), 1)
         self.assertEqual(callback_effects[0]["type"], "schedule_ui_callback")
         with collect_effects() as ui_effects:
-            self.assertTrue(dispatch(self.runtime, {"op": "ui_callback",
+            self.assertIsNone(dispatch(self.runtime, {"op": "ui_callback",
                 "callback_id": callback_effects[0]["callback_id"]}))
         self.assertEqual(ui_effects, [{"type": "bulletin",
             "text": "1234", "kind": "info", "duration": 2500}])
@@ -1346,7 +1346,7 @@ class Plugin(BasePlugin):
                 "response": {"full_chat": {"participants_count": 8,
                     "participants_available": True}}})
         with collect_effects() as basic_ui_effects:
-            self.assertTrue(dispatch(self.runtime, {"op": "ui_callback",
+            self.assertIsNone(dispatch(self.runtime, {"op": "ui_callback",
                 "callback_id": basic_callback_effects[0]["callback_id"]}))
         self.assertEqual(basic_ui_effects, [{"type": "bulletin",
             "text": "8", "kind": "info", "duration": 2500}])
