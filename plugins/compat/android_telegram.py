@@ -4339,12 +4339,21 @@ class _DesktopConnectivityManager:
 	TYPE_MOBILE = 0
 	TYPE_WIFI = 1
 	TYPE_ETHERNET = 9
-	def __init__(self): self._connected = bool(os.environ.get("HTTP_PROXY") or os.environ.get("HTTPS_PROXY"))
-	def getActiveNetworkInfo(self): return _DesktopNetworkInfo(self._connected)
+	@staticmethod
+	def _has_active_interface():
+		try:
+			import psutil
+			return any(bool(stats.isup) and "loopback" not in name.casefold()
+				for name, stats in psutil.net_if_stats().items())
+		except (ImportError, OSError, AttributeError):
+			return False
+	def getActiveNetworkInfo(self): return _DesktopNetworkInfo(self._has_active_interface())
 	def isActiveNetworkMetered(self): return False
-	def getActiveNetwork(self): return _DesktopNetwork(self._connected) if self._connected else None
-	def getNetworkCapabilities(self, network): return _DesktopNetworkCapabilities(self._connected and network is not None)
-	def getNetworkInfo(self, *_args): return _DesktopNetworkInfo(self._connected)
+	def getActiveNetwork(self):
+		connected = self._has_active_interface()
+		return _DesktopNetwork(connected) if connected else None
+	def getNetworkCapabilities(self, network): return _DesktopNetworkCapabilities(network is not None and network.isConnected())
+	def getNetworkInfo(self, *_args): return self.getActiveNetworkInfo()
 
 
 class _AndroidContext:

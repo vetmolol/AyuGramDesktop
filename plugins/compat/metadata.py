@@ -68,7 +68,7 @@ SUPPORTED_METHOD_HOOK_TARGETS = {
 
 UNSUPPORTED_IMPORTS = {
 	"android.app": "Activity, Application, Dialog, Service, Notification, and PendingIntent lifecycle facades are available; Android window and service managers remain unavailable.",
-	"android.content": "Context, Intent, preferences, clipboard, audio, notification, vibrator, power and connectivity system services have Desktop shims; other content services are unavailable.",
+	"android.content": "Context, Intent, preferences, clipboard, audio, notification, vibrator, power and connectivity system services have Desktop shims; connectivity follows active OS interfaces; other content services are unavailable.",
 	"android.provider": "Settings.Secure, Settings.System, and Settings.Global use a desktop key-value facade.",
 	"android.webkit": "WebView, WebSettings, WebViewClient, WebChromeClient, and MimeTypeMap use a desktop navigation facade.",
 	"android.location": "Location and provider APIs expose a safe desktop facade with no fake GPS coordinates.",

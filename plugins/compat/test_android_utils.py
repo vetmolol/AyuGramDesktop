@@ -365,6 +365,19 @@ class AndroidUtilsTests(unittest.TestCase):
             capabilities = manager.getNetworkCapabilities(network)
             self.assertTrue(capabilities.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET))
 
+    def test_android_connectivity_uses_active_interfaces_not_proxy_settings(self):
+        from android_telegram import _DesktopConnectivityManager
+        manager = _DesktopConnectivityManager()
+        with patch("psutil.net_if_stats", return_value={
+                "Loopback Pseudo-Interface": SimpleNamespace(isup=True),
+                "Ethernet": SimpleNamespace(isup=False)}):
+            self.assertFalse(manager.getActiveNetworkInfo().isConnected())
+            self.assertIsNone(manager.getActiveNetwork())
+        with patch("psutil.net_if_stats", return_value={
+                "Loopback Pseudo-Interface": SimpleNamespace(isup=True),
+                "Ethernet": SimpleNamespace(isup=True)}):
+            self.assertTrue(manager.getActiveNetworkInfo().isConnected())
+
     def test_android_media_format_and_codec_buffers(self):
         from android_telegram import install_modules
         install_modules()
