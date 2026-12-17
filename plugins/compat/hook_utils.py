@@ -238,17 +238,66 @@ def jarray(component_type):
     if target_name == "_JavaVoid":
         raise TypeError("void is not a valid Java array component type")
 
+    primitive_defaults = {
+        "_JavaBoolean": False,
+        "_JavaByte": 0,
+        "_JavaShort": 0,
+        "_JavaInteger": 0,
+        "_JavaLong": 0,
+        "_JavaFloat": 0.0,
+        "_JavaDouble": 0.0,
+        "_JavaCharacter": "\0",
+    }
+
     def default_value():
-        if target_name == "_JavaByte":
-            return 0
+        if target_name in primitive_defaults:
+            value = primitive_defaults[target_name]
+            if target_name == "_JavaBoolean":
+                return value
+            from android_telegram import _JavaByte, _JavaCharacter, _JavaDouble
+            from android_telegram import _JavaFloat, _JavaInteger, _JavaLong, _JavaShort
+            wrappers = {
+                "_JavaByte": _JavaByte,
+                "_JavaShort": _JavaShort,
+                "_JavaInteger": _JavaInteger,
+                "_JavaLong": _JavaLong,
+                "_JavaFloat": _JavaFloat,
+                "_JavaDouble": _JavaDouble,
+                "_JavaCharacter": _JavaCharacter,
+            }
+            return wrappers[target_name](value)
         return {bool: False, int: 0, float: 0.0, str: "\0"}.get(target)
 
     def normalize(values):
-        if target_name == "_JavaByte":
-            from android_telegram import _JavaByte
-            return [_JavaByte(value) for value in values]
-        if target is bool and any(type(value) is not bool for value in values):
-            raise TypeError("boolean[] values must be bool")
+        if target_name == "_JavaBoolean" or target is bool:
+            if any(type(value) is not bool for value in values):
+                raise TypeError("boolean[] values must be bool")
+            return list(values)
+        wrappers = {
+            "_JavaByte": "_JavaByte",
+            "_JavaShort": "_JavaShort",
+            "_JavaInteger": "_JavaInteger",
+            "_JavaLong": "_JavaLong",
+            "_JavaFloat": "_JavaFloat",
+            "_JavaDouble": "_JavaDouble",
+            "_JavaCharacter": "_JavaCharacter",
+        }
+        if target_name in wrappers:
+            from android_telegram import (
+                _JavaByte, _JavaCharacter, _JavaDouble, _JavaFloat,
+                _JavaInteger, _JavaLong, _JavaShort,
+            )
+            constructors = {
+                "_JavaByte": _JavaByte,
+                "_JavaShort": _JavaShort,
+                "_JavaInteger": _JavaInteger,
+                "_JavaLong": _JavaLong,
+                "_JavaFloat": _JavaFloat,
+                "_JavaDouble": _JavaDouble,
+                "_JavaCharacter": _JavaCharacter,
+            }
+            constructor = constructors[target_name]
+            return [constructor(value) for value in values]
         return list(values)
 
     def construct(values=0):

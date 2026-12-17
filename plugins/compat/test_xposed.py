@@ -1204,7 +1204,7 @@ class Plugin(BasePlugin):
         long_value = jlong(2 ** 40)
         invalid_byte = False
         try: jarray(jbyte)([128])
-        except ValueError: invalid_byte = True
+        except OverflowError: invalid_byte = True
         defaults = jarray(jbyte)(3)
         self.set_setting("java_sdk_imports", [
             isinstance(listener, Callback), listener.called,
@@ -1216,6 +1216,52 @@ class Plugin(BasePlugin):
         self.assertEqual(plugin.get_setting("java_sdk_imports"), [
             True, True, [0, 127, -128], "_JavaArray", True, [0, 0, 0],
             "_JavaInteger", 42, "_JavaLong", 2 ** 40])
+
+    def test_java_sdk_primitive_wrappers_and_typed_array_defaults(self):
+        plugin = self._plugin('''
+from base_plugin import BasePlugin
+from java import (jarray, jboolean, jbyte, jshort, jint, jlong, jfloat,
+    jdouble, jchar, jvoid)
+class Plugin(BasePlugin):
+    def on_plugin_load(self):
+        self.set_setting("primitive_wrappers", [
+            bool(jboolean(False)), int(jbyte(128, truncate=True)),
+            int(jshort(32768, truncate=True)), int(jint(42)),
+            int(jlong(2 ** 40)), float(jfloat(1.25)),
+            float(jdouble(2.5)), str(jchar("x")),
+            list(jarray(jboolean)(2)), list(jarray(jshort)(2)),
+            list(jarray(jint)(2)), list(jarray(jlong)(1)),
+            list(jarray(jfloat)(1)), list(jarray(jdouble)(1)),
+            list(jarray(jchar)(1)),
+        ])
+''')
+        self.assertEqual(plugin.get_setting("primitive_wrappers"), [
+            False, -128, -32768, 42, 2 ** 40, 1.25, 2.5, "x",
+            [False, False], [0, 0], [0, 0], [0], [0.0], [0.0], ["\0"],
+        ])
+
+    def test_java_primitive_wrapper_overflow_and_truncation_match_chaquopy(self):
+        plugin = self._plugin('''
+from base_plugin import BasePlugin
+from java import jbyte, jshort, jint, jlong, jfloat
+class Plugin(BasePlugin):
+    def on_plugin_load(self):
+        failures = []
+        for wrapper, value in ((jbyte, 128), (jshort, 32768),
+                (jint, 2 ** 31), (jlong, 2 ** 63), (jfloat, 1e40)):
+            try: wrapper(value)
+            except OverflowError: failures.append(True)
+        self.set_setting("overflow_contract", [
+            failures, int(jbyte(128, truncate=True)),
+            int(jshort(32768, truncate=True)),
+            int(jint(2 ** 31, truncate=True)),
+            int(jlong(2 ** 63, truncate=True)),
+            jfloat(1e40, truncate=True) == float("inf"),
+        ])
+''')
+        self.assertEqual(plugin.get_setting("overflow_contract"), [
+            [True] * 5, -128, -32768, -(2 ** 31), -(2 ** 63), True,
+        ])
 
     def test_android_webkit_mime_type_map_matches_common_sdk_lookups(self):
         plugin = self._plugin('''

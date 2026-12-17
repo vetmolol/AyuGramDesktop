@@ -24,6 +24,7 @@ import urllib.error
 import weakref
 import re
 import zlib
+import struct
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -8307,19 +8308,79 @@ class _JavaBoolean:
 
 
 class _JavaInteger(int):
-	pass
+	def __new__(cls, value=0, truncate=False):
+		if isinstance(value, bool) or not isinstance(value, int):
+			raise TypeError("int value must be an integer")
+		if truncate:
+			value = (value + (1 << 31)) % (1 << 32) - (1 << 31)
+		elif not -(1 << 31) <= value < (1 << 31):
+			raise OverflowError("int value is outside the signed 32-bit range")
+		return super().__new__(cls, value)
 
 
 class _JavaLong(int):
-	pass
+	def __new__(cls, value=0, truncate=False):
+		if isinstance(value, bool) or not isinstance(value, int):
+			raise TypeError("long value must be an integer")
+		if truncate:
+			value = (value + (1 << 63)) % (1 << 64) - (1 << 63)
+		elif not -(1 << 63) <= value < (1 << 63):
+			raise OverflowError("long value is outside the signed 64-bit range")
+		return super().__new__(cls, value)
+
+
+class _JavaShort(int):
+	def __new__(cls, value=0, truncate=False):
+		if isinstance(value, bool) or not isinstance(value, int):
+			raise TypeError("short value must be an integer")
+		if truncate:
+			value = (value + (1 << 15)) % (1 << 16) - (1 << 15)
+		elif not -(1 << 15) <= value < (1 << 15):
+			raise OverflowError("short value must be between -32768 and 32767")
+		return super().__new__(cls, value)
+
+
+class _JavaFloat(float):
+	def __new__(cls, value=0.0, truncate=False):
+		if isinstance(value, bool) or not isinstance(value, (int, float)):
+			raise TypeError("float value must be numeric")
+		try:
+			number = struct.unpack("!f", struct.pack("!f", float(value)))[0]
+		except OverflowError:
+			if not truncate:
+				raise OverflowError("float value is outside the Java float range")
+			number = -math.inf if value < 0 else math.inf
+		return super().__new__(cls, number)
+
+
+class _JavaDouble(float):
+	def __new__(cls, value=0.0, truncate=False):
+		if isinstance(value, bool) or not isinstance(value, (int, float)):
+			raise TypeError("double value must be numeric")
+		try:
+			number = float(value)
+		except OverflowError:
+			if not truncate:
+				raise OverflowError("double value is outside the Java double range")
+			number = -math.inf if value < 0 else math.inf
+		return super().__new__(cls, number)
+
+
+class _JavaCharacter(str):
+	def __new__(cls, value="\0"):
+		if not isinstance(value, str) or len(value) != 1 or ord(value) > 0xFFFF:
+			raise ValueError("char value must be one UTF-16 code unit")
+		return super().__new__(cls, value)
 
 
 class _JavaByte(int):
-	def __new__(cls, value=0):
+	def __new__(cls, value=0, truncate=False):
 		if isinstance(value, bool) or not isinstance(value, int):
 			raise TypeError("byte value must be an integer")
-		if not -128 <= value <= 127:
-			raise ValueError("byte value must be between -128 and 127")
+		if truncate:
+			value = (value + 128) % 256 - 128
+		elif not -128 <= value <= 127:
+			raise OverflowError("byte value must be between -128 and 127")
 		return super().__new__(cls, value)
 
 
@@ -8331,12 +8392,24 @@ class _JavaVoid:
 		raise TypeError("java.jvoid cannot be instantiated")
 
 
+_JavaBoolean.TYPE = bool
+_JavaByte.TYPE = int
+_JavaByte.MAX_VALUE = (1 << 7) - 1
+_JavaByte.MIN_VALUE = -(1 << 7)
+_JavaShort.TYPE = int
+_JavaShort.MAX_VALUE = (1 << 15) - 1
+_JavaShort.MIN_VALUE = -(1 << 15)
 _JavaInteger.TYPE = int
 _JavaInteger.MAX_VALUE = (1 << 31) - 1
 _JavaInteger.MIN_VALUE = -(1 << 31)
 _JavaLong.TYPE = int
 _JavaLong.MAX_VALUE = (1 << 63) - 1
 _JavaLong.MIN_VALUE = -(1 << 63)
+_JavaFloat.TYPE = float
+_JavaDouble.TYPE = float
+_JavaCharacter.TYPE = str
+_JavaCharacter.MAX_VALUE = "\uffff"
+_JavaCharacter.MIN_VALUE = "\0"
 
 
 def install_modules():
@@ -8598,14 +8671,25 @@ def install_modules():
 	tgnet.TLObject = TLObject
 	tgnet.RequestDelegate = RequestDelegate
 	java = package("java")
+	java.jboolean = _JavaBoolean
+	java.jbyte = _JavaByte
+	java.jshort = _JavaShort
 	java.jint = _JavaInteger
 	java.jlong = _JavaLong
+	java.jfloat = _JavaFloat
+	java.jdouble = _JavaDouble
+	java.jchar = _JavaCharacter
 	java.jvoid = _JavaVoid
 	java_lang = package("java.lang")
 	java.lang = java_lang
 	java_lang.Boolean = _JavaBoolean
+	java_lang.Byte = _JavaByte
+	java_lang.Short = _JavaShort
 	java_lang.Integer = _JavaInteger
 	java_lang.Long = _JavaLong
+	java_lang.Float = _JavaFloat
+	java_lang.Double = _JavaDouble
+	java_lang.Character = _JavaCharacter
 	java_lang.Void = _JavaVoid
 	java_lang.String = _JavaString
 	java_lang.CharSequence = str
