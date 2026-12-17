@@ -4226,6 +4226,39 @@ class _DesktopTextureView(View):
 	def setSurfaceTextureListener(self, listener): self._listener = listener
 
 
+class _DesktopWebSettings:
+	def __init__(self): self.javaScriptEnabled = False; self.domStorageEnabled = False
+	def setJavaScriptEnabled(self, enabled): self.javaScriptEnabled = bool(enabled)
+	def setDomStorageEnabled(self, enabled): self.domStorageEnabled = bool(enabled)
+	def setUserAgentString(self, value): self.userAgentString = str(value)
+
+
+class _DesktopWebViewClient: pass
+class _DesktopWebChromeClient: pass
+
+
+class _DesktopWebView(View):
+	def __init__(self, context=None):
+		super().__init__(context); self._settings = _DesktopWebSettings(); self._url = None; self._history = []; self._client = None; self._destroyed = False
+	def getSettings(self): return self._settings
+	def setWebViewClient(self, client): self._client = client
+	def setWebChromeClient(self, _client): return None
+	def loadUrl(self, url, *_args):
+		self._url = str(url); self._history.append(self._url)
+	def loadDataWithBaseURL(self, base_url, *_args): self.loadUrl(base_url or "about:blank")
+	def getUrl(self): return self._url
+	def reload(self):
+		if self._url is not None: self.loadUrl(self._url)
+	def stopLoading(self): return None
+	def canGoBack(self): return len(self._history) > 1
+	def goBack(self):
+		if self.canGoBack(): self._history.pop(); self._url = self._history[-1]
+	def evaluateJavascript(self, script, callback=None):
+		if callback is not None and callable(getattr(callback, "onReceiveValue", None)): callback.onReceiveValue("null")
+	def clearCache(self, *_args): return None
+	def destroy(self): self._destroyed = True
+
+
 class _AndroidContext:
 	CLIPBOARD_SERVICE = "clipboard"
 	NSD_SERVICE = "servicediscovery"
@@ -11562,6 +11595,10 @@ def install_modules():
 	android.net = android_net
 	android_net.nsd = android_net_nsd
 	android.webkit = android_webkit
+	android_webkit.WebView = _DesktopWebView
+	android_webkit.WebSettings = _DesktopWebSettings
+	android_webkit.WebViewClient = _DesktopWebViewClient
+	android_webkit.WebChromeClient = _DesktopWebChromeClient
 	android.provider = android_provider
 	android_provider.Settings = _DesktopSettings
 	androidx.core = androidx_core

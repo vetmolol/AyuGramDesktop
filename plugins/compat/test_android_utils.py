@@ -324,6 +324,15 @@ class AndroidUtilsTests(unittest.TestCase):
         self.assertEqual(window.getStatusBarColor(), 0xff000001)
         self.assertEqual(window.getNavigationBarColor(), 0xff000002)
 
+    def test_android_webview_navigation_facade(self):
+        from android_telegram import install_modules
+        install_modules()
+        from android.webkit import WebView
+        view = WebView(); view.getSettings().setJavaScriptEnabled(True)
+        view.loadUrl("https://example.test/one"); view.loadUrl("https://example.test/two")
+        self.assertTrue(view.canGoBack()); view.goBack(); self.assertEqual(view.getUrl(), "https://example.test/one")
+        view.evaluateJavascript("1 + 1"); view.destroy()
+
     def test_android_media_format_and_codec_buffers(self):
         from android_telegram import install_modules
         install_modules()
