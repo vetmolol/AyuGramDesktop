@@ -1929,6 +1929,47 @@ class MessagesController:
 		self._users[user_id] = _TLUser(**values)
 		return None
 
+	def deleteMessages(self, messages, randoms=None, encryptedChat=None,
+			dialogId=0, mode=0, revoke=True, channelId=0):
+		if encryptedChat is not None:
+			raise NotImplementedError("Secret chat message deletion is unavailable on Desktop")
+		if randoms:
+			raise NotImplementedError("Deleting unsent messages by random ID is unavailable on Desktop")
+		if isinstance(mode, bool) or not isinstance(mode, int) or mode != 0:
+			raise NotImplementedError("Only regular chat message deletion is supported")
+		if type(revoke) is not bool:
+			raise TypeError("revoke must be a boolean")
+		if (isinstance(dialogId, bool) or not isinstance(dialogId, int)
+				or dialogId == 0):
+			raise ValueError("deleteMessages requires a non-zero dialog id")
+		if (isinstance(channelId, bool) or not isinstance(channelId, int)
+				or channelId < 0):
+			raise ValueError("channelId must be a non-negative integer")
+		ids = list(messages or ())
+		if not 1 <= len(ids) <= 100 or any(
+				isinstance(value, bool) or not isinstance(value, int)
+				or not 1 <= value <= 2147483647 for value in ids):
+			raise ValueError("deleteMessages requires 1 to 100 positive message ids")
+		if not channelId and dialogId < 0:
+			chat = self.getChat(-dialogId)
+			if chat is not None and getattr(chat, "is_channel", False):
+				channelId = chat.id
+		from org.telegram.tgnet import TLRPC
+		from client_utils import RequestCallback, send_request
+		request = None
+		if channelId:
+			channel = self.getInputChannel(channelId)
+			if channel is None:
+				raise ValueError("deleteMessages requires a cached channel with access hash")
+			request = TLRPC.TL_channels_deleteMessages()
+			request.channel = channel
+		else:
+			request = TLRPC.TL_messages_deleteMessages()
+			request.revoke = revoke
+		request.id.addAll(ids)
+		return send_request(request,
+			RequestCallback(lambda _response, _error: None), account=self.account)
+
 	def getChatFull(self, chat_id):
 		chat = self.getChat(chat_id)
 		if chat is None or not getattr(chat, "full_loaded", False):

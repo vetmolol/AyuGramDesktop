@@ -1174,6 +1174,36 @@ class Plugin(BasePlugin):
         self.assertTrue(chat.is_channel)
         self.assertEqual(controller.getInputPeer(-77).kind, "channel")
 
+    def test_messages_controller_delete_messages_uses_rpc_bridge(self):
+        from desktop_effects import collect_effects
+        path = self.plugin("delete_messages_bridge", '''
+from base_plugin import BasePlugin, HookResult
+from client_utils import get_messages_controller
+class Plugin(BasePlugin):
+    def on_plugin_load(self): self.add_on_send_message_hook()
+    def on_send_message_hook(self, account, params):
+        controller = get_messages_controller()
+        controller.deleteMessages([12], None, None, -55, 0, True, 0)
+        controller.deleteMessages([13], None, None, -10077, 0, True, 77)
+        return HookResult()
+''')
+        self.runtime.set_account_context(48, {"chat": {"id": 77,
+            "title": "Channel", "is_channel": True,
+            "access_hash": 123456}})
+        self.runtime.load(path)
+        with collect_effects() as effects:
+            self.runtime.send_message(48, "trigger")
+        self.assertEqual([{key: value for key, value in effect.items()
+            if key != "request_id"} for effect in effects], [
+            {"type": "rpc_request", "account": 48,
+                "method": "messages.deleteMessages", "params": {
+                    "id": [12], "revoke": True}},
+            {"type": "rpc_request", "account": 48,
+                "method": "channels.deleteMessages", "params": {
+                    "channel_id": 77, "access_hash": "123456",
+                    "id": [13]}},
+        ])
+
     def test_upstream_sdk_import_surface_and_account_queue(self):
         path = self.plugin("portable_sdk", '''
 from base_plugin import (BasePlugin, HookResult, HookStrategy, MenuItemData,
