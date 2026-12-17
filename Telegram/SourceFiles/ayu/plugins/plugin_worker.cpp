@@ -4595,12 +4595,66 @@ void ApplyEditMessageEffect(const QJsonObject &effect) {
 			file.type = ::Ui::PreparedFile::Type::File;
 		}
 		file.spoiler = spoilered;
-		const auto thread = not_null<Data::Thread*>(
-			static_cast<Data::Thread*>(item->history().operator->()));
-		auto action = Api::SendAction(thread);
-		action.replaceMediaOf = MsgId(*messageValue);
-		session->api().editMedia(std::move(list), type,
-			std::move(caption), action);
+		const auto accountIndex = [&] {
+			for (const auto &[index, account] : Core::App().domain().accounts()) {
+				if (account && account->maybeSession() == session) {
+					return index;
+				}
+			}
+			return -1;
+		}();
+		if (accountIndex < 0) return;
+		const auto preparedType = file.type;
+		auto preparedCaption = std::move(caption);
+		const auto preparedSpoiler = file.spoiler;
+		const auto preparedTtl = file.ttlSeconds;
+		const auto messageId = MsgId(*messageValue);
+		const auto workingDirectory = cWorkingDir();
+		auto submit = [accountIndex, peer, messageId, type, preparedType,
+			preparedCaption, preparedSpoiler, preparedTtl](
+				::Ui::PreparedList &&prepared) mutable {
+			auto currentSession = static_cast<Main::Session*>(nullptr);
+			for (const auto &[index, account] : Core::App().domain().accounts()) {
+				if (index == accountIndex && account) {
+					currentSession = account->maybeSession();
+					break;
+				}
+			}
+			if (!currentSession || prepared.files.empty()) return;
+			const auto item = currentSession->data().message(peer, messageId);
+			if (!item) return;
+			auto &preparedFile = prepared.files.front();
+			preparedFile.type = preparedType;
+			preparedFile.caption = preparedCaption;
+			preparedFile.spoiler = preparedSpoiler;
+			preparedFile.ttlSeconds = preparedTtl;
+			const auto thread = not_null<Data::Thread*>(
+				static_cast<Data::Thread*>(item->history().operator->()));
+			auto editAction = Api::SendAction(thread);
+			editAction.replaceMediaOf = messageId;
+			currentSession->api().editMedia(std::move(prepared), type,
+				std::move(preparedCaption), editAction);
+		};
+		const auto dispatch = Ayu::Plugins::PrepareOutgoingMedia(
+			workingDirectory,
+			accountIndex,
+			std::move(list),
+			st::sendMediaPreviewSize,
+			session->user()->isPremium(),
+			[submit](bool ok, ::Ui::PreparedList &&prepared) mutable {
+				if (!ok) {
+					qWarning() << "Plugin media hook failed while replacing message media";
+					return;
+				}
+				submit(std::move(prepared));
+			});
+		if (dispatch == Ayu::Plugins::MediaHookDispatch::Queued) {
+			return;
+		} else if (dispatch == Ayu::Plugins::MediaHookDispatch::Failed) {
+			qWarning() << "Could not dispatch plugin media hook while replacing message media";
+			return;
+		}
+		submit(std::move(list));
 	} else {
 		auto entities = TextWithEntities{
 			caption.text,

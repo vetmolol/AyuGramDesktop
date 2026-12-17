@@ -8554,7 +8554,6 @@ bool HistoryWidget::confirmSendingFiles(
 		Ui::PreparedList &&list,
 		const QString &insertTextOnCancel) {
 	if (!list.pluginMediaHooksApplied
-		&& !_editMsgId
 		&& Ayu::Plugins::HasEnabledPlugins(cWorkingDir())
 		&& list.error == Ui::PreparedList::Error::None
 		&& (!list.files.empty() || !list.filesToProcess.empty())) {
@@ -8568,6 +8567,7 @@ bool HistoryWidget::confirmSendingFiles(
 		}
 		const auto history = _history;
 		const auto peer = _peer;
+		const auto editMsgId = _editMsgId;
 		const auto dispatch = Ayu::Plugins::PrepareOutgoingMedia(
 			cWorkingDir(),
 			accountIndex,
@@ -8575,7 +8575,8 @@ bool HistoryWidget::confirmSendingFiles(
 			st::sendMediaPreviewSize,
 			controller()->session().user()->isPremium(),
 			crl::guard(this, [=](bool ok, Ui::PreparedList &&prepared) {
-				if (_history != history || _peer != peer) {
+				if (_history != history || _peer != peer
+					|| _editMsgId != editMsgId) {
 					controller()->showToast(u"Чат изменился. Файлы не отправлены."_q);
 					return;
 				}
@@ -8593,7 +8594,6 @@ bool HistoryWidget::confirmSendingFiles(
 		}
 	}
 	if (!list.pluginMediaHooksApplied
-		&& !_editMsgId
 		&& Ayu::Plugins::HasEnabledPlugins(cWorkingDir())
 		&& list.error == Ui::PreparedList::Error::None
 		&& (!list.files.empty() || !list.filesToProcess.empty())
@@ -8617,6 +8617,7 @@ bool HistoryWidget::confirmSendingFiles(
 		}
 		const auto history = _history;
 		const auto peer = _peer;
+		const auto editMsgId = _editMsgId;
 		auto paths = QStringList();
 		paths.reserve(int(list.files.size() + list.filesToProcess.size()));
 		for (const auto &file : list.files) paths.push_back(file.path);
@@ -8625,7 +8626,8 @@ bool HistoryWidget::confirmSendingFiles(
 		const auto accepted = manager->prepareMediaPaths(accountIndex, paths,
 			u"prepareSendingMedia"_q, crl::guard(this,
 			[=](QJsonObject response) {
-			if (_history != history || _peer != peer) {
+			if (_history != history || _peer != peer
+				|| _editMsgId != editMsgId) {
 				controller()->showToast(u"Чат изменился. Файлы не отправлены."_q);
 				return;
 			}
