@@ -1455,6 +1455,8 @@ QWidget *BuildAlertView(
 		});
 	}
 	widget->setProperty("ayugramViewType", type);
+	widget->setAccessibleName(spec.value(
+		QStringLiteral("content_description")).toString());
 	views.insert(*id, widget);
 	widget->setProperty("ayugramDrawableStyle", PluginDrawableStyle(
 		spec.value(QStringLiteral("background"))));
@@ -1891,6 +1893,10 @@ void UpdateAlertViewEffect(const QJsonObject &effect) {
 	if (!dialogId || !viewId) return;
 	const auto view = AlertDialogViews().value(*dialogId).value(*viewId);
 	if (!view) return;
+	if (effect.contains(QStringLiteral("content_description"))) {
+		view->setAccessibleName(effect.value(
+			QStringLiteral("content_description")).toString());
+	}
 	const auto text = effect.value(QStringLiteral("text"));
 	if (text.isString()) {
 		if (auto edit = qobject_cast<QLineEdit*>(view.data())) {

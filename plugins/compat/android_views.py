@@ -178,6 +178,9 @@ class View:
 		self.view_id = next(_ids)
 		self.android_id = self.NO_ID
 		self._parent = None
+		self._tag = None
+		self._keyed_tags = {}
+		self.content_description = None
 		self.visibility = self.VISIBLE
 		self.enabled = True
 		self.padding = [0, 0, 0, 0]
@@ -246,6 +249,50 @@ class View:
 				if found is not None:
 					return found
 		return None
+
+	def setTag(self, *args):
+		if len(args) == 1:
+			self._tag = args[0]
+		elif len(args) == 2:
+			key, value = args
+			if isinstance(key, bool) or not isinstance(key, int):
+				raise TypeError("Android keyed tag ID must be an integer")
+			if key == 0:
+				raise ValueError("Android keyed tag ID must not be zero")
+			self._keyed_tags[key] = value
+		else:
+			raise TypeError("setTag expects a value or a key and value")
+
+	def getTag(self, *args):
+		if not args:
+			return self._tag
+		if len(args) == 1:
+			key = args[0]
+			if isinstance(key, bool) or not isinstance(key, int):
+				raise TypeError("Android keyed tag ID must be an integer")
+			if key == 0:
+				raise ValueError("Android keyed tag ID must not be zero")
+			return self._keyed_tags.get(key)
+		raise TypeError("getTag accepts at most one key")
+
+	def findViewWithTag(self, tag):
+		if self._tag == tag:
+			return self
+		if isinstance(self, ViewGroup):
+			for child in self.children:
+				found = child.findViewWithTag(tag)
+				if found is not None:
+					return found
+		return None
+
+	def setContentDescription(self, description):
+		if description is not None and not isinstance(description, str):
+			raise TypeError("content description must be text or None")
+		self.content_description = description
+		self._changed(content_description=description)
+
+	def getContentDescription(self):
+		return self.content_description
 
 	def setMinimumWidth(self, width):
 		self.minimum_width = _dimension(width)
@@ -504,6 +551,7 @@ class View:
 		return {"alpha": self.alpha, "scale_x": self.scale_x,
 			"scale_y": self.scale_y, "translation_x": self.translation_x,
 			"translation_y": self.translation_y,
+			"content_description": self.content_description,
 			"background": self._drawable_descriptor(self.background_drawable),
 			"layout_listener": bool(self.layout_change_listeners),
 			"touch_listener": self.touch_listener is not None,

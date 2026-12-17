@@ -109,6 +109,11 @@ class AlertDialogTests(unittest.TestCase):
 		root.setId(100)
 		row.setId(200)
 		label.setId(300)
+		tag_value = object()
+		root.setTag("root")
+		row.setTag(12345, tag_value)
+		label.setTag("target")
+		label.setContentDescription("Accessible label")
 		root.addView(row)
 		row.addView(label)
 		self.assertIs(row.getParent(), root)
@@ -118,6 +123,16 @@ class AlertDialogTests(unittest.TestCase):
 		self.assertIs(root.findViewById(200), row)
 		self.assertIs(root.findViewById(300), label)
 		self.assertIsNone(root.findViewById(999))
+		self.assertIs(root.findViewWithTag("target"), label)
+		self.assertEqual(root.getTag(), "root")
+		self.assertIs(row.getTag(12345), tag_value)
+		self.assertEqual(label.getContentDescription(), "Accessible label")
+		self.assertEqual(label.serialize()["content_description"],
+			"Accessible label")
+		with self.assertRaises(ValueError):
+			label.setTag(0, "invalid")
+		with self.assertRaises(TypeError):
+			label.setContentDescription(object())
 		with self.assertRaisesRegex(ValueError, "already has a parent"):
 			ViewGroup().addView(row)
 		with self.assertRaisesRegex(ValueError, "cannot contain a cycle"):
