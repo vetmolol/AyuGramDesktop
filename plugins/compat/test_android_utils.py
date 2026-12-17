@@ -230,12 +230,41 @@ class AndroidUtilsTests(unittest.TestCase):
             Base64.URL_SAFE | Base64.NO_WRAP | Base64.NO_CLOSE)
         self.assertEqual(decoded.available(), len(encoded))
         buffer = bytearray(32)
+        self.assertTrue(decoded.markSupported())
+        decoded.mark()
         count = decoded.read(buffer, 3, 6)
         self.assertEqual(buffer[3:3 + count], b"binary")
+        decoded.reset()
+        self.assertEqual(decoded.skip(6), 6)
         self.assertEqual(decoded.read(), b" \xffpayload")
         self.assertEqual(decoded.read(buffer), -1)
         decoded.close()
         self.assertFalse(source.closed)
+
+        class OutputTarget:
+            def __init__(self):
+                self.data = bytearray()
+                self.closed = False
+
+            def write(self, data):
+                self.data.extend(data)
+
+            def flush(self):
+                pass
+
+            def close(self):
+                self.closed = True
+
+        wrapped_target = OutputTarget()
+        wrapped = Base64OutputStream(wrapped_target, Base64.DEFAULT)
+        payload = b"z" * 57
+        for byte in payload:
+            wrapped.write(byte)
+            self.assertLessEqual(len(wrapped._pending), 2)
+        wrapped.close()
+        self.assertEqual(bytes(wrapped_target.data),
+            Base64.encode(payload, Base64.DEFAULT))
+        self.assertTrue(wrapped_target.closed)
 
     def test_media_metadata_retriever_reads_metadata_and_preview(self):
         from android_telegram import install_modules, jclass

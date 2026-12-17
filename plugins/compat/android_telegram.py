@@ -6228,6 +6228,49 @@ class _AndroidBase64InputStream:
 		except (AttributeError, OSError):
 			return len(self._decoded)
 
+	def skip(self, count):
+		if isinstance(count, bool) or not isinstance(count, int):
+			raise TypeError("InputStream.skip expects an integer")
+		if count <= 0:
+			return 0
+		buffer = bytearray(min(count, 4096))
+		skipped = 0
+		while skipped < count:
+			read = self.read(buffer, 0, min(len(buffer), count - skipped))
+			if read < 0:
+				break
+			skipped += read
+		return skipped
+
+	def markSupported(self):
+		seekable = getattr(self._stream, "seekable", None)
+		if seekable:
+			return bool(seekable())
+		mark_supported = getattr(self._stream, "markSupported", None)
+		return bool(mark_supported()) if mark_supported else False
+
+	def mark(self, _read_limit=0):
+		if not self.markSupported():
+			self._mark_state = None
+			return
+		if hasattr(self._stream, "tell") and hasattr(self._stream, "seek"):
+			position = self._stream.tell()
+			reset = lambda: self._stream.seek(position)
+		else:
+			self._stream.mark(_read_limit)
+			reset = self._stream.reset
+		self._mark_state = (reset, bytes(self._encoded),
+			bytes(self._decoded), self._eof)
+
+	def reset(self):
+		if not self._mark_state:
+			raise OSError("Base64InputStream has no valid mark")
+		reset, encoded, decoded, eof = self._mark_state
+		reset()
+		self._encoded = bytearray(encoded)
+		self._decoded = bytearray(decoded)
+		self._eof = eof
+
 	def close(self):
 		if not self._closed:
 			self._closed = True
