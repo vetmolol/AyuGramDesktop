@@ -20,6 +20,38 @@ from extera_utils import lifecycle
 
 
 class AndroidUtilsTests(unittest.TestCase):
+    def test_android_view_post_and_remove_callbacks_use_desktop_ui_queue(self):
+        from android_views import View
+
+        callbacks = []
+        class Handle:
+            cancelled = False
+            def cancel(self):
+                self.cancelled = True
+
+        handles = []
+        def schedule(callback, delay=0):
+            callbacks.append((callback, delay))
+            handle = Handle()
+            handles.append(handle)
+            return handle
+
+        class Runnable:
+            calls = 0
+            def run(self):
+                self.calls += 1
+
+        view = View()
+        runnable = Runnable()
+        with patch("android_utils.run_on_ui_thread", side_effect=schedule):
+            self.assertTrue(view.post(runnable))
+            callbacks[0][0]()
+            self.assertEqual(runnable.calls, 1)
+            self.assertTrue(view.postDelayed(runnable, 250))
+            self.assertEqual(callbacks[1][1], 250)
+            view.removeCallbacks(runnable)
+            self.assertTrue(handles[1].cancelled)
+
     def test_android_resources_get_identifier_resolves_registered_names(self):
         from android_telegram import _DesktopActivityContext, install_modules
         install_modules()

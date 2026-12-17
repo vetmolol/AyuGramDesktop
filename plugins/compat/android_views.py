@@ -208,6 +208,7 @@ class View:
 		self.translation_x = 0.0
 		self.translation_y = 0.0
 		self._dialog_builder = None
+		self._ui_handler = None
 
 	def setVisibility(self, visibility):
 		if visibility not in (self.VISIBLE, self.INVISIBLE, self.GONE):
@@ -220,6 +221,22 @@ class View:
 
 	def getContext(self):
 		return self.context
+
+	def _get_ui_handler(self):
+		if self._ui_handler is None:
+			from android_telegram import _DesktopHandler
+			self._ui_handler = _DesktopHandler()
+		return self._ui_handler
+
+	def post(self, runnable):
+		return self._get_ui_handler().post(runnable)
+
+	def postDelayed(self, runnable, delay_millis):
+		return self._get_ui_handler().postDelayed(runnable, delay_millis)
+
+	def removeCallbacks(self, runnable):
+		if self._ui_handler is not None:
+			self._ui_handler.removeCallbacks(runnable)
 
 	def setId(self, view_id):
 		if isinstance(view_id, bool) or not isinstance(view_id, int):
