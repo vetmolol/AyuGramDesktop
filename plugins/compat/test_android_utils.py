@@ -408,6 +408,11 @@ class AndroidUtilsTests(unittest.TestCase):
                     def onFocusChange(self, _view, has_focus):
                         invoked.append(("focus", has_focus))
                 edit.setOnFocusChangeListener(FocusListener())
+                class KeyListener:
+                    def onKey(self, _view, key_code, event):
+                        invoked.append(("key", key_code, event.getAction()))
+                        return event.getAction() == 0
+                edit.setOnKeyListener(KeyListener())
                 root.addView(button)
                 root.addView(checkbox)
                 root.addView(edit)
@@ -455,13 +460,21 @@ class AndroidUtilsTests(unittest.TestCase):
             self.assertEqual(edit.getText(), "hello")
             self.assertTrue(runtime.invoke_pill_view_action(
                 pill_id, edit.view_id, "focus", True)["invoked"])
+            key_event = {"action": 0, "key": ord("A"), "text": "A"}
+            self.assertEqual(runtime.invoke_pill_view_action(
+                pill_id, edit.view_id, "key", key_event),
+                {"invoked": True, "handled": True})
+            key_event["action"] = 1
+            self.assertEqual(runtime.invoke_pill_view_action(
+                pill_id, edit.view_id, "key", key_event),
+                {"invoked": True, "handled": False})
             self.assertEqual(invoked[:2], ["view_click", ("checked", True)])
             self.assertEqual(runtime.invoke_pill_view_action(
                 pill_id, 999999, "click"), {"invoked": False})
             self.assertEqual(runtime.invoke_pill(pill_id),
                 {"invoked": True, "handled": True})
             self.assertEqual(invoked, ["view_click", ("checked", True),
-                ("focus", True), "click"])
+                ("focus", True), ("key", 29, 0), ("key", 29, 1), "click"])
             self.assertEqual(runtime.invoke_pill(pill_id, "long_click"),
                 {"invoked": True, "handled": True})
         finally:
