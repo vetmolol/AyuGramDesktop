@@ -4174,6 +4174,31 @@ class _DesktopFile:
 		return self.getAbsolutePath()
 
 
+class _DesktopPackageManager:
+	PERMISSION_GRANTED = 0
+	PERMISSION_DENIED = -1
+	GET_PERMISSIONS = 0x00001000
+	@staticmethod
+	def checkPermission(_permission, _package_name): return _DesktopPackageManager.PERMISSION_DENIED
+	def getPackageInfo(self, package_name, *_args): return SimpleNamespace(packageName=str(package_name), requestedPermissions=[])
+	def hasSystemFeature(self, _feature): return False
+
+
+class _DesktopManifest:
+	permission = SimpleNamespace(
+		INTERNET="android.permission.INTERNET",
+		ACCESS_NETWORK_STATE="android.permission.ACCESS_NETWORK_STATE",
+		ACCESS_FINE_LOCATION="android.permission.ACCESS_FINE_LOCATION",
+		ACCESS_COARSE_LOCATION="android.permission.ACCESS_COARSE_LOCATION",
+		POST_NOTIFICATIONS="android.permission.POST_NOTIFICATIONS",
+		CAMERA="android.permission.CAMERA",
+		RECORD_AUDIO="android.permission.RECORD_AUDIO",
+		READ_EXTERNAL_STORAGE="android.permission.READ_EXTERNAL_STORAGE",
+		WRITE_EXTERNAL_STORAGE="android.permission.WRITE_EXTERNAL_STORAGE",
+		VIBRATE="android.permission.VIBRATE",
+	)
+
+
 class _DesktopSettingsStore:
 	_values = {}
 	@classmethod
@@ -4379,6 +4404,11 @@ class _AndroidContext:
 
 	def getPackageName(self):
 		return "org.telegram.messenger"
+
+	def getPackageManager(self): return _DesktopPackageManager()
+	def getContentResolver(self): return self
+	def checkSelfPermission(self, permission): return _DesktopPackageManager.checkPermission(permission, self.getPackageName())
+	def checkCallingOrSelfPermission(self, permission): return self.checkSelfPermission(permission)
 
 	def getTheme(self):
 		return _DesktopTheme()
@@ -7845,6 +7875,8 @@ class _DesktopApplication:
 class _DesktopActivity(_DesktopApplication):
 	RESULT_OK = -1
 	RESULT_CANCELED = 0
+	PERMISSION_GRANTED = 0
+	PERMISSION_DENIED = -1
 	def __init__(self): self._content_view = None; self._finishing = False; self._fragment_manager = None; self._window = _DesktopWindow()
 	def onCreate(self, *_args): return None
 	def onStart(self): return None
@@ -7861,6 +7893,9 @@ class _DesktopActivity(_DesktopApplication):
 	def getApplication(self): return self
 	def getApplicationContext(self): return self
 	def getWindow(self): return self._window
+	def checkSelfPermission(self, permission): return _DesktopPackageManager.checkPermission(permission, self.getPackageName())
+	def requestPermissions(self, permissions, request_code): self._last_permission_request = (list(permissions), int(request_code))
+	def shouldShowRequestPermissionRationale(self, _permission): return False
 	def getFragmentManager(self):
 		if self._fragment_manager is None: self._fragment_manager = _DesktopFragmentManager(self)
 		return self._fragment_manager
@@ -11617,7 +11652,14 @@ def install_modules():
 	java_nio.ByteBuffer = _DesktopByteBuffer
 	android = package("android")
 	android_app = package("android.app")
+	android_pm = package("android.content.pm")
 	android.R = _DesktopResourceTable("android")
+	android.Manifest = _DesktopManifest
+	android.content = package("android.content")
+	android_content = android.content
+	android_content.pm = android_pm
+	android_pm.PackageManager = _DesktopPackageManager
+	android_pm.ApplicationInfo = SimpleNamespace
 	android.app = android_app
 	android_app.Activity = _DesktopActivity
 	android_app.Fragment = _DesktopFragment
@@ -11651,6 +11693,7 @@ def install_modules():
 	android_view_animation = package("android.view.animation")
 	android_util = package("android.util")
 	android_content = package("android.content")
+	android_content.pm = android_pm
 	android_content_res = package("android.content.res")
 	android_text = package("android.text")
 	android_text_style = package("android.text.style")
@@ -11982,7 +12025,7 @@ def install_modules():
 		"org.telegram.ui.Stories.recorder", "org.telegram.ui.ActionBar", "java", "java.lang",
 		"java.util", "java.io", "java.net",
 		"java.chaquopy", "java.chaquopy.dynamic_proxy", "java.nio",
-		"android", "android.app", "android.graphics", "android.graphics.drawable",
+		"android", "android.app", "android.content.pm", "android.graphics", "android.graphics.drawable",
 		"android.media", "android.os",
 		"android.widget", "android.view", "android.util", "android.content",
 		"android.content.res", "android.text", "android.text.style", "android.provider", "android.location",

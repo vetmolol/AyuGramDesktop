@@ -378,6 +378,20 @@ class AndroidUtilsTests(unittest.TestCase):
                 "Ethernet": SimpleNamespace(isup=True)}):
             self.assertTrue(manager.getActiveNetworkInfo().isConnected())
 
+    def test_android_permission_checks_default_to_denied(self):
+        from android_telegram import install_modules
+        install_modules()
+        from android import Manifest
+        from android.app import Activity
+        from android.content import Context
+        from android.content.pm import PackageManager
+        permission = Manifest.permission.ACCESS_FINE_LOCATION
+        context = Context(); activity = Activity()
+        self.assertEqual(context.checkSelfPermission(permission), PackageManager.PERMISSION_DENIED)
+        self.assertEqual(activity.checkSelfPermission(permission), PackageManager.PERMISSION_DENIED)
+        activity.requestPermissions([permission], 42)
+        self.assertEqual(activity._last_permission_request, ([permission], 42))
+
     def test_android_media_format_and_codec_buffers(self):
         from android_telegram import install_modules
         install_modules()
