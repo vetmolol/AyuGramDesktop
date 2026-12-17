@@ -334,6 +334,11 @@ class BasePlugin:
         self._send_hook_priority = priority
 
     def add_menu_item(self, menu_item_data):
+        # Match exteraGram's BasePlugin guard. The SDK treats an unavailable
+        # plugin or an empty descriptor as a no-op and returns None.
+        if (not self.id or getattr(self, "error_message", None)
+                or not menu_item_data):
+            return None
         if not isinstance(menu_item_data, MenuItemData):
             raise TypeError("menu_item_data must be a MenuItemData")
         if not isinstance(menu_item_data.menu_type, MenuItemType):
@@ -364,7 +369,8 @@ class BasePlugin:
         return item_id
 
     def remove_menu_item(self, item_id):
-        if not isinstance(item_id, str) or not item_id:
+        if (not self.id or not isinstance(item_id, str) or not item_id
+                or getattr(self, "error_message", None)):
             return False
         return self._registered_menu_items.pop(item_id, None) is not None
 

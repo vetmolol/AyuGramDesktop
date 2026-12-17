@@ -3807,6 +3807,25 @@ class Plugin(BasePlugin):
         self.assertFalse(plugin.remove_menu_item("export"))
         self.assertEqual(self.runtime.menu_items(), [])
 
+    def test_menu_registration_matches_sdk_unavailable_plugin_guards(self):
+        from base_plugin import BasePlugin, MenuItemData, MenuItemType
+
+        plugin = BasePlugin()
+        self.assertIsNone(plugin.add_menu_item(None))
+        item = MenuItemData(MenuItemType.CHAT_ACTION_MENU, "Item", lambda _: None)
+        self.assertIsNone(plugin.add_menu_item(item))
+        self.assertFalse(plugin.remove_menu_item("missing"))
+
+        plugin.id = "menu_guard"
+        plugin.error_message = "plugin failed"
+        self.assertIsNone(plugin.add_menu_item(item))
+        self.assertFalse(plugin.remove_menu_item("missing"))
+
+        plugin.error_message = None
+        item_id = plugin.add_menu_item(item)
+        self.assertTrue(item_id)
+        self.assertTrue(plugin.remove_menu_item(item_id))
+
     def test_menu_callback_scopes_account_and_active_peer_for_android_helpers(self):
         path = self.plugin("menu_peer_scope", '''
 from base_plugin import BasePlugin, MenuItemData, MenuItemType
