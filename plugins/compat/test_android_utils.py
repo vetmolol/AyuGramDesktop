@@ -346,11 +346,13 @@ class AndroidUtilsTests(unittest.TestCase):
         from androidx.media3.common import MediaItem, MimeTypes
         from androidx.media3.exoplayer import ExoPlayer
 
-        item = MediaItem.Builder().setUri("file:///preview.av1").build()
+        item = MediaItem.Builder().setUri("file:///preview.av1").setMimeType(MimeTypes.VIDEO_AV1).build()
         self.assertEqual(MimeTypes.VIDEO_AV1, "video/av01")
         player = ExoPlayer.Builder(None).build()
         player.setMediaItem(item); player.prepare()
         self.assertEqual(player.getPlaybackState(), player.STATE_READY)
+        surface = object(); player.setVideoSurface(surface); player.clearVideoSurface(surface)
+        player.setVideoSurfaceView(surface); player.clearVideoSurfaceView(surface)
         player.play(); self.assertTrue(player.isPlaying())
         player.pause(); self.assertFalse(player.isPlaying())
         player.release()

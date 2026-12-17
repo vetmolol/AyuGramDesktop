@@ -7532,14 +7532,15 @@ class _DesktopAudioManager:
 
 
 class _Media3MediaItem:
-	def __init__(self, uri=None, media_id=None): self.uri, self.mediaId = uri, media_id or str(uri or "")
+	def __init__(self, uri=None, media_id=None, mime_type=None): self.uri, self.mediaId, self.mimeType = uri, media_id or str(uri or ""), mime_type
 	@classmethod
 	def fromUri(cls, uri): return cls(str(uri))
 	class Builder:
-		def __init__(self): self._uri = None; self._id = None
+		def __init__(self): self._uri = None; self._id = None; self._mime = None
 		def setUri(self, uri): self._uri = str(uri); return self
 		def setMediaId(self, media_id): self._id = str(media_id); return self
-		def build(self): return _Media3MediaItem(self._uri, self._id)
+		def setMimeType(self, mime_type): self._mime = str(mime_type); return self
+		def build(self): return _Media3MediaItem(self._uri, self._id, self._mime)
 
 
 class _Media3Format:
@@ -7563,7 +7564,7 @@ class _Media3Player:
 
 
 class _DesktopExoPlayer(_Media3Player):
-	def __init__(self): self.mediaItems = []; self.currentMediaItem = None; self._state = self.STATE_IDLE; self._playing = False; self._listeners = []
+	def __init__(self): self.mediaItems = []; self.currentMediaItem = None; self._state = self.STATE_IDLE; self._playing = False; self._listeners = []; self._surface = None
 	class Builder:
 		def __init__(self, *_args): pass
 		def build(self): return _DesktopExoPlayer()
@@ -7580,6 +7581,13 @@ class _DesktopExoPlayer(_Media3Player):
 	def isPlaying(self): return self._playing
 	def getPlaybackState(self): return self._state
 	def getCurrentMediaItem(self): return self.currentMediaItem
+	def setVideoSurface(self, surface): self._surface = surface
+	def clearVideoSurface(self, surface=None):
+		if surface is None or surface is self._surface: self._surface = None
+	def setVideoSurfaceView(self, view): self._surface = view
+	def clearVideoSurfaceView(self, view): self.clearVideoSurface(view)
+	def setVideoTextureView(self, view): self._surface = view
+	def clearVideoTextureView(self, view): self.clearVideoSurface(view)
 
 
 class _DesktopViewTreeObserver:
