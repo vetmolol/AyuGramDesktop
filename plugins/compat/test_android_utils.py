@@ -328,6 +328,18 @@ class AndroidUtilsTests(unittest.TestCase):
         self.assertEqual(len(codec.getOutputBuffer(0).array()), info.size)
         codec.release()
 
+    def test_java_nio_byte_buffer_round_trip(self):
+        from android_telegram import install_modules
+        install_modules()
+        from java.nio import ByteBuffer
+
+        wrapped = ByteBuffer.wrap(b"abc")
+        self.assertEqual(wrapped.remaining(), 3)
+        self.assertEqual(wrapped.get(bytearray(3)), bytearray(b"abc"))
+        allocated = ByteBuffer.allocate(4)
+        allocated.put(b"xy").flip()
+        self.assertEqual(allocated.array(), b"xy\0\0")
+
     def test_android_intent_extras_use_bundle_semantics(self):
         from android_telegram import install_modules
         install_modules()

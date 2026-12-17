@@ -7364,6 +7364,9 @@ class _DesktopByteBuffer:
 	def __init__(self, capacity=0): self._data = bytearray(int(capacity)); self._position = 0; self._limit = len(self._data)
 	@classmethod
 	def allocate(cls, capacity): return cls(capacity)
+	@classmethod
+	def wrap(cls, value):
+		buffer = cls(len(value)); buffer.put(value); buffer.flip(); return buffer
 	def capacity(self): return len(self._data)
 	def position(self, value=None):
 		if value is None: return self._position
@@ -7386,7 +7389,7 @@ class _DesktopByteBuffer:
 			if self._position >= self._limit: raise IndexError("ByteBuffer exhausted")
 			value = self._data[self._position]; self._position += 1; return value
 		count = min(len(target), self.remaining()); target[:count] = self._data[self._position:self._position + count]; self._position += count; return target
-	def array(self): return bytes(self._data[:self._limit])
+	def array(self): return bytes(self._data)
 
 
 class _DesktopMediaFormat(_AndroidBundle):
@@ -11176,6 +11179,9 @@ def install_modules():
 	java_net.URL = _DesktopUrl
 	java_net.URI = _DesktopUri
 	java_net.HttpURLConnection = _DesktopHttpConnection
+	java_nio = package("java.nio")
+	java.nio = java_nio
+	java_nio.ByteBuffer = _DesktopByteBuffer
 	android = package("android")
 	android.R = _DesktopResourceTable("android")
 	android_os = package("android.os")
