@@ -4200,6 +4200,32 @@ class _DesktopSettings:
 	Global = _DesktopSettingsStore
 
 
+class _DesktopSurface:
+	def __init__(self, source=None): self.source = source; self._released = False
+	def release(self): self._released = True
+	def isValid(self): return not self._released
+
+
+class _DesktopSurfaceHolder:
+	def __init__(self): self._surface = _DesktopSurface(self); self._callbacks = []
+	def getSurface(self): return self._surface
+	def addCallback(self, callback):
+		if callback not in self._callbacks: self._callbacks.append(callback)
+	def removeCallback(self, callback):
+		if callback in self._callbacks: self._callbacks.remove(callback)
+
+
+class _DesktopSurfaceView(View):
+	def __init__(self, context=None): super().__init__(context); self._holder = _DesktopSurfaceHolder()
+	def getHolder(self): return self._holder
+
+
+class _DesktopTextureView(View):
+	def __init__(self, context=None): super().__init__(context); self._surface_texture = object(); self._listener = None
+	def getSurfaceTexture(self): return self._surface_texture
+	def setSurfaceTextureListener(self, listener): self._listener = listener
+
+
 class _AndroidContext:
 	CLIPBOARD_SERVICE = "clipboard"
 	NSD_SERVICE = "servicediscovery"
@@ -11492,6 +11518,10 @@ def install_modules():
 	android_animation.ObjectAnimator = _DesktopObjectAnimator
 	android_animation.AnimatorSet = _DesktopAnimatorSet
 	android.view = android_view
+	android_view.Surface = _DesktopSurface
+	android_view.SurfaceHolder = _DesktopSurfaceHolder
+	android_view.SurfaceView = _DesktopSurfaceView
+	android_view.TextureView = _DesktopTextureView
 	android_view.inputmethod = android_view_inputmethod
 	android_view.animation = android_view_animation
 	android_view_animation.DecelerateInterpolator = _DesktopDecelerateInterpolator

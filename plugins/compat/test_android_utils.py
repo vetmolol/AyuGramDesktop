@@ -302,6 +302,15 @@ class AndroidUtilsTests(unittest.TestCase):
         self.assertEqual(drawable.getAlpha(), 128)
         self.assertEqual(canvas.operations[0][0], "color")
 
+    def test_android_surface_view_and_texture_facades(self):
+        from android_telegram import install_modules
+        install_modules()
+        from android.view import Surface, SurfaceView, TextureView
+
+        surface_view = SurfaceView(); surface = surface_view.getHolder().getSurface()
+        self.assertTrue(surface.isValid()); self.assertIsInstance(surface, Surface)
+        texture_view = TextureView(); self.assertIsNotNone(texture_view.getSurfaceTexture())
+
     def test_android_media_format_and_codec_buffers(self):
         from android_telegram import install_modules
         install_modules()
