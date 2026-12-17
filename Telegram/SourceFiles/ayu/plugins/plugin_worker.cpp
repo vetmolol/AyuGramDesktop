@@ -73,7 +73,10 @@
 #include <QtWidgets/QScrollArea>
 #include <QtWidgets/QScrollBar>
 #include <QtWidgets/QApplication>
+#include <QtGui/QPainter>
+#include <QtGui/QTransform>
 #include <QtWidgets/QGraphicsOpacityEffect>
+#include <QtWidgets/QGraphicsEffect>
 #include <QtWidgets/QStyle>
 #include <QtWidgets/QWidget>
 #include <QtWidgets/QBoxLayout>
@@ -1199,16 +1202,88 @@ void ApplyPluginVisibility(QWidget *widget, qint64 visibility) {
 	widget->setVisible(visibility == 0);
 }
 
+class PluginViewTransformEffect final : public QGraphicsEffect {
+public:
+	explicit PluginViewTransformEffect(QObject *parent)
+	: QGraphicsEffect(parent) {
+	}
+
+	void setTransform(qreal scaleX, qreal scaleY,
+		qreal translationX, qreal translationY) {
+		_scaleX = scaleX;
+		_scaleY = scaleY;
+		_translationX = translationX;
+		_translationY = translationY;
+		updateBoundingRect();
+		update();
+	}
+
+	void setOpacity(qreal opacity) {
+		_opacity = qBound(0., opacity, 1.);
+		update();
+	}
+
+protected:
+	QRectF boundingRectFor(const QRectF &rect) const override {
+		auto result = QTransform().translate(_translationX, _translationY)
+			.scale(_scaleX, _scaleY).mapRect(rect);
+		return result.united(rect);
+	}
+
+	void draw(QPainter *painter) override {
+		painter->save();
+		painter->setOpacity(painter->opacity() * _opacity);
+		painter->translate(_translationX, _translationY);
+		const auto bounds = sourceBoundingRect(Qt::LogicalCoordinates);
+		painter->translate(bounds.width() * (1. - _scaleX) / 2.,
+			bounds.height() * (1. - _scaleY) / 2.);
+		painter->scale(_scaleX, _scaleY);
+		drawSource(painter);
+		painter->restore();
+	}
+
+private:
+	qreal _scaleX = 1.;
+	qreal _scaleY = 1.;
+	qreal _translationX = 0.;
+	qreal _translationY = 0.;
+	qreal _opacity = 1.;
+};
+
+PluginViewTransformEffect *EnsurePluginViewEffect(QWidget *widget) {
+	if (auto effect = dynamic_cast<PluginViewTransformEffect*>(
+			widget->graphicsEffect())) {
+		return effect;
+	}
+	auto effect = new PluginViewTransformEffect(widget);
+	widget->setGraphicsEffect(effect);
+	return effect;
+}
+
 void ApplyAlertViewOpacity(QWidget *widget, const QJsonValue &value) {
 	if (!value.isDouble()) return;
 	const auto opacity = value.toDouble();
 	if (!std::isfinite(opacity)) return;
-	auto effect = qobject_cast<QGraphicsOpacityEffect*>(widget->graphicsEffect());
-	if (!effect) {
-		effect = new QGraphicsOpacityEffect(widget);
-		widget->setGraphicsEffect(effect);
-	}
-	effect->setOpacity(qBound(0., opacity, 1.));
+	EnsurePluginViewEffect(widget)->setOpacity(opacity);
+}
+
+void ApplyAlertViewTransform(QWidget *widget, const QJsonObject &values) {
+	const auto read = [&](const QString &name, double fallback) {
+		const auto value = values.value(name);
+		if (!value.isDouble()) return fallback;
+		const auto number = value.toDouble();
+		return std::isfinite(number) ? number : fallback;
+	};
+	const auto scaleX = read(QStringLiteral("scale_x"), 1.);
+	const auto scaleY = read(QStringLiteral("scale_y"), 1.);
+	const auto translationX = read(QStringLiteral("translation_x"), 0.);
+	const auto translationY = read(QStringLiteral("translation_y"), 0.);
+	widget->setProperty("ayugramScaleX", scaleX);
+	widget->setProperty("ayugramScaleY", scaleY);
+	widget->setProperty("ayugramTranslationX", translationX);
+	widget->setProperty("ayugramTranslationY", translationY);
+	EnsurePluginViewEffect(widget)->setTransform(scaleX, scaleY,
+		translationX, translationY);
 }
 
 QWidget *BuildAlertView(
@@ -1468,7 +1543,14 @@ QWidget *BuildAlertView(
 		});
 	}
 	widget->setProperty("ayugramViewType", type);
-	ApplyAlertViewOpacity(widget, spec.value(QStringLiteral("alpha")));
+	if (spec.contains(QStringLiteral("scale_x"))
+		|| spec.contains(QStringLiteral("scale_y"))
+		|| spec.contains(QStringLiteral("translation_x"))
+		|| spec.contains(QStringLiteral("translation_y"))) {
+		ApplyAlertViewTransform(widget, spec);
+	} else {
+		ApplyAlertViewOpacity(widget, spec.value(QStringLiteral("alpha")));
+	}
 	widget->setAccessibleName(spec.value(
 		QStringLiteral("content_description")).toString());
 	views.insert(*id, widget);
@@ -1907,7 +1989,14 @@ void UpdateAlertViewEffect(const QJsonObject &effect) {
 	if (!dialogId || !viewId) return;
 	const auto view = AlertDialogViews().value(*dialogId).value(*viewId);
 	if (!view) return;
-	ApplyAlertViewOpacity(view, effect.value(QStringLiteral("alpha")));
+	if (effect.contains(QStringLiteral("scale_x"))
+		|| effect.contains(QStringLiteral("scale_y"))
+		|| effect.contains(QStringLiteral("translation_x"))
+		|| effect.contains(QStringLiteral("translation_y"))) {
+		ApplyAlertViewTransform(view, effect);
+	} else {
+		ApplyAlertViewOpacity(view, effect.value(QStringLiteral("alpha")));
+	}
 	if (effect.contains(QStringLiteral("content_description"))) {
 		const auto description = effect.value(
 			QStringLiteral("content_description"));
