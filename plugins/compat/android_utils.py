@@ -1,18 +1,22 @@
 """Small desktop implementations of exteraGram's platform-neutral helpers."""
 
-import logging
 import math
 import uuid
 from concurrent.futures import Future
 from threading import RLock
 
-_logger = logging.getLogger("ayugram.plugin")
 _ui_callbacks = {}
 _ui_callbacks_lock = RLock()
 
 
 def log(*values):
-	_logger.info(" ".join(map(str, values)))
+	from log_utils import LogLevel, get_logger
+	logger = get_logger()
+	for value in values:
+		if value is None or isinstance(value, (bool, int, float, str)):
+			logger.debug("%s", value)
+		else:
+			logger.dump(value, level=LogLevel.DEBUG)
 
 
 def copy_to_clipboard(text):

@@ -1504,7 +1504,7 @@ class AndroidUtilsTests(unittest.TestCase):
         self.assertTrue(OnLongClickListener(lambda _view: 1).onLongClick("view"))
         with self.assertRaises(TypeError):
             OnClickListener(None)
-        with self.assertLogs("ayugram.plugin", level="INFO"):
+        with self.assertLogs("ayugram.plugin.external", level="DEBUG"):
             self.assertFalse(OnLongClickListener(
                 lambda _view: (_ for _ in ()).throw(ValueError("bad")))
                 .onLongClick("view"))

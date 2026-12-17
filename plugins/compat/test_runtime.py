@@ -354,6 +354,30 @@ class SelfImport(BasePlugin):
             if sys.modules.get("self_import") is alias:
                 sys.modules.pop("self_import", None)
 
+    def test_android_utils_legacy_log_is_plugin_scoped_and_dumps_objects(self):
+        path = self.plugin("legacy_android_log", """
+class LegacyAndroidLog(BasePlugin):
+    pass
+""")
+        self.runtime.load(path)
+        plugin = self.runtime._plugins["legacy_android_log"][0]
+        records = []
+        plugin.logger.add_handler(records.append)
+
+        from android_utils import log
+        from log_utils import LogLevel
+        from runtime import _plugin_scope
+        with _plugin_scope(plugin):
+            log("plain text", {"message_id": 42})
+
+        self.assertEqual(len(records), 2)
+        self.assertTrue(all(item.level == LogLevel.DEBUG for item in records))
+        self.assertTrue(all(item.tag == "plugin.legacy_android_log"
+            for item in records))
+        self.assertEqual(records[0].message, "plain text")
+        self.assertIn("message_id", records[1].message)
+        self.assertIn("42", records[1].message)
+
     def test_failed_plugin_load_restores_module_id_alias(self):
         import sys
         import types
