@@ -145,6 +145,7 @@ def delete_file(path):
 
 class FilesController:
 	"""Register callbacks for files opened from supported Desktop contexts."""
+	DIRECT_FILE_ICONS = False
 	SUPPORT_ICONS = False
 	_extension_owners = {}
 

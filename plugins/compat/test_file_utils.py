@@ -60,6 +60,7 @@ class FileUtilsTests(unittest.TestCase):
 
 	def test_file_controller_can_be_imported_but_rejects_android_dispatch(self):
 		controller = file_utils.FilesController
+		self.assertFalse(controller.DIRECT_FILE_ICONS)
 		self.assertFalse(controller.SUPPORT_ICONS)
 		self.assertEqual(controller.Place.ChatActivity, "chat_activity")
 
