@@ -311,7 +311,14 @@ class Asset:
 				request, timeout=_REMOTE_ASSET_TIMEOUT_SECONDS)
 		except HTTPError as error:
 			if error.code in {301, 302, 303, 307, 308}:
-				error.close()
+				# HTTPError may be constructed without a response body by a
+				# custom opener. Its inherited close() then raises while
+				# cleaning up an absent file pointer, masking the redirect
+				# rejection that callers are expected to handle.
+				try:
+					error.close()
+				except (AttributeError, KeyError, OSError):
+					pass
 				raise ValueError("unsafe Elyx asset redirect") from error
 			raise
 		with response:
