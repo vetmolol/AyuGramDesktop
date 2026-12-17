@@ -529,7 +529,8 @@ class Plugin(BasePlugin):
         chat = SimpleNamespace(is_channel=False)
         self.assertTrue(ChatObject.isChannel(chat))
         self.assertTrue(plugin.get_setting("after"))
-        self.assertTrue(plugin.unhook_partial(plugin.partial))
+        self.assertTrue(plugin.partial.unhook())
+        self.assertFalse(plugin.partial.unhook())
         self.assertFalse(ChatObject.isChannel(chat))
         self.assertEqual(len(plugin._partial_hook_handles), 0)
 
@@ -549,7 +550,8 @@ class Plugin(BasePlugin):
 ''')
         self.assertEqual(plugin.choose(True), 1)
         self.assertEqual(plugin.choose(False), 102)
-        self.assertTrue(plugin.unhook_partial(plugin.partial))
+        self.assertTrue(plugin.partial.unhook())
+        self.assertFalse(plugin.partial.unhook())
         self.assertEqual(plugin.choose(False), 2)
 
     def test_call_site_partial_hook_is_scoped_to_caller_method(self):
@@ -571,7 +573,8 @@ class Plugin(BasePlugin):
         chat = SimpleNamespace(is_channel=False)
         self.assertTrue(plugin.invoke_channel_check(chat))
         self.assertFalse(ChatObject.isChannel(chat))
-        self.assertTrue(plugin.unhook_partial(plugin.partial))
+        self.assertTrue(plugin.partial.unhook())
+        self.assertFalse(plugin.partial.unhook())
         self.assertFalse(plugin.invoke_channel_check(chat))
 
     def test_call_site_occurrence_and_partial_chain_context(self):
@@ -599,7 +602,8 @@ class Plugin(BasePlugin):
         self.assertEqual(plugin.invoke_twice(chat), (False, True))
         self.assertEqual(plugin.get_setting("partial_context"),
             [True, True, True, False])
-        self.assertTrue(plugin.unhook_partial(plugin.partial))
+        self.assertTrue(plugin.partial.unhook())
+        self.assertFalse(plugin.partial.unhook())
         self.assertEqual(plugin.invoke_twice(chat), (False, False))
 
     def test_partial_chain_can_throw_to_desktop_caller(self):
@@ -673,7 +677,8 @@ class Plugin(BasePlugin):
         self.assertEqual(plugin.target.read_twice(), 20)
         self.assertTrue(plugin.get_setting("partial_caller"))
         self.assertEqual(plugin.target.value, 5)
-        self.assertTrue(plugin.unhook_partial(plugin.partial))
+        self.assertTrue(plugin.partial.unhook())
+        self.assertFalse(plugin.partial.unhook())
         self.assertEqual(plugin.target.read_twice(), 10)
 
     def test_string_constant_partial_hook_and_unload_restore_source(self):
@@ -694,7 +699,8 @@ class Plugin(BasePlugin):
             plugin.hook_string_constant(
                 MethodReference(type(plugin), "format_count"),
                 "K", lambda chain: chain.proceed("x"), occurrence=1)
-        self.assertTrue(plugin.unhook_partial(plugin.partial))
+        self.assertTrue(plugin.partial.unhook())
+        self.assertFalse(plugin.partial.unhook())
         self.assertEqual(plugin.format_count(12), "12K")
 
     def test_hook_load_failure_restores_patched_method(self):
