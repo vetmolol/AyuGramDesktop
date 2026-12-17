@@ -7596,6 +7596,67 @@ class _DesktopViewTreeObserver:
 	OnScrollChangedListener = _ViewTreeScrollChangedListener
 
 
+class _DesktopApplication:
+	def getApplicationContext(self): return self
+	def getPackageName(self): return "org.telegram.messenger"
+
+
+class _DesktopActivity(_DesktopApplication):
+	RESULT_OK = -1
+	RESULT_CANCELED = 0
+	def __init__(self): self._content_view = None; self._finishing = False
+	def onCreate(self, *_args): return None
+	def onStart(self): return None
+	def onResume(self): return None
+	def onPause(self): return None
+	def onStop(self): return None
+	def onDestroy(self): return None
+	def setContentView(self, view): self._content_view = view
+	def getContentView(self): return self._content_view
+	def findViewById(self, view_id): return self._content_view.findViewById(view_id) if self._content_view is not None else None
+	def finish(self): self._finishing = True
+	def isFinishing(self): return self._finishing
+	def isDestroyed(self): return self._finishing
+	def getApplication(self): return self
+	def getApplicationContext(self): return self
+
+
+class _DesktopDialog:
+	def __init__(self, *_args): self._showing = False; self._content = None
+	def setContentView(self, view): self._content = view
+	def show(self): self._showing = True
+	def dismiss(self): self._showing = False
+	def cancel(self): self.dismiss()
+	def isShowing(self): return self._showing
+	def getWindow(self): return None
+
+
+class _DesktopService(_DesktopApplication):
+	START_STICKY = 1
+	START_NOT_STICKY = 2
+	def onStartCommand(self, *_args): return self.START_NOT_STICKY
+	def stopSelf(self): return None
+
+
+class _DesktopNotification:
+	class Builder:
+		def __init__(self, *_args): self.values = {}
+		def setContentTitle(self, value): self.values["title"] = str(value); return self
+		def setContentText(self, value): self.values["text"] = str(value); return self
+		def setSmallIcon(self, value): self.values["icon"] = value; return self
+		def build(self): return _DesktopNotification(self.values)
+	def __init__(self, values=None): self.values = values or {}
+
+
+class _DesktopPendingIntent:
+	FLAG_UPDATE_CURRENT = 0x08000000
+	FLAG_IMMUTABLE = 0x04000000
+	@classmethod
+	def getActivity(cls, *_args): return cls()
+	@classmethod
+	def getService(cls, *_args): return cls()
+
+
 class _DesktopRecyclerListView:
 	"""Callback interface subset used by Telegram RecyclerListView plugins."""
 	OnItemClickListener = _RecyclerListViewOnItemClickListener
@@ -11242,7 +11303,15 @@ def install_modules():
 	java.nio = java_nio
 	java_nio.ByteBuffer = _DesktopByteBuffer
 	android = package("android")
+	android_app = package("android.app")
 	android.R = _DesktopResourceTable("android")
+	android.app = android_app
+	android_app.Activity = _DesktopActivity
+	android_app.Application = _DesktopApplication
+	android_app.Dialog = _DesktopDialog
+	android_app.Service = _DesktopService
+	android_app.Notification = _DesktopNotification
+	android_app.PendingIntent = _DesktopPendingIntent
 	android_os = package("android.os")
 	android.os = android_os
 	android_os.Handler = _DesktopHandler
@@ -11554,7 +11623,7 @@ def install_modules():
 		"org.telegram.ui.Stories.recorder", "org.telegram.ui.ActionBar", "java", "java.lang",
 		"java.util", "java.io", "java.net",
 		"java.chaquopy", "java.chaquopy.dynamic_proxy", "java.nio",
-		"android", "android.graphics", "android.graphics.drawable",
+		"android", "android.app", "android.graphics", "android.graphics.drawable",
 		"android.media", "android.os",
 		"android.widget", "android.view", "android.util", "android.content",
 		"android.content.res", "android.text", "android.text.style",

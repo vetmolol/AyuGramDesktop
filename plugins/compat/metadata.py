@@ -67,7 +67,7 @@ SUPPORTED_METHOD_HOOK_TARGETS = {
 }
 
 UNSUPPORTED_IMPORTS = {
-	"android.app": "Android Activity and Fragment APIs have no Desktop host.",
+	"android.app": "Activity, Application, Dialog, Service, Notification, and PendingIntent lifecycle facades are available; Android window and service managers remain unavailable.",
 	"android.content": "Context, Intent, preferences, and clipboard have partial Desktop shims; other content services are unavailable.",
 	"android.media": "MediaMetadataRetriever, MediaPlayer, MediaCodecList, MediaCodec lifecycle, and AudioManager volume/focus APIs use desktop shims; native Android codec buffers and hardware device APIs are unavailable; VideoView uses the same desktop lifecycle facade.",
 "android.os": "Bundle, Handler, Message, Looper, Parcel, Binder, SystemClock, and Build metadata have Desktop shims; Android device services are unavailable.",

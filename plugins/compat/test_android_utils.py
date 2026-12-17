@@ -357,6 +357,19 @@ class AndroidUtilsTests(unittest.TestCase):
         player.pause(); self.assertFalse(player.isPlaying())
         player.release()
 
+    def test_android_app_lifecycle_facades(self):
+        from android_telegram import install_modules
+        install_modules()
+        from android.app import Activity, Dialog, Notification, PendingIntent
+
+        activity = Activity(); activity.onCreate(None)
+        self.assertIs(activity.getApplicationContext(), activity)
+        activity.finish(); self.assertTrue(activity.isFinishing())
+        dialog = Dialog(); dialog.show(); self.assertTrue(dialog.isShowing()); dialog.dismiss()
+        notification = Notification.Builder(activity).setContentTitle("title").build()
+        self.assertEqual(notification.values["title"], "title")
+        self.assertIsNotNone(PendingIntent.getActivity(activity, 0, None, 0))
+
     def test_android_intent_extras_use_bundle_semantics(self):
         from android_telegram import install_modules
         install_modules()
