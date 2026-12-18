@@ -2532,6 +2532,16 @@ class _GetFullChat(TLRequest):
 	method = "messages.getFullChat"
 
 
+class _SetTyping(TLRequest):
+	method = "messages.setTyping"
+
+	def __init__(self):
+		super().__init__()
+		self.peer = None
+		self.action = None
+		self.top_msg_id = 0
+
+
 class _CheckChatInvite(TLRequest):
 	method = "messages.checkChatInvite"
 
@@ -2966,6 +2976,11 @@ class _KeyboardInlineButtonRow:
 class _ReplyInlineMarkup:
 	def __init__(self):
 		self.rows = _MutableVector()
+
+
+class _SendMessageAction:
+	def __init__(self, kind):
+		self.kind = kind
 
 
 class _SendMessage(TLRequest):
@@ -11584,6 +11599,7 @@ def install_modules():
 		Message=_DesktopTLRPCMessage,
 		TL_channels_getFullChannel=_GetFullChannel,
 		TL_messages_getFullChat=_GetFullChat,
+		TL_messages_setTyping=_SetTyping,
 		TL_messages_checkChatInvite=_CheckChatInvite,
 		TL_users_getFullUser=_GetFullUser,
 		TL_contacts_getContacts=_GetContacts,
@@ -11632,6 +11648,8 @@ def install_modules():
 		TL_inlineQueryPeerTypeBotPM=lambda: _InlineQueryPeerType("bot_pm"),
 		TL_keyboardButtonStyle=_KeyboardButtonStyle,
 		TL_messages_sendMessage=_SendMessage,
+		TL_sendMessageTypingAction=lambda: _SendMessageAction("typing"),
+		TL_sendMessageCancelAction=lambda: _SendMessageAction("cancel"),
 		TL_messages_sendMedia=_SendMedia,
 		TL_messages_sendMultiMedia=_SendMultiMedia,
 		TL_inputPhoto=_InputPhoto,

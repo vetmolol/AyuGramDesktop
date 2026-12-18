@@ -2560,7 +2560,56 @@ void ApplyRpcRequestEffect(Worker *worker, const QJsonObject &effect) {
 			std::move(response), std::move(error));
 	};
 	const auto parseReplyMarkup = ParsePluginReplyMarkup;
-	if (method == QStringLiteral("channels.getFullChannel")) {
+	if (method == QStringLiteral("messages.setTyping")) {
+		const auto peer = params.value(QStringLiteral("peer")).toObject();
+		const auto peerId = SafeJsonInteger(peer.value(QStringLiteral("id")));
+		const auto kind = peer.value(QStringLiteral("kind")).toString();
+		bool hashValid = false;
+		const auto accessHash = peer.value(QStringLiteral("access_hash"))
+			.toString().toLongLong(&hashValid);
+		const auto actionKind = params.value(QStringLiteral("action")).toString();
+		const auto topicValue = params.value(QStringLiteral("top_msg_id"));
+		const auto topicId = topicValue.isUndefined()
+			? std::optional<qint64>(0)
+			: SafeJsonInteger(topicValue);
+		if (!peerId || *peerId <= 0 || !hashValid || !topicId
+			|| *topicId < 0 || *topicId > INT_MAX
+			|| (kind != QStringLiteral("user")
+				&& kind != QStringLiteral("chat")
+				&& kind != QStringLiteral("channel"))
+			|| (actionKind != QStringLiteral("typing")
+				&& actionKind != QStringLiteral("cancel"))) {
+			complete({}, QStringLiteral("SET_TYPING_PARAMS_INVALID"));
+			return;
+		}
+		const auto peerInput = (kind == QStringLiteral("user"))
+			? MTPInputPeer(MTP_inputPeerUser(MTP_long(*peerId), MTP_long(accessHash)))
+			: (kind == QStringLiteral("chat"))
+			? MTPInputPeer(MTP_inputPeerChat(MTP_long(*peerId)))
+			: MTPInputPeer(MTP_inputPeerChannel(MTP_long(*peerId), MTP_long(accessHash)));
+		auto flags = MTPmessages_SetTyping::Flags();
+		if (*topicId) {
+			flags |= MTPmessages_SetTyping::Flag::f_top_msg_id;
+		}
+		const auto action = actionKind == QStringLiteral("cancel")
+			? MTP_sendMessageCancelAction()
+			: MTP_sendMessageTypingAction();
+		session->api().request(MTPmessages_SetTyping(
+			MTP_flags(flags), peerInput, MTP_int(int(*topicId)), action
+		)).done([complete](const MTPBool &result) {
+			mtpBuffer serialized;
+			result.write(serialized);
+			if (serialized.isEmpty()) {
+				complete({}, QStringLiteral("EMPTY_RESPONSE"));
+				return;
+			}
+			const auto *from = serialized.constData();
+			complete(QJsonObject{{QStringLiteral("__tl_dump__"),
+				MTP::details::DumpToText(from, from + serialized.size())}});
+		}).fail([complete](const MTP::Error &error) {
+			complete({}, error.type());
+		}).send();
+	} else if (method == QStringLiteral("channels.getFullChannel")) {
 		const auto id = SafeJsonInteger(
 			params.value(QStringLiteral("channel_id")));
 		if (!id || *id <= 0) {

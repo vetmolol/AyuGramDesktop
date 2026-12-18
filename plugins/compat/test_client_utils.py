@@ -9,6 +9,31 @@ from text_formatting import parse_text
 
 
 class ClientUtilsTests(unittest.TestCase):
+    def test_set_typing_request_serializes_action_and_topic(self):
+        from android_telegram import install_modules
+        from client_utils import send_request
+        from unittest.mock import patch
+        install_modules()
+        from org.telegram.tgnet import TLRPC
+
+        for action_factory, action_name in (
+                (TLRPC.TL_sendMessageTypingAction, "typing"),
+                (TLRPC.TL_sendMessageCancelAction, "cancel")):
+            request = TLRPC.TL_messages_setTyping()
+            request.peer = TLRPC.TL_inputPeerChannel(77, 123456)
+            request.action = action_factory()
+            request.top_msg_id = 45
+            with patch("plugin_settings._plugin", return_value=None):
+                with collect_effects() as effects:
+                    send_request(request, lambda _response, _error: None,
+                        account=3)
+            self.assertEqual(effects[0]["method"], "messages.setTyping")
+            self.assertEqual(effects[0]["account"], 3)
+            self.assertEqual(effects[0]["params"], {
+                "peer": {"kind": "channel", "id": 77,
+                    "access_hash": "123456"},
+                "action": action_name, "top_msg_id": 45})
+
     def test_edit_message_request_serializes_peer_text_and_entities(self):
         from android_telegram import install_modules
         from client_utils import send_request

@@ -748,6 +748,20 @@ def send_request(request, callback, *, account=None):
 		reply_markup = getattr(request, "reply_markup", None)
 		if reply_markup is not None:
 			params["reply_markup"] = _rpc_reply_markup(reply_markup)
+	elif request.method == "messages.setTyping":
+		peer = _rpc_input_peer(getattr(request, "peer", None),
+			"messages.setTyping")
+		action = getattr(request, "action", None)
+		action_kind = getattr(action, "kind", None)
+		if action_kind not in {"typing", "cancel"}:
+			raise ValueError("messages.setTyping supports typing and cancel actions")
+		top_msg_id = getattr(request, "top_msg_id", 0)
+		if (isinstance(top_msg_id, bool) or not isinstance(top_msg_id, int)
+				or not 0 <= top_msg_id <= 2147483647):
+			raise ValueError("messages.setTyping top_msg_id is invalid")
+		params = {"peer": peer, "action": action_kind}
+		if top_msg_id:
+			params["top_msg_id"] = top_msg_id
 	elif request.method == "channels.getMessages":
 		channel = getattr(request, "channel", None)
 		channel_id = getattr(channel, "channel_id", None)
