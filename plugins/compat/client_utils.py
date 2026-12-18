@@ -521,7 +521,8 @@ def _rpc_rich_message(rich):
 		if len(rich.blocks) > 500:
 			raise ValueError("rich message has too many blocks")
 		allowed_blocks = {"paragraph", "title", "subtitle", "header",
-			"subheader", "preformatted", "footer", "photo", "video"}
+			"subheader", "preformatted", "footer", "photo", "video",
+			"blockquote", "pullquote"}
 		for block in rich.blocks:
 			if not isinstance(block, _PageBlock) or block.kind not in allowed_blocks:
 				raise ValueError("unsupported PageBlock constructor")
@@ -546,6 +547,13 @@ def _rpc_rich_message(rich):
 				part = {"kind": "video", "video_id": str(video_id),
 					"spoiler": block.spoiler, "autoplay": block.autoplay,
 					"loop": block.loop, "caption": serialize_caption(block.caption)}
+			elif block.kind in {"blockquote", "pullquote"}:
+				part = {"kind": block.kind, "text": serialize_text(block.text),
+					"caption": serialize_text(block.caption)}
+				if block.kind == "blockquote":
+					if type(block.collapsed) is not bool:
+						raise ValueError("blockquote collapsed must be a boolean")
+					part["collapsed"] = block.collapsed
 			else:
 				part = {"kind": block.kind, "text": serialize_text(block.text)}
 			if block.kind == "preformatted":

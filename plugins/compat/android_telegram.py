@@ -3034,7 +3034,8 @@ class _PageBlock:
 		self.spoiler = False
 		self.autoplay = False
 		self.loop = False
-		self.caption = _PageCaption()
+		self.collapsed = False
+		self.caption = _RichText("empty") if kind in {"blockquote", "pullquote"} else _PageCaption()
 
 
 class _InputRichFile:
@@ -11770,6 +11771,8 @@ def install_modules():
 		TL_pageCaption=_PageCaption,
 		TL_pageBlockPhoto=lambda: _PageBlock("photo"),
 		TL_pageBlockVideo=lambda: _PageBlock("video"),
+		TL_pageBlockBlockquote=lambda: _PageBlock("blockquote"),
+		TL_pageBlockPullquote=lambda: _PageBlock("pullquote"),
 		TL_pageBlockParagraph=lambda: _PageBlock("paragraph"),
 		TL_pageBlockTitle=lambda: _PageBlock("title"),
 		TL_pageBlockSubtitle=lambda: _PageBlock("subtitle"),

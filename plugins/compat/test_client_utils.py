@@ -221,6 +221,45 @@ class ClientUtilsTests(unittest.TestCase):
                 send_request(request, lambda _response, _error: None,
                     account=2)
 
+    def test_rich_page_blocks_serialize_blockquotes_and_captions(self):
+        from android_telegram import install_modules
+        from client_utils import send_request
+        from unittest.mock import patch
+        install_modules()
+        from org.telegram.tgnet import TLRPC
+
+        request = TLRPC.TL_messages_sendMessage()
+        request.peer = TLRPC.TL_inputPeerUser(55, 987654)
+        request.message = ""
+        request.random_id = 123456
+        request.rich_message = TLRPC.TL_inputRichMessage()
+        text = TLRPC.TL_textPlain()
+        text.text = "quoted"
+        caption = TLRPC.TL_textItalic()
+        caption_plain = TLRPC.TL_textPlain()
+        caption_plain.text = "source"
+        caption.text = caption_plain
+        quote = TLRPC.TL_pageBlockBlockquote()
+        quote.text = text
+        quote.caption = caption
+        quote.collapsed = True
+        request.rich_message.blocks.add(quote)
+        pullquote = TLRPC.TL_pageBlockPullquote()
+        pullquote.text = text
+        pullquote.caption = caption
+        request.rich_message.blocks.add(pullquote)
+        with patch("plugin_settings._plugin", return_value=None):
+            with collect_effects() as effects:
+                send_request(request, lambda _response, _error: None,
+                    account=2)
+        self.assertEqual(effects[0]["params"]["rich_message"]["blocks"], [
+            {"kind": "blockquote", "text": {"kind": "plain", "text": "quoted"},
+                "caption": {"kind": "italic", "text": {
+                    "kind": "plain", "text": "source"}}, "collapsed": True},
+            {"kind": "pullquote", "text": {"kind": "plain", "text": "quoted"},
+                "caption": {"kind": "italic", "text": {
+                    "kind": "plain", "text": "source"}}}])
+
     def test_set_typing_request_serializes_action_and_topic(self):
         from android_telegram import install_modules
         from client_utils import send_request

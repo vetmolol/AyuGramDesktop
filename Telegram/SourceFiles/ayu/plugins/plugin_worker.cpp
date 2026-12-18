@@ -742,6 +742,28 @@ std::optional<MTPRichText> ParsePluginRichText(const QJsonObject &value, int dep
 
 std::optional<MTPPageBlock> ParsePluginPageBlock(const QJsonObject &value) {
 	const auto kind = value.value(QStringLiteral("kind")).toString();
+	if (kind == QStringLiteral("blockquote")
+		|| kind == QStringLiteral("pullquote")) {
+		const auto richText = value.value(QStringLiteral("text"));
+		const auto caption = value.value(QStringLiteral("caption"));
+		const auto text = richText.isObject()
+			? ParsePluginRichText(richText.toObject())
+			: std::optional<MTPRichText>();
+		const auto captionText = caption.isObject()
+			? ParsePluginRichText(caption.toObject())
+			: std::optional<MTPRichText>();
+		if (!text || !captionText) return std::nullopt;
+		if (kind == QStringLiteral("pullquote")) {
+			return MTP_pageBlockPullquote(*text, *captionText);
+		}
+		const auto collapsed = value.value(QStringLiteral("collapsed"));
+		if (!collapsed.isBool()) return std::nullopt;
+		auto flags = MTPDpageBlockBlockquote::Flags();
+		if (collapsed.toBool()) {
+			flags |= MTPDpageBlockBlockquote::Flag::f_collapsed;
+		}
+		return MTP_pageBlockBlockquote(MTP_flags(flags), *text, *captionText);
+	}
 	if (kind == QStringLiteral("video")) {
 		bool videoIdValid = false;
 		const auto videoId = value.value(QStringLiteral("video_id"))
