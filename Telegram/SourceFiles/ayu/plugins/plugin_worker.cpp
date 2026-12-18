@@ -99,6 +99,10 @@
 #include <optional>
 #include <utility>
 
+#if defined(Q_OS_WIN)
+#include <windows.h>
+#endif
+
 namespace Ayu::Plugins {
 void NotifyPillStackUpdated();
 namespace {
@@ -2322,6 +2326,31 @@ QHash<qint64, QPointer<QDialog>> &AlertDialogs() {
 	return dialogs;
 }
 
+void ApplyAlertBackdrop(QDialog *dialog, const QJsonValue &value) {
+	if (!dialog || !value.isObject()) return;
+	const auto settings = value.toObject();
+	if (!settings.value(QStringLiteral("enabled")).isBool()) return;
+	const auto enabled = settings.value(QStringLiteral("enabled")).toBool();
+#if defined(Q_OS_WIN)
+	// DWMWA_SYSTEMBACKDROP_TYPE is available on Windows 11. Resolve the
+	// function dynamically so older Windows versions and non-Windows builds
+	// keep the normal dialog path without a hard link dependency.
+	using SetWindowAttribute = HRESULT (WINAPI *)(HWND, DWORD, LPCVOID, DWORD);
+	if (const auto module = LoadLibraryW(L"dwmapi.dll")) {
+		const auto setAttribute = reinterpret_cast<SetWindowAttribute>(
+			GetProcAddress(module, "DwmSetWindowAttribute"));
+		if (setAttribute) {
+			const auto backdropType = enabled ? DWORD(3) : DWORD(1);
+			setAttribute(reinterpret_cast<HWND>(dialog->winId()), DWORD(38),
+				&backdropType, sizeof(backdropType));
+		}
+		FreeLibrary(module);
+	}
+#else
+	Q_UNUSED(enabled);
+#endif
+}
+
 using AlertViewMap = QHash<qint64, QPointer<QWidget>>;
 constexpr qint64 kPillViewDialogMarker = 0x7FFE000000000000LL;
 
@@ -3297,6 +3326,8 @@ void ApplyAlertDialogEffect(Worker *worker, const QJsonObject &effect) {
 		// desktop behavior while preserving the normal modal default.
 		dialog->setWindowModality(Qt::NonModal);
 	}
+	ApplyAlertBackdrop(dialog,
+		effect.value(QStringLiteral("blurred_background")));
 	if (messageDialog && buttons.isEmpty()) {
 		messageDialog->addButton(QMessageBox::Ok)->setProperty(
 			"ayugramWhich", -1);
