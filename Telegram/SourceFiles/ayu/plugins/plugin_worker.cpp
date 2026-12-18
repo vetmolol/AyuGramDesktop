@@ -5345,6 +5345,41 @@ void ApplyRpcRequestEffect(Worker *worker, const QJsonObject &effect) {
 		}).fail([complete](const MTP::Error &error) {
 			complete({}, error.type());
 		}).send();
+	} else if (method == QStringLiteral("messages.getWebPagePreview")) {
+		const auto message = params.value(QStringLiteral("message"));
+		const auto entitiesValue = params.value(QStringLiteral("entities"));
+		if (!message.isString() || message.toString().isEmpty()
+			|| !entitiesValue.isArray()) {
+			complete({}, QStringLiteral("WEB_PAGE_PREVIEW_PARAMS_INVALID"));
+			return;
+		}
+		auto text = TextWithTags();
+		text.text = message.toString();
+		if (!AppendTextEntities(text, entitiesValue.toArray())) {
+			complete({}, QStringLiteral("WEB_PAGE_PREVIEW_ENTITIES_INVALID"));
+			return;
+		}
+		const auto entities = Api::EntitiesToMTP(session,
+			TextUtilities::ConvertTextTagsToEntities(text.tags),
+			Api::ConvertOption::SkipLocal);
+		using Flag = MTPmessages_getWebPagePreview::Flag;
+		const auto flags = entities.v.isEmpty() ? MTPmessages_getWebPagePreview::Flags()
+			: MTPmessages_getWebPagePreview::Flags(Flag::f_entities);
+		session->api().request(MTPmessages_GetWebPagePreview(
+			MTP_flags(flags), MTP_string(message.toString()), entities
+		)).done([complete](const MTPmessages_WebPagePreview &result) {
+			mtpBuffer serialized;
+			result.write(serialized);
+			if (serialized.isEmpty()) {
+				complete({}, QStringLiteral("EMPTY_RESPONSE"));
+				return;
+			}
+			const auto *from = serialized.constData();
+			complete(QJsonObject{{QStringLiteral("__tl_dump__"),
+				MTP::details::DumpToText(from, from + serialized.size())}});
+		}).fail([complete](const MTP::Error &error) {
+			complete({}, error.type());
+		}).send();
 	} else if (method == QStringLiteral("messages.getBotCallbackAnswer")) {
 		const auto peer = params.value(QStringLiteral("peer")).toObject();
 		const auto peerId = SafeJsonInteger(peer.value(QStringLiteral("id")));

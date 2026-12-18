@@ -2479,6 +2479,39 @@ class Plugin(BasePlugin):
         self.assertEqual(self.runtime._plugins["send_vote"][0]
             .get_setting("result"), 0)
 
+    def test_get_web_page_preview_serializes_message_entities(self):
+        from desktop_effects import collect_effects
+        from worker import dispatch
+        path = self.plugin("web_preview", '''
+from base_plugin import BasePlugin, HookResult
+from client_utils import send_request
+from org.telegram.tgnet import TLRPC
+class Plugin(BasePlugin):
+    def on_plugin_load(self): self.add_on_send_message_hook()
+    def on_send_message_hook(self, account, params):
+        request = TLRPC.TL_messages_getWebPagePreview()
+        request.message = "visit https://example.com"
+        entity = TLRPC.TL_messageEntityBold(6, 19)
+        request.entities.add(entity)
+        send_request(request, self.on_result)
+        return HookResult()
+    def on_result(self, response, error):
+        self.set_setting("result", getattr(error, "text", None))
+''')
+        self.runtime.load(path)
+        with collect_effects() as effects:
+            self.runtime.send_message(5, "preview", {})
+        self.assertEqual(effects[0]["method"], "messages.getWebPagePreview")
+        self.assertEqual(effects[0]["params"], {
+            "message": "visit https://example.com",
+            "entities": [{"type": "bold", "offset": 6, "length": 19}]})
+        with collect_effects():
+            dispatch(self.runtime, {"op": "request_result",
+                "request_id": effects[0]["request_id"],
+                "response": {"webpage": {}}})
+        self.assertIsNone(self.runtime._plugins["web_preview"][0]
+            .get_setting("result"))
+
     def test_get_bot_callback_answer_serializes_callback_data(self):
         from desktop_effects import collect_effects
         from worker import dispatch

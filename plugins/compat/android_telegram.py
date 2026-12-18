@@ -2726,6 +2726,15 @@ class _GetBotCallbackAnswer(TLRequest):
 		self.password = None
 
 
+class _GetWebPagePreview(TLRequest):
+	method = "messages.getWebPagePreview"
+
+	def __init__(self):
+		super().__init__()
+		self.message = ""
+		self.entities = _MutableVector()
+
+
 class _SendVote(TLRequest):
 	method = "messages.sendVote"
 
@@ -12118,6 +12127,7 @@ def install_modules():
 		TL_messages_getPollResults=_GetPollResults,
 		TL_messages_getDiscussionMessage=_GetDiscussionMessage,
 		TL_messages_getBotCallbackAnswer=_GetBotCallbackAnswer,
+		TL_messages_getWebPagePreview=_GetWebPagePreview,
 		TL_messages_sendVote=_SendVote,
 		TL_messages_getChats=_GetChats,
 		TL_users_getUsers=_GetUsers,

@@ -1756,6 +1756,12 @@ def send_request(request, callback, *, account=None):
 			raise ValueError("messages.getBotCallbackAnswer password is unsupported")
 		params = {"peer": peer, "msg_id": msg_id, "game": game,
 			"data": b64encode(data).decode("ascii") if data is not None else None}
+	elif request.method == "messages.getWebPagePreview":
+		message = getattr(request, "message", None)
+		if not isinstance(message, str) or not message:
+			raise ValueError("messages.getWebPagePreview message must be a non-empty string")
+		entities = _rpc_entities(getattr(request, "entities", ()))
+		params = {"message": message, "entities": entities}
 	elif request.method == "messages.getChats":
 		ids = list(request.id)
 		if not ids or len(ids) > 100 or any(isinstance(item, bool)
