@@ -46,6 +46,7 @@ SUPPORTED_ANDROID_SYMBOLS = {
 SUPPORTED_PACKAGE_FAMILIES = {
 	"androidx.media3.exoplayer",
 	"com.google.android.exoplayer2",
+	"androidx.appcompat.widget",
 }
 SUPPORTED_ANDROID_CLASSES = {
 	"org.telegram.ui.Adapters.MentionsAdapter",

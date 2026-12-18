@@ -13795,6 +13795,7 @@ def install_modules():
 	androidx_fragment_app = package("androidx.fragment.app")
 	androidx_appcompat = package("androidx.appcompat")
 	androidx_appcompat_app = package("androidx.appcompat.app")
+	androidx_appcompat_widget = package("androidx.appcompat.widget")
 	androidx_media3 = package("androidx.media3")
 	androidx_media3_common = package("androidx.media3.common")
 	androidx_media3_exoplayer = package("androidx.media3.exoplayer")
@@ -13879,7 +13880,12 @@ def install_modules():
 	androidx_fragment_app.DialogFragment = _DesktopDialogFragment
 	androidx.appcompat = androidx_appcompat
 	androidx.appcompat.app = androidx_appcompat_app
+	androidx.appcompat.widget = androidx_appcompat_widget
 	androidx_appcompat_app.AppCompatActivity = _DesktopFragmentActivity
+	androidx_appcompat_widget.AppCompatTextView = TextView
+	androidx_appcompat_widget.AppCompatButton = Button
+	androidx_appcompat_widget.AppCompatImageView = ImageView
+	androidx_appcompat_widget.SwitchCompat = Switch
 	google.android = google_android
 	google_android.exoplayer2 = google_exoplayer2
 	google_exoplayer2.video = google_exoplayer2_video
