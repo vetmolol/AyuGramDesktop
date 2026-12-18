@@ -14759,6 +14759,13 @@ def install_modules():
 	java_lang.Class = _JavaClassObject
 	java_lang.Runnable = _JavaRunnable
 	java_lang.Thread = _JavaThread
+	for _java_type in (_JavaBoolean, _JavaByte, _JavaShort, _JavaInteger,
+			_JavaLong, _JavaFloat, _JavaDouble, _JavaCharacter, _JavaString,
+			_JavaObject):
+		if not hasattr(_java_type, "getClass") or not isinstance(
+				getattr(_java_type, "getClass"), classmethod):
+			setattr(_java_type, "getClass", classmethod(
+				lambda cls: _JavaClassReflection(cls)))
 	java_reflect = package("java.lang.reflect")
 	java_lang.reflect = java_reflect
 	java_reflect.Array = _JavaReflectionArray
