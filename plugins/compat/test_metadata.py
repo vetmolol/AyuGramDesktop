@@ -51,17 +51,14 @@ class MetadataTests(unittest.TestCase):
             self.assertEqual(len(warnings), 1)
             self.assertIn("android.util.UnknownUtility", warnings[0])
 
-    def test_android_media_codec_imports_report_partial_support(self):
+    def test_android_media_codec_imports_are_recognized_as_supported(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "android_media.plugin"
             path.write_text(
                 'from android.media import MediaMetadataRetriever, MediaCodecList\n'
                 '__id__ = "android_media"\n__name__ = "Android media"\n',
                 encoding="utf-8")
-            warnings = inspect_source(path).compatibility_warnings
-            self.assertEqual(len(warnings), 1)
-            self.assertIn("android.media.MediaCodecList", warnings[0])
-            self.assertIn("MediaCodecList", warnings[0])
+            self.assertEqual(inspect_source(path).compatibility_warnings, [])
 
             path.write_text(
                 'from android.media import MediaMetadataRetriever\n'
@@ -82,11 +79,9 @@ class MetadataTests(unittest.TestCase):
                 '__name__ = "Dynamic classes"\n',
                 encoding="utf-8")
             warnings = inspect_source(path).compatibility_warnings
-            self.assertTrue(any("com.google.android.exoplayer2" in warning
-                and ("desktop player facade" in warning or "not shipped" in warning)
+            self.assertFalse(any("com.google.android.exoplayer2" in warning
                 for warning in warnings), warnings)
-            self.assertTrue(any("androidx.media3.exoplayer" in warning
-                and ("desktop player facade" in warning or "not shipped" in warning)
+            self.assertFalse(any("androidx.media3.exoplayer" in warning
                 for warning in warnings), warnings)
 
     def test_metadata_without_execution(self):

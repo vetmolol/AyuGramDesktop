@@ -29,6 +29,7 @@ FIELDS = frozenset({
 ALIASES = {f"__{name}__": name for name in FIELDS}
 SUPPORTED_IMPORTS = ("com.exteragram.messenger.plugins",)
 SUPPORTED_ANDROID_SYMBOLS = {
+	"android.media": {"MediaCodecList", "MediaCodec", "MediaFormat", "MediaCodecInfo", "MediaPlayer", "MediaMetadataRetriever"},
 	"android.content": {"ClipData", "Context", "Intent"},
 	"android.content.res": {"ColorStateList"},
 	"android.view": {"View", "Gravity", "MotionEvent"},
@@ -37,6 +38,10 @@ SUPPORTED_ANDROID_SYMBOLS = {
 	"com.exteragram.messenger.api.model": {"ProfileStatus"},
 	"com.exteragram.messenger.badges": {"BadgesController"},
 	"com.exteragram.messenger.badges.source": {"ApiBadgeSource", "BadgeInfo"},
+}
+SUPPORTED_PACKAGE_FAMILIES = {
+	"androidx.media3.exoplayer",
+	"com.google.android.exoplayer2",
 }
 SUPPORTED_ANDROID_CLASSES = {
 	"org.telegram.ui.Adapters.MentionsAdapter",
@@ -78,9 +83,7 @@ UNSUPPORTED_IMPORTS = {
 	"android.util": "Log, Base64 and its streams, TypedValue, DisplayMetrics, SparseArray, and LongSparseArray have Desktop shims; other Android utility APIs are unavailable.",
 	"android.view": "Android View support is partial; some widgets and listeners are bridged to Qt.",
 	"android.widget": "Android widget support is partial; some widgets and listeners are bridged to Qt.",
-	"androidx.media3.exoplayer": "AndroidX Media3 ExoPlayer lifecycle is bridged to a desktop player facade.",
 	"androidx": "AndroidX support is partial: ContextCompat.getDrawable, named Android and Telegram color resources, and NestedScrollView are bridged; other AndroidX APIs are unavailable.",
-	"com.google.android.exoplayer2": "Google ExoPlayer imports resolve to the desktop player facade.",
 	"com.exteragram.messenger.plugins.ui": "PluginSettingsActivity opens the native Desktop plugin settings panel; Android activity lifecycle and navigation APIs are unavailable.",
 	"com.exteragram": "ExteraGram APIs outside the bridged plugins package are unavailable.",
 	"dalvik.system": "The Android Dalvik runtime is unavailable on Desktop.",
@@ -288,6 +291,9 @@ def _scan_python_tree(tree: ast.AST, imports: set[str], references: set[str],
 def _compatibility_warnings(references: set[str]) -> list[str]:
 	warnings = set()
 	for reference in references:
+		if any(reference == package or reference.startswith(package + ".")
+				for package in SUPPORTED_PACKAGE_FAMILIES):
+			continue
 		if reference in SUPPORTED_ANDROID_CLASSES:
 			continue
 		if any(reference == package + "." + symbol
