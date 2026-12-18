@@ -2245,6 +2245,32 @@ def send_request(request, fn, *, account=None):
 				"messages.readReactions saved_peer_id")
 		params = {"peer": peer, "top_msg_id": top_msg_id,
 			"saved_peer_id": saved_peer}
+	elif request.method == "messages.getUnreadMentions":
+		peer = _rpc_input_peer(getattr(request, "peer", None),
+			"messages.getUnreadMentions")
+		top_msg_id = getattr(request, "top_msg_id", 0)
+		if (isinstance(top_msg_id, bool) or not isinstance(top_msg_id, int)
+				or not 0 <= top_msg_id <= 2147483647):
+			raise ValueError("messages.getUnreadMentions top_msg_id is invalid")
+		params = {"peer": peer, "top_msg_id": top_msg_id}
+		for field in ("offset_id", "add_offset", "limit", "max_id", "min_id"):
+			value = getattr(request, field, 0)
+			if (isinstance(value, bool) or not isinstance(value, int)
+					or not -2147483648 <= value <= 2147483647):
+				raise ValueError(f"messages.getUnreadMentions {field} is invalid")
+			params[field] = value
+		if params["offset_id"] < 0 or params["max_id"] < 0 or params["min_id"] < 0:
+			raise ValueError("messages.getUnreadMentions message IDs must be non-negative")
+		if not 1 <= params["limit"] <= 100:
+			raise ValueError("messages.getUnreadMentions limit must be between 1 and 100")
+	elif request.method == "messages.readMentions":
+		peer = _rpc_input_peer(getattr(request, "peer", None),
+			"messages.readMentions")
+		top_msg_id = getattr(request, "top_msg_id", 0)
+		if (isinstance(top_msg_id, bool) or not isinstance(top_msg_id, int)
+				or not 0 <= top_msg_id <= 2147483647):
+			raise ValueError("messages.readMentions top_msg_id is invalid")
+		params = {"peer": peer, "top_msg_id": top_msg_id}
 	elif request.method == "messages.getMessageReadParticipants":
 		peer = _rpc_input_peer(getattr(request, "peer", None),
 			"messages.getMessageReadParticipants")

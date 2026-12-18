@@ -4665,6 +4665,94 @@ void ApplyRpcRequestEffect(Worker *worker, const QJsonObject &effect) {
 		}).fail([complete](const MTP::Error &error) {
 			complete({}, error.type());
 		}).send();
+	} else if (method == QStringLiteral("messages.getUnreadMentions")) {
+		const auto peer = params.value(QStringLiteral("peer")).toObject();
+		const auto peerId = SafeJsonInteger(peer.value(QStringLiteral("id")));
+		const auto kind = peer.value(QStringLiteral("kind")).toString();
+		bool peerHashValid = false;
+		const auto peerHash = peer.value(QStringLiteral("access_hash"))
+			.toString().toLongLong(&peerHashValid);
+		const auto topMsgId = SafeJsonInteger(params.value(QStringLiteral("top_msg_id")));
+		const auto offsetId = SafeJsonInteger(params.value(QStringLiteral("offset_id")));
+		const auto addOffset = SafeJsonInteger(params.value(QStringLiteral("add_offset")));
+		const auto limit = SafeJsonInteger(params.value(QStringLiteral("limit")));
+		const auto maxId = SafeJsonInteger(params.value(QStringLiteral("max_id")));
+		const auto minId = SafeJsonInteger(params.value(QStringLiteral("min_id")));
+		if (!peerId || *peerId <= 0 || !peerHashValid
+			|| !topMsgId || *topMsgId < 0 || *topMsgId > INT_MAX
+			|| !offsetId || *offsetId < 0 || *offsetId > INT_MAX
+			|| !addOffset || *addOffset < INT_MIN || *addOffset > INT_MAX
+			|| !limit || *limit < 1 || *limit > 100
+			|| !maxId || *maxId < 0 || *maxId > INT_MAX
+			|| !minId || *minId < 0 || *minId > INT_MAX
+			|| (kind != QStringLiteral("user")
+				&& kind != QStringLiteral("chat")
+				&& kind != QStringLiteral("channel"))) {
+			complete({}, QStringLiteral("UNREAD_MENTIONS_PARAMS_INVALID"));
+			return;
+		}
+		const auto inputPeer = (kind == QStringLiteral("user"))
+			? MTPInputPeer(MTP_inputPeerUser(MTP_long(*peerId), MTP_long(peerHash)))
+			: (kind == QStringLiteral("chat"))
+			? MTPInputPeer(MTP_inputPeerChat(MTP_long(*peerId)))
+			: MTPInputPeer(MTP_inputPeerChannel(MTP_long(*peerId), MTP_long(peerHash)));
+		using Flag = MTPmessages_GetUnreadMentions::Flag;
+		const auto flags = *topMsgId ? Flag::f_top_msg_id : Flag(0);
+		session->api().request(MTPmessages_GetUnreadMentions(
+			MTP_flags(flags), inputPeer, MTP_int(int(*topMsgId)),
+			MTP_int(int(*offsetId)), MTP_int(int(*addOffset)),
+			MTP_int(int(*limit)), MTP_int(int(*maxId)), MTP_int(int(*minId))
+		)).done([complete](const MTPmessages_Messages &result) {
+			mtpBuffer serialized;
+			result.write(serialized);
+			if (serialized.isEmpty()) {
+				complete({}, QStringLiteral("EMPTY_RESPONSE"));
+				return;
+			}
+			const auto *from = serialized.constData();
+			complete(QJsonObject{{QStringLiteral("__tl_dump__"),
+				MTP::details::DumpToText(from, from + serialized.size())}});
+		}).fail([complete](const MTP::Error &error) {
+			complete({}, error.type());
+		}).send();
+	} else if (method == QStringLiteral("messages.readMentions")) {
+		const auto peer = params.value(QStringLiteral("peer")).toObject();
+		const auto peerId = SafeJsonInteger(peer.value(QStringLiteral("id")));
+		const auto kind = peer.value(QStringLiteral("kind")).toString();
+		bool peerHashValid = false;
+		const auto peerHash = peer.value(QStringLiteral("access_hash"))
+			.toString().toLongLong(&peerHashValid);
+		const auto topMsgId = SafeJsonInteger(params.value(QStringLiteral("top_msg_id")));
+		if (!peerId || *peerId <= 0 || !peerHashValid || !topMsgId
+			|| *topMsgId < 0 || *topMsgId > INT_MAX
+			|| (kind != QStringLiteral("user")
+				&& kind != QStringLiteral("chat")
+				&& kind != QStringLiteral("channel"))) {
+			complete({}, QStringLiteral("READ_MENTIONS_PARAMS_INVALID"));
+			return;
+		}
+		const auto inputPeer = (kind == QStringLiteral("user"))
+			? MTPInputPeer(MTP_inputPeerUser(MTP_long(*peerId), MTP_long(peerHash)))
+			: (kind == QStringLiteral("chat"))
+			? MTPInputPeer(MTP_inputPeerChat(MTP_long(*peerId)))
+			: MTPInputPeer(MTP_inputPeerChannel(MTP_long(*peerId), MTP_long(peerHash)));
+		using Flag = MTPmessages_ReadMentions::Flag;
+		const auto flags = *topMsgId ? Flag::f_top_msg_id : Flag(0);
+		session->api().request(MTPmessages_ReadMentions(
+			MTP_flags(flags), inputPeer, MTP_int(int(*topMsgId))
+		)).done([complete](const MTPmessages_AffectedHistory &result) {
+			mtpBuffer serialized;
+			result.write(serialized);
+			if (serialized.isEmpty()) {
+				complete({}, QStringLiteral("EMPTY_RESPONSE"));
+				return;
+			}
+			const auto *from = serialized.constData();
+			complete(QJsonObject{{QStringLiteral("__tl_dump__"),
+				MTP::details::DumpToText(from, from + serialized.size())}});
+		}).fail([complete](const MTP::Error &error) {
+			complete({}, error.type());
+		}).send();
 	} else if (method == QStringLiteral("messages.getUnreadReactions")) {
 		const auto makeInputPeer = [](const QJsonObject &object,
 				MTPInputPeer *result) {
