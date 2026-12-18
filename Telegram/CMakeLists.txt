@@ -145,6 +145,10 @@ add_custom_target(ayu_plugin_runtime ALL
     COMMAND ${CMAKE_COMMAND} -E copy_if_different
         "${ayu_plugin_worker_dir}/elyxcore/__init__.py"
         "${ayu_plugin_worker_dir}/elyxcore/_plugin.py"
+        "${ayu_plugin_worker_dir}/elyxcore/_dev_server.py"
+        "${ayu_plugin_worker_dir}/elyxcore/_engine.py"
+        "${ayu_plugin_worker_dir}/elyxcore/_importer.py"
+        "${ayu_plugin_worker_dir}/elyxcore/_install.py"
         "${ayu_plugin_worker_dir}/elyxcore/assets.py"
         "${ayu_plugin_worker_dir}/elyxcore/localization.py"
         "${ayu_plugin_worker_dir}/elyxcore/settings.py"
