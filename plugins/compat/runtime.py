@@ -1804,6 +1804,11 @@ class PluginRuntime:
         if peer_context is not None and not isinstance(peer_context, dict):
             raise TypeError("Outgoing peer context must be an object")
         peer = peer_context.get("dialog_id", 0) if isinstance(peer_context, dict) else 0
+        def build_result(cancelled, message, peer_value):
+            value = {"cancelled": cancelled, "message": message}
+            if isinstance(peer_context, dict):
+                value["peer"] = peer_value
+            return value
         params = MessageParams(text, peer)
         hooks = sorted(
             (entry[0] for entry in self._plugins.values()
@@ -1821,8 +1826,7 @@ class PluginRuntime:
             if not isinstance(result, HookResult) or not isinstance(result.strategy, HookStrategy):
                 raise TypeError(f"Plugin {plugin.id!r} returned an invalid hook result")
             if result.strategy is HookStrategy.CANCEL:
-                return {"cancelled": True, "message": params.message,
-                    "peer": params.peer}
+                return build_result(True, params.message, params.peer)
             if result.strategy in (HookStrategy.MODIFY, HookStrategy.MODIFY_FINAL):
                 replacement = result.params
                 if replacement is None:
@@ -1834,8 +1838,7 @@ class PluginRuntime:
                     break
             else:
                 params = proposed
-        return {"cancelled": False, "message": params.message,
-            "peer": params.peer}
+        return build_result(False, params.message, params.peer)
 
     def prepare_media_paths(self, paths, method="prepareSendingMedia", account=None):
         if not isinstance(paths, list) or any(not isinstance(path, str) for path in paths):

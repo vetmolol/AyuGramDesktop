@@ -873,9 +873,9 @@ class Hello(BasePlugin):
 ''')
         self.runtime.load(path, {"template": "Hi, {name}!"})
         self.assertEqual(self.runtime.send_message(0, ".hello Alice"),
-				 {"cancelled": False, "message": "Hi, Alice!", "peer": 0})
+				 {"cancelled": False, "message": "Hi, Alice!"})
         self.assertEqual(self.runtime.send_message(0, "ordinary"),
-				 {"cancelled": False, "message": "ordinary", "peer": 0})
+				 {"cancelled": False, "message": "ordinary"})
         self.runtime.unload("hello")
         self.assertEqual(self.runtime.send_message(0, ".hello Alice")["message"], ".hello Alice")
 
