@@ -3448,6 +3448,13 @@ class _InputMediaStory:
 		self.id = 0
 
 
+class _InputMediaStakeDice:
+	def __init__(self):
+		self.game_hash = b""
+		self.ton_amount = 0
+		self.client_seed = b""
+
+
 class _InputSingleMedia:
 	def __init__(self):
 		self.media = None
@@ -12269,6 +12276,7 @@ def install_modules():
 		TL_inputMediaPoll=_InputMediaPoll,
 		TL_inputMediaDice=_InputMediaDice,
 		TL_inputMediaStory=_InputMediaStory,
+		TL_inputMediaStakeDice=_InputMediaStakeDice,
 		TL_inputSingleMedia=_InputSingleMedia,
 		TL_messageEntityBold=_entity_constructor("bold"),
 		TL_messageEntityItalic=_entity_constructor("italic"),

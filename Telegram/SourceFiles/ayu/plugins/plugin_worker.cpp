@@ -6187,6 +6187,31 @@ void ApplyRpcRequestEffect(Worker *worker, const QJsonObject &effect) {
 				}
 				return MTP_inputMediaDice(MTP_string(emoticon.toString()));
 			}
+			if (kind == QStringLiteral("stake_dice")) {
+				const auto decode = [](const QJsonValue &value)
+					-> std::optional<QByteArray> {
+					if (!value.isString()) return std::nullopt;
+					const auto encoded = value.toString().toLatin1();
+					const auto bytes = QByteArray::fromBase64(encoded);
+					if (encoded.isEmpty() || bytes.isEmpty()
+						|| bytes.toBase64() != encoded) return std::nullopt;
+					return bytes;
+				};
+				const auto gameHash = decode(media.value(QStringLiteral("game_hash")));
+				const auto seedValue = media.value(QStringLiteral("client_seed"));
+				const auto seed = seedValue.isString()
+					? std::optional<QByteArray>(QByteArray::fromBase64(
+						seedValue.toString().toLatin1()))
+					: std::nullopt;
+				bool amountValid = false;
+				const auto amount = media.value(QStringLiteral("ton_amount"))
+					.toString().toLongLong(&amountValid);
+				if (!gameHash || !seed || !amountValid || amount <= 0) {
+					return std::nullopt;
+				}
+				return MTP_inputMediaStakeDice(MTP_bytes(*gameHash),
+					MTP_long(amount), MTP_bytes(*seed));
+			}
 			if (kind == QStringLiteral("contact")) {
 				const auto phone = media.value(QStringLiteral("phone_number"));
 				const auto first = media.value(QStringLiteral("first_name"));

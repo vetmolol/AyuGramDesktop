@@ -371,8 +371,20 @@ def _rpc_media(media):
 	from android_telegram import (
 		_InputMediaDocument, _InputMediaGeoPoint, _InputMediaPhoto,
 		_InputMediaVenue, _InputMediaContact, _InputMediaWebPage,
-		_InputMediaPoll, _InputMediaDice, _InputMediaStory)
+		_InputMediaPoll, _InputMediaDice, _InputMediaStory, _InputMediaStakeDice)
 	from base64 import b64encode
+	if isinstance(media, _InputMediaStakeDice):
+		game_hash = getattr(media, "game_hash", b"")
+		seed = getattr(media, "client_seed", b"")
+		amount = getattr(media, "ton_amount", None)
+		if not isinstance(game_hash, (bytes, bytearray, memoryview)) or not game_hash:
+			raise ValueError("InputMediaStakeDice game_hash must be non-empty bytes")
+		if not isinstance(seed, (bytes, bytearray, memoryview)):
+			raise ValueError("InputMediaStakeDice client_seed must be bytes")
+		if isinstance(amount, bool) or not isinstance(amount, int) or amount <= 0:
+			raise ValueError("InputMediaStakeDice ton_amount must be a positive integer")
+		return {"kind": "stake_dice", "game_hash": b64encode(bytes(game_hash)).decode("ascii"),
+			"client_seed": b64encode(bytes(seed)).decode("ascii"), "ton_amount": str(amount)}
 	if isinstance(media, _InputMediaStory):
 		story_id = getattr(media, "id", None)
 		if (isinstance(story_id, bool) or not isinstance(story_id, int)
