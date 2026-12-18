@@ -2473,6 +2473,18 @@ class _DesktopOutlineTextContainerView(FrameLayout):
 		return self
 
 
+class _DesktopMediaActionDrawable:
+	def getClass(self):
+		return _JavaClassReflection(type(self))
+	@staticmethod
+	def getCustomIconDrawable(_icon):
+		return None
+
+	@staticmethod
+	def isCustomFileIcon(_icon):
+		return False
+
+
 class _DesktopBulletin:
 	def __init__(self, text, kind="info", duration=2500):
 		self.text = str(text)
@@ -14740,10 +14752,10 @@ def install_modules():
 	actionbar.AlertDialog = _DesktopDialog
 	actionbar.BaseFragment = DesktopFragment
 	components.Bulletin = _DesktopBulletin
-	components.MediaActionDrawable = object
+	components.MediaActionDrawable = _DesktopMediaActionDrawable
 	components.OutlineTextContainerView = _DesktopOutlineTextContainerView
 	components.RLottieDrawable = object
-	components.UniversalAdapter = object
+	components.UniversalAdapter = RecyclerView.Adapter
 	from exteragram_badges import install_modules as install_badge_modules
 	install_badge_modules(package)
 	elyxcore._plugin = elyx_plugin_module
