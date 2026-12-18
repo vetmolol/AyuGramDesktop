@@ -13328,6 +13328,7 @@ def install_modules():
 	android_os.MessageQueue = _DesktopMessageQueue
 	android_os.SystemClock = _AndroidSystemClock
 	android_os.Bundle = _AndroidBundle
+	android_os.ParcelFileDescriptor = _DesktopParcelFileDescriptor
 	android_graphics = package("android.graphics")
 	android_graphics_drawable = package("android.graphics.drawable")
 	android_media = package("android.media")

@@ -48,6 +48,7 @@ SUPPORTED_ANDROID_CLASSES = {
 	"org.telegram.ui.Adapters.MentionsAdapter",
 	"android.os.Bundle",
 	"android.os.Handler",
+	"android.os.ParcelFileDescriptor",
 	"android.os.Message",
 	"android.os.Looper",
 	"android.os.SystemClock",
