@@ -33,6 +33,7 @@ SUPPORTED_ANDROID_SYMBOLS = {
 	"android.media": {"AudioManager", "MediaCodecList", "MediaCodec", "MediaFormat", "MediaCodecInfo", "MediaPlayer", "MediaMetadataRetriever"},
 	"android.content": {"BroadcastReceiver", "ClipboardManager", "ClipData", "ClipDescription", "Context", "Intent", "IntentFilter", "ServiceConnection"},
 	"android.net": {"ConnectivityManager", "Network", "NetworkCapabilities", "NetworkInfo"},
+	"android.provider": {"DocumentsContract", "Settings"},
 	"android.content.res": {"ColorStateList"},
 	"androidx.core.content": {"FileProvider"},
 	"android.view": {"View", "Gravity", "LayoutInflater", "MotionEvent", "WindowManager"},

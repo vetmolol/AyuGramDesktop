@@ -6970,6 +6970,21 @@ class _AndroidEnvironment:
 		return _DesktopFile(path)
 
 
+class _DesktopDocumentsContract:
+	DOCUMENT_ID = "android.provider.extra.DOCUMENT_ID"
+	@staticmethod
+	def isDocumentUri(_context, uri):
+		value = uri.toString() if callable(getattr(uri, "toString", None)) else str(uri)
+		return urllib.parse.urlsplit(value).scheme.casefold() == "content"
+	@staticmethod
+	def getDocumentId(uri):
+		value = uri.toString() if callable(getattr(uri, "toString", None)) else str(uri)
+		parsed = urllib.parse.urlsplit(value)
+		if parsed.scheme.casefold() != "content":
+			raise ValueError("Document URI must use content scheme")
+		return urllib.parse.unquote(parsed.path.rstrip("/").split("/")[-1])
+
+
 class _DesktopContextCompat:
 	@staticmethod
 	def getDrawable(_context, resource_id):
@@ -13925,6 +13940,7 @@ def install_modules():
 	android_location.Criteria = _DesktopCriteria
 	android_location.LocationListener = type("LocationListener", (), {})
 	android_provider.Settings = _DesktopSettings
+	android_provider.DocumentsContract = _DesktopDocumentsContract
 	androidx.core = androidx_core
 	androidx_core.content = androidx_core_content
 	androidx_core.widget = androidx_core_widget
