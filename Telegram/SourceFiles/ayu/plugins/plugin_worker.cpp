@@ -2593,6 +2593,7 @@ void ApplyRpcRequestEffect(Worker *worker, const QJsonObject &effect) {
 				&& actionKind != QStringLiteral("geo_location")
 				&& actionKind != QStringLiteral("choose_contact")
 				&& actionKind != QStringLiteral("game_play")
+				&& actionKind != QStringLiteral("speaking_in_group_call")
 				&& actionKind != QStringLiteral("record_round")
 				&& actionKind != QStringLiteral("upload_round")
 				&& actionKind != QStringLiteral("history_import")
@@ -2633,6 +2634,8 @@ void ApplyRpcRequestEffect(Worker *worker, const QJsonObject &effect) {
 				return MTP_sendMessageChooseContactAction();
 			} else if (actionKind == QStringLiteral("game_play")) {
 				return MTP_sendMessageGamePlayAction();
+			} else if (actionKind == QStringLiteral("speaking_in_group_call")) {
+				return MTP_speakingInGroupCallAction();
 			} else if (actionKind == QStringLiteral("record_round")) {
 				return MTP_sendMessageRecordRoundAction();
 			} else if (actionKind == QStringLiteral("upload_round")) {

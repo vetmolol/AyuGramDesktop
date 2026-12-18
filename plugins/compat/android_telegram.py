@@ -11660,6 +11660,7 @@ def install_modules():
 		TL_sendMessageGeoLocationAction=lambda: _SendMessageAction("geo_location"),
 		TL_sendMessageChooseContactAction=lambda: _SendMessageAction("choose_contact"),
 		TL_sendMessageGamePlayAction=lambda: _SendMessageAction("game_play"),
+		TL_speakingInGroupCallAction=lambda: _SendMessageAction("speaking_in_group_call"),
 		TL_sendMessageRecordRoundAction=lambda: _SendMessageAction("record_round"),
 		TL_sendMessageUploadRoundAction=lambda progress=0: _SendMessageAction("upload_round", progress),
 		TL_sendMessageHistoryImportAction=lambda progress=0: _SendMessageAction("history_import", progress),

@@ -73,6 +73,7 @@ class ClientUtilsTests(unittest.TestCase):
             (TLRPC.TL_sendMessageGeoLocationAction, "geo_location"),
             (TLRPC.TL_sendMessageChooseContactAction, "choose_contact"),
             (TLRPC.TL_sendMessageGamePlayAction, "game_play"),
+            (TLRPC.TL_speakingInGroupCallAction, "speaking_in_group_call"),
             (TLRPC.TL_sendMessageRecordRoundAction, "record_round"),
             (TLRPC.TL_sendMessageChooseStickerAction, "choose_sticker"),
         )

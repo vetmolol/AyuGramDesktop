@@ -757,7 +757,7 @@ def send_request(request, callback, *, account=None):
 			"upload_document", "upload_round", "history_import"}
 		plain_actions = {"typing", "cancel", "record_video", "record_audio",
 			"geo_location", "choose_contact", "game_play", "record_round",
-			"choose_sticker"}
+			"choose_sticker", "speaking_in_group_call"}
 		if action_kind not in progress_actions | plain_actions:
 			raise ValueError("messages.setTyping action is unsupported")
 		progress = getattr(action, "progress", 0)
