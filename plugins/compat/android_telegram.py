@@ -10273,6 +10273,10 @@ class _DesktopRecyclerListView:
 class _DesktopUItem:
 	_factories = []
 
+	@classmethod
+	def getClass(cls):
+		return _JavaClassReflection(cls)
+
 	def __init__(self, kind, text=""):
 		self.kind = kind
 		self.text = str(text)
@@ -10291,6 +10295,10 @@ class _DesktopUItem:
 		return item
 
 	class UItemFactory:
+		@classmethod
+		def getClass(cls):
+			return _JavaClassReflection(cls)
+
 		@staticmethod
 		def setup(factory):
 			if factory not in _DesktopUItem._factories:
