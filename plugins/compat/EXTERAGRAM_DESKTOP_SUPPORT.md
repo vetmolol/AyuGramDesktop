@@ -29,7 +29,7 @@ on the `feature/exteragram-plugins` branch.
 Compatibility inventory
 
 - 159 public Android exports are installed by `install_modules()`.
-- 166 Android symbols are indexed by the source compatibility inspector across
+- 167 Android symbols are indexed by the source compatibility inspector across
   28 Android package namespaces.
 - The index also tracks 22 fully qualified Android or Telegram classes and four
   AndroidX package families.
