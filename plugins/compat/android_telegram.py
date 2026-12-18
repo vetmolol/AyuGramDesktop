@@ -14530,8 +14530,13 @@ def install_modules():
 	android_content.Intent = _DesktopIntent
 	com = package("com")
 	exteragram = package("com.exteragram")
+	exteragram_hook = package("com.exteragram.hook")
 	exteragram_messenger = package("com.exteragram.messenger")
 	exteragram_plugins = package("com.exteragram.messenger.plugins")
+	exteragram_plugins_hooks = package("com.exteragram.messenger.plugins.hooks")
+	exteragram_plugins_pip = package("com.exteragram.messenger.plugins.pip")
+	exteragram_plugins_utils = package("com.exteragram.messenger.plugins.utils")
+	exteragram_plugins_xposed = package("com.exteragram.messenger.plugins.xposed")
 	exteragram_utils = package("com.exteragram.messenger.utils")
 	exteragram_utils_text = package("com.exteragram.messenger.utils.text")
 	exteragram_pillstack = package("com.exteragram.messenger.pillstack")
@@ -14556,8 +14561,13 @@ def install_modules():
 	plugin_spec.loader.exec_module(elyx_plugin_module)
 	elyx_engine_module = package("elyxcore._plugin_engine")
 	com.exteragram = exteragram
+	exteragram.hook = exteragram_hook
 	exteragram.messenger = exteragram_messenger
 	exteragram_messenger.plugins = exteragram_plugins
+	exteragram_plugins.hooks = exteragram_plugins_hooks
+	exteragram_plugins.pip = exteragram_plugins_pip
+	exteragram_plugins.utils = exteragram_plugins_utils
+	exteragram_plugins.xposed = exteragram_plugins_xposed
 	exteragram_messenger.utils = exteragram_utils
 	exteragram_utils.text = exteragram_utils_text
 	exteragram_utils_text.LocaleUtils = _DesktopLocaleUtils
@@ -14575,14 +14585,54 @@ def install_modules():
 	exteragram_plugins.models = exteragram_models
 	exteragram_plugins.Plugin = _DesktopPlugin
 	exteragram_plugins.PluginsController = _DesktopPluginsController
+	exteragram_plugins.PythonPluginsEngine = _DesktopPythonPluginsEngine
 	exteragram_plugins.PluginsConstants = SimpleNamespace(
 		PYTHON="python", Settings=SimpleNamespace(TYPE_HEADER="header"))
 	exteragram_models.CustomSetting = SimpleNamespace(
 	Factory=_DesktopCustomSettingFactory)
 	exteragram_models.HeaderSetting = _DesktopHeaderSetting
+	from ui.settings import (Divider as _DesktopDivider, EditText as _DesktopEditText,
+		Input as _DesktopInputSetting, Selector as _DesktopSelectorSetting,
+		Switch as _DesktopSwitchSetting, Text as _DesktopTextSetting)
+	exteragram_models.DividerSetting = _DesktopDivider
+	exteragram_models.EditTextSetting = _DesktopEditText
+	exteragram_models.InputSetting = _DesktopInputSetting
+	exteragram_models.SelectorSetting = _DesktopSelectorSetting
+	exteragram_models.SwitchSetting = _DesktopSwitchSetting
+	exteragram_models.TextSetting = _DesktopTextSetting
+	exteragram_hook.ExteraHook = object
+	exteragram_hook.HookTarget = object
+	exteragram_hook.InstructionMatcher = object
+	exteragram_hook.Interceptor = object
+	exteragram_plugins_hooks.HookFilter = object
+	exteragram_plugins_hooks.PluginsHooks = object
+	exteragram_plugins_pip.PipController = object
+	exteragram_plugins_utils.ClassProxy = object
+	from base_plugin import MethodHook, MethodReplacement
+	exteragram_plugins_xposed.PyMethodHook = MethodHook
+	exteragram_plugins_xposed.PyMethodReplacement = MethodReplacement
 	exteragram_plugins_ui.PluginSettingsActivity = _DesktopPluginSettingsActivity
+	exteragram_plugins_ui.PluginsActivity = _DesktopPluginSettingsActivity
+	exteragram_plugins_ui.PluginsInfoActivity = _DesktopPluginSettingsActivity
 	exteragram_plugins_ui_components.InstallPluginBottomSheet = (
 		_DesktopInstallPluginBottomSheet)
+	exteragram_plugins_ui_components.PluginCellDelegate = object
+	exteragram_plugins_ui_components.PluginFileViewer = object
+	exteragram_plugins_ui_components.PluginRequirementsView = object
+	exteragram_plugins_ui_components.RequiredPluginInfo = object
+	exteragram_messenger.ExteraConfig = SimpleNamespace
+	exteragram_utils.AppUtils = object
+	exteragram_utils.IntentsController = object
+	messenger.BuildVars = SimpleNamespace(DEBUG_VERSION=False, APP_VERSION="Desktop")
+	messenger.ImageLoader = object
+	messenger.SvgHelper = object
+	actionbar.AlertDialog = _DesktopDialog
+	actionbar.BaseFragment = DesktopFragment
+	components.Bulletin = _DesktopBulletin
+	components.MediaActionDrawable = object
+	components.OutlineTextContainerView = TextView
+	components.RLottieDrawable = object
+	components.UniversalAdapter = object
 	from exteragram_badges import install_modules as install_badge_modules
 	install_badge_modules(package)
 	elyxcore._plugin = elyx_plugin_module
@@ -14655,7 +14705,9 @@ def install_modules():
 		"com.google.android.exoplayer2", "androidx.fragment", "androidx.fragment.app",
 		"androidx.appcompat", "androidx.appcompat.app",
 		"android.net", "android.net.nsd", "com", "com.exteragram", "com.exteragram.messenger",
-		"com.exteragram.messenger.plugins",
+		"com.exteragram.hook", "com.exteragram.messenger.plugins",
+		"com.exteragram.messenger.plugins.hooks", "com.exteragram.messenger.plugins.pip",
+		"com.exteragram.messenger.plugins.utils", "com.exteragram.messenger.plugins.xposed",
 		"com.exteragram.messenger.plugins.ui",
 		"com.exteragram.messenger.plugins.ui.components",
 		"com.exteragram.messenger.plugins.ui.components.templates",
