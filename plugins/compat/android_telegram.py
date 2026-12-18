@@ -11556,6 +11556,8 @@ class _DesktopIntent:
 	ACTION_SEND = "android.intent.action.SEND"
 	ACTION_SENDTO = "android.intent.action.SENDTO"
 	EXTRA_TEXT = "android.intent.extra.TEXT"
+	EXTRA_STREAM = "android.intent.extra.STREAM"
+	EXTRA_SUBJECT = "android.intent.extra.SUBJECT"
 
 	def __init__(self, action=None, uri=None):
 		self.action = action
