@@ -15287,6 +15287,7 @@ def install_modules():
 	return ("org", "org.telegram", "org.telegram.messenger", "org.telegram.tgnet",
 		"org.telegram.ui", "org.telegram.ui.Adapters", "org.telegram.ui.Stories",
 		"org.telegram.ui.Stories.recorder", "org.telegram.ui.ActionBar", "java", "java.lang",
+		"org.telegram.ui.Cells",
 		"java.lang.ref", "java.lang.reflect", "java.util", "java.io", "java.net",
 		"java.chaquopy", "java.chaquopy.dynamic_proxy", "java.nio",
 		"android", "android.app", "android.content.pm", "android.graphics", "android.graphics.drawable",
