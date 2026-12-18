@@ -7385,6 +7385,13 @@ class _DesktopRLottieDrawable:
 		from elyxcore.assets import Asset, DesktopLottieDrawable
 		if height is None:
 			height = width
+		if isinstance(source, _DesktopRLottieDrawable):
+			self._drawable = source._drawable
+			if auto_repeat:
+				self._drawable.setAutoRepeat(auto_repeat)
+			if callback is not None:
+				self._drawable.setCallback(callback)
+			return
 		if isinstance(source, DesktopLottieDrawable):
 			self._drawable = source
 			if auto_repeat:
