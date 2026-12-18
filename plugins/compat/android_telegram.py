@@ -8397,6 +8397,8 @@ class _DesktopMediaCodecUtil:
 
 class _DesktopDefaultRenderersFactory:
 	"""Constructor and mutable fallback flag exposed for renderer hooks."""
+	enableDecoderFallback: bool
+
 	def __init__(self, *_args):
 		self.enableDecoderFallback = False
 
