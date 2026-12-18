@@ -4867,6 +4867,10 @@ class _JavaStringBuilder(_JavaObject):
 
 
 class _DesktopFile:
+	@classmethod
+	def getClass(cls):
+		return _JavaClassReflection(cls)
+
 	separator = os.sep
 	separatorChar = os.sep
 	pathSeparator = os.pathsep
