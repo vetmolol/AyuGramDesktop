@@ -2345,10 +2345,17 @@ class _DesktopMessagesStorage:
 		request.min_id = 0
 		request.hash = 0
 		callback = kwargs.get("callback")
-		if callback is None:
-			return send_request(request, lambda _response, _error: None,
-				account=self.account)
-		return send_request(request, callback, account=self.account)
+		def on_response(response, error):
+			if isinstance(response, dict):
+				values = response.get("messages", ())
+				if isinstance(values, list):
+					from runtime import DesktopMessage
+					self._messages.putMessages([
+						DesktopMessage(value) for value in values
+						if isinstance(value, dict) and value.get("id") is not None])
+			if callback is not None:
+				callback(response, error)
+		return send_request(request, on_response, account=self.account)
 
 	def __getattr__(self, name):
 		if name.startswith("__"):
