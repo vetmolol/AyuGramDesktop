@@ -1254,7 +1254,8 @@ def _rpc_entities(values):
 	for entity in values:
 		kind = getattr(entity, "kind", None)
 		if kind not in {"bold", "italic", "underline", "strike", "code", "pre",
-				"spoiler", "blockquote", "text_link", "custom_emoji"}:
+				"spoiler", "blockquote", "text_link", "custom_emoji", "url",
+				"email", "mention", "hashtag", "bot_command", "phone", "cashtag"}:
 			raise ValueError("sendMedia contains an unsupported message entity")
 		part = {"type": kind, "offset": getattr(entity, "offset", None),
 			"length": getattr(entity, "length", None)}

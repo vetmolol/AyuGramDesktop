@@ -5353,20 +5353,58 @@ void ApplyRpcRequestEffect(Worker *worker, const QJsonObject &effect) {
 			complete({}, QStringLiteral("WEB_PAGE_PREVIEW_PARAMS_INVALID"));
 			return;
 		}
-		auto text = TextWithTags();
-		text.text = message.toString();
-		if (!AppendTextEntities(text, entitiesValue.toArray())) {
-			complete({}, QStringLiteral("WEB_PAGE_PREVIEW_ENTITIES_INVALID"));
-			return;
+		auto entities = QVector<MTPMessageEntity>();
+		for (const auto &entityValue : entitiesValue.toArray()) {
+			const auto entity = entityValue.toObject();
+			const auto offset = SafeJsonInteger(entity.value(QStringLiteral("offset")));
+			const auto length = SafeJsonInteger(entity.value(QStringLiteral("length")));
+			const auto type = entity.value(QStringLiteral("type")).toString();
+			if (!offset || !length || *offset < 0 || *length <= 0
+				|| *offset > message.toString().size()
+				|| *length > message.toString().size() - *offset) {
+				complete({}, QStringLiteral("WEB_PAGE_PREVIEW_ENTITIES_INVALID"));
+				return;
+			}
+			const auto off = MTP_int(int(*offset));
+			const auto len = MTP_int(int(*length));
+			if (type == QStringLiteral("bold")) entities.push_back(MTP_messageEntityBold(off, len));
+			else if (type == QStringLiteral("italic")) entities.push_back(MTP_messageEntityItalic(off, len));
+			else if (type == QStringLiteral("underline")) entities.push_back(MTP_messageEntityUnderline(off, len));
+			else if (type == QStringLiteral("strike")) entities.push_back(MTP_messageEntityStrike(off, len));
+			else if (type == QStringLiteral("code")) entities.push_back(MTP_messageEntityCode(off, len));
+			else if (type == QStringLiteral("spoiler")) entities.push_back(MTP_messageEntitySpoiler(off, len));
+			else if (type == QStringLiteral("url")) entities.push_back(MTP_messageEntityUrl(off, len));
+			else if (type == QStringLiteral("email")) entities.push_back(MTP_messageEntityEmail(off, len));
+			else if (type == QStringLiteral("mention")) entities.push_back(MTP_messageEntityMention(off, len));
+			else if (type == QStringLiteral("hashtag")) entities.push_back(MTP_messageEntityHashtag(off, len));
+			else if (type == QStringLiteral("bot_command")) entities.push_back(MTP_messageEntityBotCommand(off, len));
+			else if (type == QStringLiteral("phone")) entities.push_back(MTP_messageEntityPhone(off, len));
+			else if (type == QStringLiteral("cashtag")) entities.push_back(MTP_messageEntityCashtag(off, len));
+			else if (type == QStringLiteral("text_link")) {
+				const auto url = entity.value(QStringLiteral("url"));
+				if (!url.isString() || url.toString().isEmpty()) {
+					complete({}, QStringLiteral("WEB_PAGE_PREVIEW_ENTITIES_INVALID"));
+					return;
+				}
+				entities.push_back(MTP_messageEntityTextUrl(off, len, MTP_string(url.toString())));
+			} else if (type == QStringLiteral("custom_emoji")) {
+				const auto id = SafeJsonInteger(entity.value(QStringLiteral("document_id")));
+				if (!id || *id <= 0) {
+					complete({}, QStringLiteral("WEB_PAGE_PREVIEW_ENTITIES_INVALID"));
+					return;
+				}
+				entities.push_back(MTP_messageEntityCustomEmoji(off, len, MTP_long(*id)));
+			} else {
+				complete({}, QStringLiteral("WEB_PAGE_PREVIEW_ENTITIES_INVALID"));
+				return;
+			}
 		}
-		const auto entities = Api::EntitiesToMTP(session,
-			TextUtilities::ConvertTextTagsToEntities(text.tags),
-			Api::ConvertOption::SkipLocal);
 		using Flag = MTPmessages_getWebPagePreview::Flag;
-		const auto flags = entities.v.isEmpty() ? MTPmessages_getWebPagePreview::Flags()
+		const auto flags = entities.isEmpty() ? MTPmessages_getWebPagePreview::Flags()
 			: MTPmessages_getWebPagePreview::Flags(Flag::f_entities);
 		session->api().request(MTPmessages_GetWebPagePreview(
-			MTP_flags(flags), MTP_string(message.toString()), entities
+			MTP_flags(flags), MTP_string(message.toString()),
+			MTP_vector<MTPMessageEntity>(std::move(entities))
 		)).done([complete](const MTPmessages_WebPagePreview &result) {
 			mtpBuffer serialized;
 			result.write(serialized);
