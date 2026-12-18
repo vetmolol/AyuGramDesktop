@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
 import tempfile
 from dataclasses import dataclass
@@ -141,3 +142,35 @@ class RepositoryIndex:
 			or inspection.metadata.get("version") != plugin.version:
 			raise ValueError("downloaded plugin metadata does not match repository index")
 		return data
+
+	def install(self, plugin: RepositoryPlugin, registry, runtime, *, enable=True):
+		"""Download, register, and optionally enable one verified plugin."""
+		if registry is None or runtime is None:
+			raise ValueError("plugin registry and runtime are required")
+		data = self.download_verified(plugin)
+		from file_utils import get_plugins_dir
+		plugin_dir = Path(get_plugins_dir()).resolve()
+		plugin_dir.mkdir(parents=True, exist_ok=True)
+		target = plugin_dir / (plugin.plugin_id + ".plugin")
+		descriptor, temporary_name = tempfile.mkstemp(
+			prefix="." + plugin.plugin_id + ".", suffix=".download",
+			dir=plugin_dir)
+		os.close(descriptor)
+		temporary = Path(temporary_name)
+		try:
+			temporary.write_bytes(data)
+			os.replace(temporary, target)
+			registry.register(target)
+			if enable:
+				registry.enable(plugin.plugin_id, runtime)
+			return target
+		except BaseException:
+			target.unlink(missing_ok=True)
+			try:
+				registry.entries.pop(plugin.plugin_id, None)
+				registry.save()
+			except Exception:
+				pass
+			raise
+		finally:
+			temporary.unlink(missing_ok=True)
