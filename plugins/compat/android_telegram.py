@@ -5194,6 +5194,13 @@ class _AndroidContext:
 			text = intent.getCharSequenceExtra(_DesktopIntent.EXTRA_TEXT)
 			from desktop_effects import emit_effect
 			stream = intent.getParcelableExtra(_DesktopIntent.EXTRA_STREAM)
+			clip_data = intent.getClipData()
+			if stream is None and clip_data is not None \
+					and clip_data.getItemCount() > 0:
+				item = clip_data.getItemAt(0)
+				stream = item.getUri()
+				if stream is None and not isinstance(text, str):
+					text = item.getText()
 			if stream is not None:
 				stream_url = str(stream)
 				if stream_url.startswith("file://"):
@@ -11653,8 +11660,9 @@ class _DesktopClipboard:
 	_text = ""
 
 	class _Clip:
-		def __init__(self, text):
-			self._text = str(text)
+		def __init__(self, text=None, uri=None):
+			self._text = None if text is None else str(text)
+			self._uri = uri
 
 		def getItemAt(self, index):
 			if index != 0:
@@ -11667,9 +11675,23 @@ class _DesktopClipboard:
 		def getText(self):
 			return self._text
 
+		def getUri(self):
+			return self._uri
+
+		def coerceToText(self, _context=None):
+			return self._text if self._text is not None else str(self._uri)
+
 	@classmethod
 	def newPlainText(cls, _label, text):
 		return cls._Clip(text)
+
+	@classmethod
+	def newUri(cls, _label, uri):
+		return cls._Clip(uri=uri)
+
+	@classmethod
+	def newRawUri(cls, _label, uri):
+		return cls._Clip(uri=uri)
 
 	class Manager:
 		def setPrimaryClip(self, clip):
@@ -11715,6 +11737,7 @@ class _DesktopIntent:
 		self.categories = set()
 		self.package = None
 		self.component = None
+		self.clip_data = None
 		self.extras = _AndroidBundle()
 
 	def setData(self, uri):
@@ -11781,6 +11804,15 @@ class _DesktopIntent:
 
 	def getComponent(self):
 		return self.component
+
+	def setClipData(self, clip_data):
+		if clip_data is not None and not hasattr(clip_data, "getItemAt"):
+			raise TypeError("Intent ClipData must expose getItemAt")
+		self.clip_data = clip_data
+		return self
+
+	def getClipData(self):
+		return self.clip_data
 
 	def setComponent(self, component):
 		if component is None:
