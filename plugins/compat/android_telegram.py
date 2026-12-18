@@ -25,6 +25,7 @@ import weakref
 import re
 import zlib
 import struct
+import uuid
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -13138,6 +13139,48 @@ class _DesktopBitmapFactory:
 			decoded.info.clear()
 			return _DesktopBitmap(decoded)
 
+
+class _DesktopImageLoader:
+	"""Small ImageLoader bridge for SDK photo and video helper paths."""
+
+	@staticmethod
+	def loadBitmap(path, _filter=None, max_width=0, max_height=0, _allow_inexact=True):
+		try:
+			from PIL import Image
+			with Image.open(os.fspath(path)) as image:
+				image.load()
+				copy = image.copy()
+			if max_width and max_height:
+				copy.thumbnail((int(max_width), int(max_height)), Image.Resampling.LANCZOS)
+			return _DesktopBitmap(copy)
+		except (OSError, ValueError, TypeError):
+			return None
+
+	@staticmethod
+	def scaleAndSaveImage(*args):
+		if not args:
+			return None
+		bitmap = args[1] if isinstance(args[0], (str, type(None))) and len(args) > 1 else args[0]
+		if not isinstance(bitmap, _DesktopBitmap):
+			return None
+		ints = [item for item in args if isinstance(item, int) and not isinstance(item, bool)]
+		if len(ints) < 2:
+			return None
+		width, height = max(1, ints[0]), max(1, ints[1])
+		from file_utils import get_cache_dir
+		from PIL import Image
+		image = bitmap._require_image().copy()
+		image.thumbnail((width, height), Image.Resampling.LANCZOS)
+		path = Path(get_cache_dir()) / f"plugin-image-{uuid.uuid4().hex}.jpg"
+		path.parent.mkdir(parents=True, exist_ok=True)
+		if image.mode not in ("RGB", "L"):
+			image = image.convert("RGB")
+		image.save(path, format="JPEG", quality=80)
+		return SimpleNamespace(type="x", w=image.width, h=image.height,
+			size=path.stat().st_size, location=SimpleNamespace(path=str(path)),
+			path=str(path))
+
+
 class _DesktopExifInterface:
 	TAG_ORIENTATION = "Orientation"
 
@@ -14624,7 +14667,7 @@ def install_modules():
 	exteragram_utils.AppUtils = object
 	exteragram_utils.IntentsController = object
 	messenger.BuildVars = SimpleNamespace(DEBUG_VERSION=False, APP_VERSION="Desktop")
-	messenger.ImageLoader = object
+	messenger.ImageLoader = _DesktopImageLoader
 	messenger.SvgHelper = object
 	actionbar.AlertDialog = _DesktopDialog
 	actionbar.BaseFragment = DesktopFragment
