@@ -2714,6 +2714,18 @@ class _GetDiscussionMessage(TLRequest):
 		self.msg_id = 0
 
 
+class _GetBotCallbackAnswer(TLRequest):
+	method = "messages.getBotCallbackAnswer"
+
+	def __init__(self):
+		super().__init__()
+		self.game = False
+		self.peer = None
+		self.msg_id = 0
+		self.data = None
+		self.password = None
+
+
 class _SendVote(TLRequest):
 	method = "messages.sendVote"
 
@@ -12105,6 +12117,7 @@ def install_modules():
 		TL_channels_getMessages=_GetChannelMessages,
 		TL_messages_getPollResults=_GetPollResults,
 		TL_messages_getDiscussionMessage=_GetDiscussionMessage,
+		TL_messages_getBotCallbackAnswer=_GetBotCallbackAnswer,
 		TL_messages_sendVote=_SendVote,
 		TL_messages_getChats=_GetChats,
 		TL_users_getUsers=_GetUsers,

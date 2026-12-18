@@ -2479,6 +2479,41 @@ class Plugin(BasePlugin):
         self.assertEqual(self.runtime._plugins["send_vote"][0]
             .get_setting("result"), 0)
 
+    def test_get_bot_callback_answer_serializes_callback_data(self):
+        from desktop_effects import collect_effects
+        from worker import dispatch
+        path = self.plugin("bot_callback", '''
+from base_plugin import BasePlugin, HookResult
+from client_utils import send_request
+from org.telegram.tgnet import TLRPC
+class Plugin(BasePlugin):
+    def on_plugin_load(self): self.add_on_send_message_hook()
+    def on_send_message_hook(self, account, params):
+        request = TLRPC.TL_messages_getBotCallbackAnswer()
+        request.game = True
+        request.peer = TLRPC.TL_inputPeerChannel(321, 987654)
+        request.msg_id = 72
+        request.data = b"callback-data"
+        send_request(request, self.on_result)
+        return HookResult()
+    def on_result(self, response, error):
+        self.set_setting("result", getattr(error, "text", None))
+''')
+        self.runtime.load(path)
+        with collect_effects() as effects:
+            self.runtime.send_message(5, "callback", {})
+        self.assertEqual(effects[0]["method"], "messages.getBotCallbackAnswer")
+        self.assertEqual(effects[0]["params"], {
+            "peer": {"kind": "channel", "id": 321,
+                "access_hash": "987654"}, "msg_id": 72,
+            "game": True, "data": "Y2FsbGJhY2stZGF0YQ=="})
+        with collect_effects():
+            dispatch(self.runtime, {"op": "request_result",
+                "request_id": effects[0]["request_id"],
+                "response": {"answer": {}}})
+        self.assertIsNone(self.runtime._plugins["bot_callback"][0]
+            .get_setting("result"))
+
     def test_get_discussion_message_request_uses_peer_and_message_id(self):
         from desktop_effects import collect_effects
         from worker import dispatch

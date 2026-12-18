@@ -1730,6 +1730,32 @@ def send_request(request, callback, *, account=None):
 				or not 0 < msg_id <= 2147483647):
 			raise ValueError("messages.getDiscussionMessage msg_id must be positive")
 		params = {"peer": peer, "msg_id": msg_id}
+	elif request.method == "messages.getBotCallbackAnswer":
+		peer = _rpc_input_peer(getattr(request, "peer", None),
+			"messages.getBotCallbackAnswer")
+		msg_id = getattr(request, "msg_id", None)
+		game = getattr(request, "game", False)
+		if type(game) is not bool:
+			raise ValueError("messages.getBotCallbackAnswer game must be a boolean")
+		if (isinstance(msg_id, bool) or not isinstance(msg_id, int)
+				or not 0 < msg_id <= 2147483647):
+			raise ValueError("messages.getBotCallbackAnswer msg_id must be positive")
+		data = getattr(request, "data", None)
+		if data is not None:
+			if isinstance(data, (bytes, bytearray, memoryview)):
+				data = bytes(data)
+			elif isinstance(data, (list, tuple)) and all(
+					isinstance(item, int) and not isinstance(item, bool)
+					and 0 <= item <= 255 for item in data):
+				data = bytes(data)
+			else:
+				raise ValueError("messages.getBotCallbackAnswer data must be bytes")
+			if not data or len(data) > 4096:
+				raise ValueError("messages.getBotCallbackAnswer data must contain 1 to 4096 bytes")
+		if getattr(request, "password", None) is not None:
+			raise ValueError("messages.getBotCallbackAnswer password is unsupported")
+		params = {"peer": peer, "msg_id": msg_id, "game": game,
+			"data": b64encode(data).decode("ascii") if data is not None else None}
 	elif request.method == "messages.getChats":
 		ids = list(request.id)
 		if not ids or len(ids) > 100 or any(isinstance(item, bool)
