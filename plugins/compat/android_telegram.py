@@ -5489,11 +5489,47 @@ class _DesktopApplicationContext(_AndroidContext):
 		from file_utils import get_files_dir
 		return _DesktopFile(get_files_dir())
 
+	def getExternalFilesDir(self, name=None):
+		if name is not None and (not isinstance(name, str) or os.path.isabs(name)
+				or any(part in {"", ".", ".."} for part in name.replace("\\", "/").split("/"))):
+			raise ValueError("External files directory name must be a relative path")
+		from file_utils import get_files_dir
+		path = os.path.join(get_files_dir(), "external", name or "")
+		os.makedirs(path, exist_ok=True)
+		return _DesktopFile(path)
+
+	def getExternalFilesDirs(self, name=None):
+		return [self.getExternalFilesDir(name)]
+
 	def getCacheDir(self):
 		return self._cache_path("android-cache")
 
 	def getExternalCacheDir(self):
 		return self._cache_path("android-external-cache")
+
+	def getExternalCacheDirs(self):
+		return [self.getExternalCacheDir()]
+
+	def getNoBackupFilesDir(self):
+		return self._cache_path("android-no-backup")
+
+	def getDatabasePath(self, name):
+		if not isinstance(name, str) or not name or os.path.isabs(name) \
+				or any(part in {"", ".", ".."} for part in name.replace("\\", "/").split("/")):
+			raise ValueError("Database name must be a relative filename")
+		from file_utils import get_files_dir
+		path = os.path.join(get_files_dir(), "databases", name)
+		os.makedirs(os.path.dirname(path), exist_ok=True)
+		return _DesktopFile(path)
+
+	def getDir(self, name, mode=0):
+		if not isinstance(name, str) or not name or os.path.isabs(name) \
+				or any(part in {"", ".", ".."} for part in name.replace("\\", "/").split("/")):
+			raise ValueError("Directory name must be a relative filename")
+		from file_utils import get_files_dir
+		path = os.path.join(get_files_dir(), "app", name)
+		os.makedirs(path, exist_ok=True)
+		return _DesktopFile(path)
 
 	@staticmethod
 	def _cache_path(name):
