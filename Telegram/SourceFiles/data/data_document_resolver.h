@@ -71,5 +71,14 @@ void ResolveDocument(
 	PeerId monoforumPeerId,
 	bool showDrawButton,
 	Fn<void()> opened = nullptr);
+void ResolveDocument(
+	Window::SessionController *controller,
+	not_null<DocumentData*> document,
+	HistoryItem *item,
+	MsgId topicRootId,
+	PeerId monoforumPeerId,
+	bool showDrawButton,
+	Fn<void()> opened,
+	QString pluginFilePlace);
 
 } // namespace Data

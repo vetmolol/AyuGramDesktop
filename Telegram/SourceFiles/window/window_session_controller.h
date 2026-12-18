@@ -612,6 +612,7 @@ public:
 		MsgId topicRootId;
 		PeerId monoforumPeerId;
 		bool showDrawButton = false;
+		QString pluginFilePlace;
 	};
 	void openPhoto(
 		not_null<PhotoData*> photo,

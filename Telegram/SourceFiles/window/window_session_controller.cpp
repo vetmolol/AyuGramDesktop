@@ -3838,7 +3838,8 @@ void SessionController::openDocument(
 		message.topicRootId,
 		message.monoforumPeerId,
 		message.showDrawButton,
-		std::move(opened));
+		std::move(opened),
+		message.pluginFilePlace);
 }
 
 bool SessionController::openSharedStory(HistoryItem *item) {

@@ -262,7 +262,8 @@ void ResolveDocument(
 		MsgId topicRootId,
 		PeerId monoforumPeerId,
 		bool showDrawButton,
-		Fn<void()> opened) {
+		Fn<void()> opened,
+		QString pluginFilePlace) {
 	if (document->isNull()) {
 		return;
 	}
@@ -382,7 +383,9 @@ void ResolveDocument(
 			if (!manager->active()) {
 				openNormally();
 			} else if (!manager->openFile(path,
-					item ? QStringLiteral("chat_activity") : QStringLiteral("unknown"),
+					pluginFilePlace.isEmpty()
+						? (item ? QStringLiteral("chat_activity") : QStringLiteral("unknown"))
+						: pluginFilePlace,
 					std::move(pluginContext), [openNormally](
 							QJsonObject response) {
 					if (!response.value(QStringLiteral("ok")).toBool()
@@ -400,6 +403,18 @@ void ResolveDocument(
 				document);
 		}
 	}
+}
+
+void ResolveDocument(
+		Window::SessionController *controller,
+		not_null<DocumentData*> document,
+		HistoryItem *item,
+		MsgId topicRootId,
+		PeerId monoforumPeerId,
+		bool showDrawButton,
+		Fn<void()> opened) {
+	ResolveDocument(controller, document, item, topicRootId,
+		monoforumPeerId, showDrawButton, std::move(opened), {});
 }
 
 } // namespace Data

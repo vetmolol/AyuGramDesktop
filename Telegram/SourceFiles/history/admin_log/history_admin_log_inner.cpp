@@ -921,7 +921,13 @@ void InnerWidget::elementOpenDocument(
 		not_null<DocumentData*> document,
 		FullMsgId context,
 		bool showInMediaView) {
-	_controller->openDocument(document, showInMediaView, { context });
+	_controller->openDocument(document, showInMediaView, {
+		context,
+		MsgId(),
+		PeerId(),
+		false,
+		QStringLiteral("channel_admin_log_activity"),
+	});
 }
 
 bool InnerWidget::elementScrollToLocalY(

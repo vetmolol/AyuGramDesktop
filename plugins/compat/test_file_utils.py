@@ -111,6 +111,48 @@ class Duplicate(BasePlugin):
 		finally:
 			runtime.close()
 
+	def test_file_controller_place_filters_cover_shared_media_and_admin_log(self):
+		root = Path(self.temp.name)
+		plugin_path = root / "surface_file_handler.plugin"
+		plugin_path.write_text('''
+from base_plugin import BasePlugin
+from file_utils import FilesController
+__id__ = "surface_files"
+__name__ = "Surface files"
+class SurfaceFiles(BasePlugin):
+    def on_plugin_load(self):
+        self.opened = []
+        self.secrets = [
+            FilesController.register(FilesController.FileInfo(
+                "shared", self.on_file,
+                whitelist_places=[FilesController.Place.SharedMediaLayout])),
+            FilesController.register(FilesController.FileInfo(
+                "adminlog", self.on_file,
+                whitelist_places=[FilesController.Place.ChannelAdminLogActivity])),
+        ]
+    def on_file(self, args):
+        self.opened.append((args.place.value, args.file_name))
+''', encoding="utf-8")
+		shared = root / "photo.shared"
+		shared.write_text("x", encoding="utf-8")
+		admin = root / "export.adminlog"
+		admin.write_text("x", encoding="utf-8")
+		runtime = PluginRuntime()
+		try:
+			runtime.load(plugin_path)
+			plugin = runtime._plugins["surface_files"][0]
+			self.assertFalse(runtime.open_file(shared, "chat_activity")["handled"])
+			self.assertTrue(runtime.open_file(shared, "shared_media_layout")["handled"])
+			self.assertFalse(runtime.open_file(admin, "shared_media_layout")["handled"])
+			self.assertTrue(runtime.open_file(admin,
+				"channel_admin_log_activity")["handled"])
+			self.assertEqual(plugin.opened, [
+				("shared_media_layout", "photo.shared"),
+				("channel_admin_log_activity", "export.adminlog"),
+			])
+		finally:
+			runtime.close()
+
 	def test_legacy_base_plugin_file_hooks_use_sdk_secret_contract(self):
 		root = Path(self.temp.name)
 		plugin_path = root / "legacy_file.plugin"

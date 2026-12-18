@@ -878,7 +878,8 @@ void ListWidget::openDocument(
 	_controller->parentController()->openDocument(
 		document,
 		showInMediaView,
-		{ id, topicRootId(), monoforumPeerId(), showDrawButton() },
+		{ id, topicRootId(), monoforumPeerId(), showDrawButton(),
+			QStringLiteral("shared_media_layout") },
 		_controller->storiesPeer() ? &context : nullptr);
 }
 
