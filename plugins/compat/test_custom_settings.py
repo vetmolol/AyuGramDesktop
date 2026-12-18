@@ -165,6 +165,8 @@ class CustomViewPlugin(BasePlugin):
 		self.assertEqual(spec["image_token"], ["user", 42])
 		self.assertTrue(_AndroidBuild.SUPPORTED_ABIS)
 		self.assertEqual(_AndroidBuild.CPU_ABI, _AndroidBuild.SUPPORTED_ABIS[0])
+		from android_telegram import _DesktopUItem
+		self.assertEqual(_DesktopUItem.asShadow().kind, "shadow")
 
 	def test_custom_view_action_rejects_bad_path_and_target(self):
 		with self.assertRaisesRegex(IndexError, "out of range"):

@@ -10527,7 +10527,7 @@ class _DesktopUItem:
 		return {"kind": self.kind, "text": self.text}
 
 	@classmethod
-	def asShadow(cls, text):
+	def asShadow(cls, text=""):
 		return cls("shadow", text)
 
 	@classmethod
