@@ -2324,7 +2324,7 @@ class _DesktopMessagesStorage:
 		return self.getMessage(message_id)
 
 	def loadMessages(self, dialog_id, count=20, max_id=0, from_cache=False,
-			max_date=0, guid=0, load_type=0, **kwargs):
+			max_date=0, guid=0, load_type=0, *args, **kwargs):
 		if type(from_cache) is not bool:
 			raise TypeError("from_cache must be a boolean")
 		if (isinstance(count, bool) or not isinstance(count, int)
