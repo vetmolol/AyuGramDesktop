@@ -5347,6 +5347,21 @@ class _AndroidContext:
 
 	def getPackageManager(self): return _DesktopPackageManager()
 	def getContentResolver(self): return self
+
+	def openInputStream(self, uri):
+		uri_text = uri.toString() if callable(getattr(uri, "toString", None)) else str(uri)
+		parsed = urllib.parse.urlsplit(uri_text)
+		if parsed.scheme.lower() != "file" or parsed.netloc not in ("", "localhost"):
+			raise NotImplementedError(
+				"Desktop ContentResolver supports local file URIs only")
+		path = urllib.request.url2pathname(urllib.parse.unquote(parsed.path))
+		if not path or not os.path.isfile(path):
+			raise FileNotFoundError(path)
+		return _DesktopFileInputStream(path)
+
+	def getType(self, uri):
+		uri_text = uri.toString() if callable(getattr(uri, "toString", None)) else str(uri)
+		return mimetypes.guess_type(urllib.parse.urlsplit(uri_text).path, strict=False)[0]
 	def checkSelfPermission(self, permission): return _DesktopPackageManager.checkPermission(permission, self.getPackageName())
 	def checkCallingOrSelfPermission(self, permission): return self.checkSelfPermission(permission)
 
