@@ -730,6 +730,13 @@ std::optional<MTPRichText> ParsePluginRichText(const QJsonObject &value, int dep
 		if (!email.isString()) return std::nullopt;
 		return MTP_textEmail(*child, MTP_string(email.toString()));
 	}
+	if (kind == QStringLiteral("mention_name")) {
+		bool userIdValid = false;
+		const auto userId = value.value(QStringLiteral("user_id"))
+			.toString().toLongLong(&userIdValid);
+		if (!userIdValid || userId <= 0) return std::nullopt;
+		return MTP_textMentionName(*child, MTP_long(userId));
+	}
 	return std::nullopt;
 }
 
@@ -4349,6 +4356,7 @@ void ApplyRpcRequestEffect(Worker *worker, const QJsonObject &effect) {
 			const auto richBlocks = rich.value(QStringLiteral("blocks"));
 			const auto richPhotos = rich.value(QStringLiteral("photos"));
 			const auto richDocuments = rich.value(QStringLiteral("documents"));
+			const auto richUsers = rich.value(QStringLiteral("users"));
 			const auto rtl = rich.value(QStringLiteral("rtl"));
 			const auto noautolink = rich.value(QStringLiteral("noautolink"));
 			const auto richFiles = rich.value(QStringLiteral("files"));
@@ -4358,7 +4366,8 @@ void ApplyRpcRequestEffect(Worker *worker, const QJsonObject &effect) {
 				|| (isBlocks ? !richBlocks.isArray() : !richText.isString())
 				|| !rtl.isBool() || !noautolink.isBool()
 				|| !richFiles.isArray()
-				|| (isBlocks && (!richPhotos.isArray() || !richDocuments.isArray()))) {
+				|| (isBlocks && (!richPhotos.isArray() || !richDocuments.isArray()
+					|| !richUsers.isArray()))) {
 				complete({}, QStringLiteral("RICH_MESSAGE_PARAMS_INVALID"));
 				return;
 			}
@@ -4463,15 +4472,33 @@ void ApplyRpcRequestEffect(Worker *worker, const QJsonObject &effect) {
 					documents.push_back(MTP_inputDocument(MTP_long(*documentId),
 						MTP_long(accessHash), MTP_bytes(reference)));
 				}
+				auto users = QVector<MTPInputUser>();
+				if (richUsers.toArray().size() > 100) {
+					complete({}, QStringLiteral("RICH_MESSAGE_USERS_INVALID"));
+					return;
+				}
+				for (const auto &userValue : richUsers.toArray()) {
+					const auto user = userValue.toObject();
+					const auto userId = SafeJsonInteger(user.value(QStringLiteral("id")));
+					bool accessHashValid = false;
+					const auto accessHash = user.value(QStringLiteral("access_hash"))
+						.toString().toLongLong(&accessHashValid);
+					if (!userId || *userId <= 0 || !accessHashValid) {
+						complete({}, QStringLiteral("RICH_MESSAGE_USERS_INVALID"));
+						return;
+					}
+					users.push_back(MTP_inputUser(MTP_long(*userId), MTP_long(accessHash)));
+				}
 				if (rtl.toBool()) richFlags |= RichFlag::f_rtl;
 				if (noautolink.toBool()) richFlags |= RichFlag::f_noautolink;
 				if (!photos.isEmpty()) richFlags |= RichFlag::f_photos;
 				if (!documents.isEmpty()) richFlags |= RichFlag::f_documents;
+				if (!users.isEmpty()) richFlags |= RichFlag::f_users;
 				richMessage = MTP_inputRichMessage(MTP_flags(richFlags),
 					MTP_vector<MTPPageBlock>(std::move(blocks)),
 					MTP_vector<MTPInputPhoto>(std::move(photos)),
 					MTP_vector<MTPInputDocument>(std::move(documents)),
-					MTP_vector<MTPInputUser>());
+					MTP_vector<MTPInputUser>(std::move(users)));
 			} else if (richFormat == QStringLiteral("html")) {
 				using RichFlag = MTPDinputRichMessageHTML::Flag;
 				auto richFlags = MTPDinputRichMessageHTML::Flags();

@@ -3013,6 +3013,7 @@ class _RichText:
 		self.phone = ""
 		self.alt = ""
 		self.document_id = 0
+		self.user_id = 0
 		self.webpage_id = 0
 		self.texts = _MutableVector()
 
@@ -11756,6 +11757,7 @@ def install_modules():
 		TL_textSpoiler=lambda: _RichText("spoiler"),
 		TL_textPhone=lambda: _RichText("phone"),
 		TL_textCustomEmoji=lambda: _RichText("custom_emoji"),
+		TL_textMentionName=lambda: _RichText("mention_name"),
 		TL_textMention=lambda: _RichText("mention"),
 		TL_textHashtag=lambda: _RichText("hashtag"),
 		TL_textBotCommand=lambda: _RichText("bot_command"),

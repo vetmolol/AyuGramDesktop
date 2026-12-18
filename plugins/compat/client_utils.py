@@ -398,15 +398,15 @@ def _rpc_media(media):
 
 def _rpc_rich_message(rich):
 	from android_telegram import (
-		_InputDocument, _InputPhoto, _InputRichFile, _InputRichMessageText,
+		InputUser, _InputDocument, _InputPhoto, _InputRichFile, _InputRichMessageText,
 		_PageBlock, _RichText)
 	if not isinstance(rich, _InputRichMessageText):
 		raise ValueError("rich message must be InputRichMessage, HTML, or Markdown")
 	if type(rich.rtl) is not bool or type(rich.noautolink) is not bool:
 		raise ValueError("rich message options must be booleans")
 	if rich.format == "blocks":
-		if len(rich.files) or len(rich.users):
-			raise ValueError("InputRichMessage rich-file and user references are unsupported")
+		if len(rich.files):
+			raise ValueError("InputRichMessage rich-file references are unsupported")
 		def serialize_media(values, expected, kind):
 			if len(values) > 100:
 				raise ValueError(f"rich message has too many {kind} entries")
@@ -469,24 +469,13 @@ def _rpc_rich_message(rich):
 					raise ValueError("rich custom emoji fields are invalid")
 				return {"kind": "custom_emoji", "document_id": str(document_id),
 					"alt": value.alt}
-			if value.kind in {"mention", "hashtag", "bot_command", "cashtag",
-					"auto_url", "auto_email", "auto_phone", "bank_card",
-					"ton_address"}:
-				return {"kind": value.kind,
+			if value.kind == "mention_name":
+				user_id = value.user_id
+				if (isinstance(user_id, bool) or not isinstance(user_id, int)
+						or user_id <= 0 or user_id not in user_ids):
+					raise ValueError("textMentionName requires a matching InputUser")
+				return {"kind": "mention_name", "user_id": str(user_id),
 					"text": serialize_text(value.text, depth + 1)}
-			if value.kind == "phone":
-				if not isinstance(value.phone, str):
-					raise ValueError("rich phone target must be a string")
-				return {"kind": "phone", "phone": value.phone,
-					"text": serialize_text(value.text, depth + 1)}
-			if value.kind == "custom_emoji":
-				document_id = value.document_id
-				if (isinstance(document_id, bool) or not isinstance(document_id, int)
-						or not 0 < document_id <= 9223372036854775807
-						or not isinstance(value.alt, str)):
-					raise ValueError("rich custom emoji fields are invalid")
-				return {"kind": "custom_emoji", "document_id": str(document_id),
-					"alt": value.alt}
 			if value.kind == "url":
 				webpage_id = value.webpage_id
 				if (not isinstance(value.url, str)
@@ -512,6 +501,20 @@ def _rpc_rich_message(rich):
 
 		photos = serialize_media(rich.photos, _InputPhoto, "photos")
 		documents = serialize_media(rich.documents, _InputDocument, "documents")
+		if len(rich.users) > 100:
+			raise ValueError("rich message has too many user references")
+		users = []
+		for user in rich.users:
+			user_id = getattr(user, "user_id", getattr(user, "id", None))
+			access_hash = getattr(user, "access_hash", None)
+			if (not isinstance(user, InputUser) or getattr(user, "kind", None) != "user"
+					or isinstance(user_id, bool) or not isinstance(user_id, int)
+					or user_id <= 0 or isinstance(access_hash, bool)
+					or not isinstance(access_hash, int)
+					or not -9223372036854775808 <= access_hash <= 9223372036854775807):
+				raise ValueError("rich message users must be valid InputUser values")
+			users.append({"id": user_id, "access_hash": str(access_hash)})
+		user_ids = {item["id"] for item in users}
 		photo_ids = {item["id"] for item in photos}
 		document_ids = {item["id"] for item in documents}
 		blocks = []
@@ -552,7 +555,7 @@ def _rpc_rich_message(rich):
 			blocks.append(part)
 		return {"format": "blocks", "blocks": blocks, "rtl": rich.rtl,
 			"noautolink": rich.noautolink, "files": [],
-			"photos": photos, "documents": documents}
+			"photos": photos, "documents": documents, "users": users}
 	if not isinstance(rich.text, str):
 		raise ValueError("rich message source must be a string")
 	files = []
@@ -987,8 +990,8 @@ def send_request(request, callback, *, account=None):
 			rich = getattr(action, "rich_message", None)
 			payload = _rpc_rich_message(rich)
 			if payload["format"] == "blocks" and (
-					payload["photos"] or payload["documents"]):
-				raise ValueError("rich draft block media references are unsupported")
+					payload["photos"] or payload["documents"] or payload["users"]):
+				raise ValueError("rich draft block media and user references are unsupported")
 			can_stop = getattr(action, "can_stop", False)
 			keep_on_stop = getattr(action, "keep_on_stop", False)
 			random_id = getattr(action, "random_id", 0)

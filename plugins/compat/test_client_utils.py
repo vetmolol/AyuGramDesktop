@@ -58,7 +58,7 @@ class ClientUtilsTests(unittest.TestCase):
                     account=2)
         self.assertEqual(effects[0]["params"]["rich_message"], {
             "format": "blocks", "rtl": False, "noautolink": False,
-            "files": [], "photos": [], "documents": [], "blocks": [{"kind": "paragraph", "text": {
+            "files": [], "photos": [], "documents": [], "users": [], "blocks": [{"kind": "paragraph", "text": {
                 "kind": "bold", "text": {"kind": "plain",
                     "text": "block text"}}}]})
 
@@ -181,6 +181,45 @@ class ClientUtilsTests(unittest.TestCase):
             "custom_emoji"])
         self.assertEqual(text_nodes[-2]["phone"], "+15551234567")
         self.assertEqual(text_nodes[-1]["document_id"], "777")
+
+    def test_rich_text_mention_name_requires_and_serializes_input_user(self):
+        from android_telegram import install_modules
+        from client_utils import send_request
+        from unittest.mock import patch
+        install_modules()
+        from org.telegram.tgnet import TLRPC
+
+        request = TLRPC.TL_messages_sendMessage()
+        request.peer = TLRPC.TL_inputPeerUser(55, 987654)
+        request.message = ""
+        request.random_id = 123456
+        rich = TLRPC.TL_inputRichMessage()
+        input_user = TLRPC.TL_inputUser(42, -101)
+        rich.users.add(input_user)
+        mention = TLRPC.TL_textMentionName()
+        mention.user_id = 42
+        plain = TLRPC.TL_textPlain()
+        plain.text = "Alice"
+        mention.text = plain
+        paragraph = TLRPC.TL_pageBlockParagraph()
+        paragraph.text = mention
+        rich.blocks.add(paragraph)
+        request.rich_message = rich
+        with patch("plugin_settings._plugin", return_value=None):
+            with collect_effects() as effects:
+                send_request(request, lambda _response, _error: None,
+                    account=2)
+        payload = effects[0]["params"]["rich_message"]
+        self.assertEqual(payload["users"], [{"id": 42, "access_hash": "-101"}])
+        self.assertEqual(payload["blocks"][0]["text"], {
+            "kind": "mention_name", "user_id": "42",
+            "text": {"kind": "plain", "text": "Alice"}})
+
+        rich.users = []
+        with self.assertRaisesRegex(ValueError, "matching InputUser"):
+            with patch("plugin_settings._plugin", return_value=None):
+                send_request(request, lambda _response, _error: None,
+                    account=2)
 
     def test_set_typing_request_serializes_action_and_topic(self):
         from android_telegram import install_modules
