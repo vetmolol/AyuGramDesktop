@@ -3073,6 +3073,18 @@ QWidget *BuildAlertView(
 		}
 	}
 	ApplyPluginTextSize(widget, spec);
+	const auto typeface = spec.value(QStringLiteral("typeface")).toString();
+	if (typeface.contains(QStringLiteral("medium"), Qt::CaseInsensitive)
+		|| typeface.contains(QStringLiteral("bold"), Qt::CaseInsensitive)) {
+		auto font = widget->font();
+		font.setWeight(typeface.contains(QStringLiteral("extrabold"),
+			Qt::CaseInsensitive) ? QFont::ExtraBold : QFont::Medium);
+		widget->setFont(font);
+	} else if (typeface.contains(QStringLiteral("mono"), Qt::CaseInsensitive)) {
+		auto font = widget->font();
+		font.setStyleHint(QFont::Monospace);
+		widget->setFont(font);
+	}
 	if (auto label = qobject_cast<QLabel*>(widget)) {
 		label->setWordWrap(!spec.value(QStringLiteral("single_line")).toBool());
 		const auto multiplier = spec.value(

@@ -784,8 +784,16 @@ class _ProxyVector(list):
 	def get(self, index):
 		return self[index]
 
-	def add(self, value):
-		self.append(value)
+	def add(self, *args):
+		if len(args) == 1:
+			self.append(args[0])
+		elif len(args) == 2:
+			index, value = args
+			if isinstance(index, bool) or not isinstance(index, int):
+				raise TypeError("ArrayList insertion index must be an integer")
+			self.insert(index, value)
+		else:
+			raise TypeError("ArrayList.add expects a value or index and value")
 		return True
 
 	def remove(self, value):
@@ -2374,6 +2382,11 @@ class _DesktopMessagesStorage:
 
 class _DesktopPluginSettingsActivity:
 	"""Marker carrying a plugin ID to the native Desktop settings screen."""
+	__java_method_overloads__ = {
+		"fillItems": ({"return": "void", "parameters": (
+			"java.util.ArrayList",
+			"org.telegram.ui.Components.UniversalAdapter")},)
+	}
 
 	@classmethod
 	def getClass(cls):
@@ -2389,6 +2402,14 @@ class _DesktopPluginSettingsActivity:
 			raise ValueError("PluginSettingsActivity requires a plugin model with an ID")
 		self.plugin = plugin
 		self.plugin_id = plugin_id
+		self.createSubFragmentCallback = None
+		self.searching = False
+
+	def getContext(self):
+		return _AndroidContext()
+
+	def fillItems(self, _items, _adapter):
+		return None
 
 
 class _DesktopItemOptions:
@@ -4024,8 +4045,16 @@ class _MutableVector(list):
 		self[index] = value
 		return previous
 
-	def add(self, value):
-		self.append(value)
+	def add(self, *args):
+		if len(args) == 1:
+			self.append(args[0])
+		elif len(args) == 2:
+			index, value = args
+			if isinstance(index, bool) or not isinstance(index, int):
+				raise TypeError("ArrayList insertion index must be an integer")
+			self.insert(index, value)
+		else:
+			raise TypeError("ArrayList.add expects a value or index and value")
 		return True
 
 	def addAll(self, values):
@@ -4702,6 +4731,15 @@ class _JavaClassReflection:
 class _JavaObject:
 	def getClass(self):
 		return _JavaClassReflection(type(self))
+
+	def equals(self, other):
+		return self is other
+
+	def hashCode(self):
+		return id(self) & 0x7FFFFFFF
+
+	def toString(self):
+		return f"{type(self).__module__}.{type(self).__name__}@{self.hashCode():x}"
 
 
 class _DesktopPyObject:
@@ -10467,6 +10505,23 @@ class _DesktopUItem:
 	def __init__(self, kind, text=""):
 		self.kind = kind
 		self.text = str(text)
+		self.view = None
+		self.settingItem = None
+		self.transparent = False
+
+	@classmethod
+	def asCustom(cls, view):
+		if not callable(getattr(view, "serialize", None)):
+			raise TypeError("UItem.asCustom requires a serializable Android View")
+		item = cls("custom")
+		item.view = view
+		return item
+
+	def setTransparent(self, value):
+		if type(value) is not bool:
+			raise TypeError("UItem transparent state must be a boolean")
+		self.transparent = value
+		return self
 
 	def to_dict(self):
 		return {"kind": self.kind, "text": self.text}
@@ -11522,9 +11577,20 @@ class _DesktopPlugin:
 
 
 class AndroidUtilities:
+	TYPEFACE_ROBOTO_MEDIUM = "fonts/rmedium.ttf"
+	TYPEFACE_ROBOTO_EXTRA_BOLD = "fonts/rextrabold.ttf"
+	TYPEFACE_ROBOTO_MEDIUM_ITALIC = "fonts/rmediumitalic.ttf"
+	TYPEFACE_ROBOTO_MONO = "fonts/rmono.ttf"
+
 	@classmethod
 	def getClass(cls):
 		return _JavaClassReflection(cls)
+
+	@staticmethod
+	def getTypeface(asset_name):
+		if not isinstance(asset_name, str) or not asset_name:
+			raise TypeError("AndroidUtilities.getTypeface expects a font asset name")
+		return asset_name
 
 	_callbacks = {}
 	__java_method_signatures__ = {

@@ -31,7 +31,7 @@ from metadata import (
 	plugin_file_suffix,
 	validate_sdk_version,
 )
-from ui.settings import Custom, EditText, Input, Text
+from ui.settings import Custom, Divider, EditText, Input, Text
 
 _MISSING_MODULE = object()
 
@@ -1288,7 +1288,37 @@ class PluginRuntime:
         plugin = self._plugins[plugin_id][0]
         with _plugin_scope(plugin):
             rows = self._settings_rows_for_path(plugin, [])
+            decorations = self._desktop_settings_activity_rows(plugin)
+            if decorations:
+                before, after = decorations
+                rows = before + rows + after
             return self._describe_settings(plugin, rows)
+
+    @staticmethod
+    def _desktop_settings_activity_rows(plugin):
+        """Run reflected Telegram settings hooks on the desktop settings surface."""
+        from android_telegram import (_DesktopPlugin,
+            _DesktopPluginSettingsActivity, _DesktopUItem, _MutableVector)
+
+        marker = _DesktopUItem("desktop_settings_anchor")
+        items = _MutableVector([marker])
+        activity = _DesktopPluginSettingsActivity(_DesktopPlugin(plugin))
+        activity.fillItems(items, None)
+
+        before, after = [], []
+        passed_anchor = False
+        for item in items:
+            if item is marker:
+                passed_anchor = True
+                continue
+            if getattr(item, "kind", None) == "custom":
+                view = getattr(item, "view", None)
+                if callable(getattr(view, "serialize", None)):
+                    row = Custom(view=view)
+                    (after if passed_anchor else before).append(row)
+            elif getattr(item, "kind", None) == "shadow":
+                (after if passed_anchor else before).append(Divider())
+        return before, after
 
     def settings_sub_fragment(self, plugin_id, path):
         path = self._validate_settings_path(path, allow_empty=False)
