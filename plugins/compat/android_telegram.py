@@ -2567,6 +2567,10 @@ class DesktopFragment:
 	"""Read-only fragment context for the open desktop peer."""
 	_instances = {}
 
+	@classmethod
+	def getClass(cls):
+		return _JavaClassReflection(cls)
+
 	def __init__(self, account):
 		self.account = account
 
@@ -8848,6 +8852,10 @@ class _DesktopAppUtils:
 
 
 class _DesktopIntentsController:
+	@classmethod
+	def getClass(cls):
+		return _JavaClassReflection(cls)
+
 	@staticmethod
 	def handleIntent(_intent):
 		return False
