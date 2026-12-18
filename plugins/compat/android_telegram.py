@@ -7603,6 +7603,23 @@ class _DesktopPipController:
 		return True
 
 
+class _DesktopHookFilter:
+	def __init__(self, filter_type):
+		self.filterType = filter_type
+		self.argIndex = None
+		self.orFilters = None
+		self.mvelExpression = None
+		self.instanceOf = None
+		self.object = None
+
+
+class _DesktopPluginsHooks:
+	class PostRequestResult:
+		def __init__(self, response=None, error=None):
+			self.response = response
+			self.error = error
+
+
 class _DesktopBottomSheet:
 	"""BottomSheet facade rendered through the native plugin dialog surface."""
 
@@ -14957,8 +14974,8 @@ def install_modules():
 	exteragram_hook.HookTarget = _DesktopHookTarget
 	exteragram_hook.InstructionMatcher = _DesktopInstructionMatcher
 	exteragram_hook.Interceptor = _DesktopPartialInterceptor
-	exteragram_plugins_hooks.HookFilter = object
-	exteragram_plugins_hooks.PluginsHooks = object
+	exteragram_plugins_hooks.HookFilter = _DesktopHookFilter
+	exteragram_plugins_hooks.PluginsHooks = _DesktopPluginsHooks
 	_DesktopPipController.INSTANCE = _DesktopPipController()
 	exteragram_plugins_pip.PipController = _DesktopPipController
 	exteragram_plugins_utils.ClassProxy = _DesktopClassProxy
