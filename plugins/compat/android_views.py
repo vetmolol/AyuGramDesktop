@@ -121,6 +121,11 @@ def _listener(listener, method):
 
 
 class View:
+	@classmethod
+	def getClass(cls):
+		from android_telegram import _JavaClassReflection
+		return _JavaClassReflection(cls)
+
 	_view_type = "view"
 	VISIBLE = 0
 	INVISIBLE = 4
