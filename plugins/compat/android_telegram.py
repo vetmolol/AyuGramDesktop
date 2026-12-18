@@ -10594,6 +10594,18 @@ class _DesktopPluginsController:
 		from plugin_repositories import RepositoryIndex
 		return RepositoryIndex.load(repository_url)
 
+	def installRepositoryPlugin(self, repository, plugin_id, enable=True):
+		"""Install one verified catalog entry through the active runtime."""
+		if not hasattr(repository, "plugin") or not hasattr(repository, "install"):
+			raise TypeError("repository must be a validated RepositoryIndex")
+		plugin = repository.plugin(plugin_id)
+		if plugin is None:
+			raise KeyError(f"Unknown repository plugin: {plugin_id}")
+		if self._runtime is None or self._registry is None:
+			raise RuntimeError("Python plugin engine is not active")
+		return repository.install(plugin, self._registry, self._runtime,
+			enable=bool(enable))
+
 
 class _DesktopPlugin:
 	"""Metadata model exposed by exteraGram's PluginsController API."""
