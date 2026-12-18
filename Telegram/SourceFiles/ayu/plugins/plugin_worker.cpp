@@ -4753,6 +4753,157 @@ void ApplyRpcRequestEffect(Worker *worker, const QJsonObject &effect) {
 		}).fail([complete](const MTP::Error &error) {
 			complete({}, error.type());
 		}).send();
+	} else if (method == QStringLiteral("messages.readHistory")) {
+		const auto peer = params.value(QStringLiteral("peer")).toObject();
+		const auto peerId = SafeJsonInteger(peer.value(QStringLiteral("id")));
+		const auto kind = peer.value(QStringLiteral("kind")).toString();
+		bool peerHashValid = false;
+		const auto peerHash = peer.value(QStringLiteral("access_hash"))
+			.toString().toLongLong(&peerHashValid);
+		const auto maxId = SafeJsonInteger(params.value(QStringLiteral("max_id")));
+		if (!peerId || *peerId <= 0 || !peerHashValid || !maxId
+			|| *maxId < 0 || *maxId > INT_MAX
+			|| (kind != QStringLiteral("user")
+				&& kind != QStringLiteral("chat"))) {
+			complete({}, QStringLiteral("READ_HISTORY_PARAMS_INVALID"));
+			return;
+		}
+		const auto inputPeer = (kind == QStringLiteral("user"))
+			? MTPInputPeer(MTP_inputPeerUser(MTP_long(*peerId), MTP_long(peerHash)))
+			: MTPInputPeer(MTP_inputPeerChat(MTP_long(*peerId)));
+		session->api().request(MTPmessages_ReadHistory(
+			inputPeer,
+			MTP_int(int(*maxId))
+		)).done([complete](const MTPmessages_AffectedMessages &result) {
+			mtpBuffer serialized;
+			result.write(serialized);
+			if (serialized.isEmpty()) {
+				complete({}, QStringLiteral("EMPTY_RESPONSE"));
+				return;
+			}
+			const auto *from = serialized.constData();
+			complete(QJsonObject{{QStringLiteral("__tl_dump__"),
+				MTP::details::DumpToText(from, from + serialized.size())}});
+		}).fail([complete](const MTP::Error &error) {
+			complete({}, error.type());
+		}).send();
+	} else if (method == QStringLiteral("channels.readHistory")) {
+		const auto channelId = SafeJsonInteger(params.value(QStringLiteral("channel_id")));
+		bool hashValid = false;
+		const auto hash = params.value(QStringLiteral("access_hash"))
+			.toString().toLongLong(&hashValid);
+		const auto maxId = SafeJsonInteger(params.value(QStringLiteral("max_id")));
+		if (!channelId || *channelId <= 0 || !hashValid || !maxId
+			|| *maxId < 0 || *maxId > INT_MAX) {
+			complete({}, QStringLiteral("CHANNEL_READ_HISTORY_PARAMS_INVALID"));
+			return;
+		}
+		session->api().request(MTPchannels_ReadHistory(
+			MTP_inputChannel(MTP_long(*channelId), MTP_long(hash)),
+			MTP_int(int(*maxId))
+		)).done([complete](const MTPBool &result) {
+			mtpBuffer serialized;
+			result.write(serialized);
+			if (serialized.isEmpty()) {
+				complete({}, QStringLiteral("EMPTY_RESPONSE"));
+				return;
+			}
+			const auto *from = serialized.constData();
+			complete(QJsonObject{{QStringLiteral("__tl_dump__"),
+				MTP::details::DumpToText(from, from + serialized.size())}});
+		}).fail([complete](const MTP::Error &error) {
+			complete({}, error.type());
+		}).send();
+	} else if (method == QStringLiteral("messages.readDiscussion")) {
+		const auto peer = params.value(QStringLiteral("peer")).toObject();
+		const auto peerId = SafeJsonInteger(peer.value(QStringLiteral("id")));
+		const auto kind = peer.value(QStringLiteral("kind")).toString();
+		bool peerHashValid = false;
+		const auto peerHash = peer.value(QStringLiteral("access_hash"))
+			.toString().toLongLong(&peerHashValid);
+		const auto messageId = SafeJsonInteger(params.value(QStringLiteral("msg_id")));
+		const auto readMaxId = SafeJsonInteger(params.value(QStringLiteral("read_max_id")));
+		if (!peerId || *peerId <= 0 || !peerHashValid || !messageId
+			|| *messageId <= 0 || *messageId > INT_MAX || !readMaxId
+			|| *readMaxId < 0 || *readMaxId > INT_MAX
+			|| (kind != QStringLiteral("user")
+				&& kind != QStringLiteral("chat")
+				&& kind != QStringLiteral("channel"))) {
+			complete({}, QStringLiteral("READ_DISCUSSION_PARAMS_INVALID"));
+			return;
+		}
+		const auto inputPeer = (kind == QStringLiteral("user"))
+			? MTPInputPeer(MTP_inputPeerUser(MTP_long(*peerId), MTP_long(peerHash)))
+			: (kind == QStringLiteral("chat"))
+			? MTPInputPeer(MTP_inputPeerChat(MTP_long(*peerId)))
+			: MTPInputPeer(MTP_inputPeerChannel(MTP_long(*peerId), MTP_long(peerHash)));
+		session->api().request(MTPmessages_ReadDiscussion(
+			inputPeer,
+			MTP_int(int(*messageId)),
+			MTP_int(int(*readMaxId))
+		)).done([complete](const MTPBool &result) {
+			mtpBuffer serialized;
+			result.write(serialized);
+			if (serialized.isEmpty()) {
+				complete({}, QStringLiteral("EMPTY_RESPONSE"));
+				return;
+			}
+			const auto *from = serialized.constData();
+			complete(QJsonObject{{QStringLiteral("__tl_dump__"),
+				MTP::details::DumpToText(from, from + serialized.size())}});
+		}).fail([complete](const MTP::Error &error) {
+			complete({}, error.type());
+		}).send();
+	} else if (method == QStringLiteral("messages.readSavedHistory")) {
+		const auto peerFromJson = [](const QJsonObject &object,
+				MTPInputPeer *result) {
+			const auto id = SafeJsonInteger(object.value(QStringLiteral("id")));
+			const auto kind = object.value(QStringLiteral("kind")).toString();
+			bool hashValid = false;
+			const auto hash = object.value(QStringLiteral("access_hash"))
+				.toString().toLongLong(&hashValid);
+			if (!id || *id <= 0 || !hashValid
+				|| (kind != QStringLiteral("user")
+					&& kind != QStringLiteral("chat")
+					&& kind != QStringLiteral("channel"))) {
+				return false;
+			}
+			*result = (kind == QStringLiteral("user"))
+				? MTPInputPeer(MTP_inputPeerUser(MTP_long(*id), MTP_long(hash)))
+				: (kind == QStringLiteral("chat"))
+				? MTPInputPeer(MTP_inputPeerChat(MTP_long(*id)))
+				: MTPInputPeer(MTP_inputPeerChannel(MTP_long(*id), MTP_long(hash)));
+			return true;
+		};
+		MTPInputPeer parentPeer;
+		MTPInputPeer inputPeer;
+		const auto parent = params.value(QStringLiteral("parent_peer"));
+		const auto peer = params.value(QStringLiteral("peer"));
+		const auto maxId = SafeJsonInteger(params.value(QStringLiteral("max_id")));
+		if (!parent.isObject() || !peer.isObject()
+			|| !peerFromJson(parent.toObject(), &parentPeer)
+			|| !peerFromJson(peer.toObject(), &inputPeer)
+			|| !maxId || *maxId < 0 || *maxId > INT_MAX) {
+			complete({}, QStringLiteral("READ_SAVED_HISTORY_PARAMS_INVALID"));
+			return;
+		}
+		session->api().request(MTPmessages_ReadSavedHistory(
+			parentPeer,
+			inputPeer,
+			MTP_int(int(*maxId))
+		)).done([complete](const MTPBool &result) {
+			mtpBuffer serialized;
+			result.write(serialized);
+			if (serialized.isEmpty()) {
+				complete({}, QStringLiteral("EMPTY_RESPONSE"));
+				return;
+			}
+			const auto *from = serialized.constData();
+			complete(QJsonObject{{QStringLiteral("__tl_dump__"),
+				MTP::details::DumpToText(from, from + serialized.size())}});
+		}).fail([complete](const MTP::Error &error) {
+			complete({}, error.type());
+		}).send();
 	} else if (method == QStringLiteral("messages.getUnreadReactions")) {
 		const auto makeInputPeer = [](const QJsonObject &object,
 				MTPInputPeer *result) {

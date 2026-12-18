@@ -1098,6 +1098,59 @@ class ClientUtilsTests(unittest.TestCase):
             "peer": {"kind": "channel", "id": 77, "access_hash": "123456"},
             "top_msg_id": 9})
 
+    def test_read_state_requests_serialize_native_peer_fields(self):
+        from android_telegram import install_modules
+        from client_utils import send_request
+        from unittest.mock import patch
+        install_modules()
+        from org.telegram.tgnet import TLRPC
+
+        def capture(request):
+            with patch("plugin_settings._plugin", return_value=None):
+                with collect_effects() as effects:
+                    send_request(request, lambda _response, _error: None,
+                        account=3)
+            return effects[0]
+
+        request = TLRPC.TL_messages_readHistory()
+        request.peer = TLRPC.TL_inputPeerUser(55, 987654)
+        request.max_id = 42
+        effect = capture(request)
+        self.assertEqual(effect["method"], "messages.readHistory")
+        self.assertEqual(effect["params"], {"peer": {
+            "kind": "user", "id": 55, "access_hash": "987654"},
+            "max_id": 42})
+
+        request = TLRPC.TL_channels_readHistory()
+        request.channel = TLRPC.TL_inputChannel(77, 123456)
+        request.max_id = 43
+        effect = capture(request)
+        self.assertEqual(effect["method"], "channels.readHistory")
+        self.assertEqual(effect["params"], {"channel_id": 77,
+            "access_hash": "123456", "max_id": 43})
+
+        request = TLRPC.TL_messages_readDiscussion()
+        request.peer = TLRPC.TL_inputPeerChannel(77, 123456)
+        request.msg_id = 44
+        request.read_max_id = 45
+        effect = capture(request)
+        self.assertEqual(effect["method"], "messages.readDiscussion")
+        self.assertEqual(effect["params"], {"peer": {
+            "kind": "channel", "id": 77, "access_hash": "123456"},
+            "msg_id": 44, "read_max_id": 45})
+
+        request = TLRPC.TL_messages_readSavedHistory()
+        request.parent_peer = TLRPC.TL_inputPeerChannel(88, 1234567)
+        request.peer = TLRPC.TL_inputPeerChannel(77, 123456)
+        request.max_id = 46
+        effect = capture(request)
+        self.assertEqual(effect["method"], "messages.readSavedHistory")
+        self.assertEqual(effect["params"], {
+            "parent_peer": {"kind": "channel", "id": 88,
+                "access_hash": "1234567"},
+            "peer": {"kind": "channel", "id": 77,
+                "access_hash": "123456"}, "max_id": 46})
+
     def test_account_client_identity(self):
         first = get_client(6)
         same = get_client(6)

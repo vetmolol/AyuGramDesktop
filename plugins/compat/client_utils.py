@@ -2271,6 +2271,53 @@ def send_request(request, fn, *, account=None):
 				or not 0 <= top_msg_id <= 2147483647):
 			raise ValueError("messages.readMentions top_msg_id is invalid")
 		params = {"peer": peer, "top_msg_id": top_msg_id}
+	elif request.method == "messages.readHistory":
+		peer = _rpc_input_peer(getattr(request, "peer", None),
+			"messages.readHistory")
+		if peer["kind"] not in ("user", "chat"):
+			raise ValueError("messages.readHistory requires a user or basic-group peer")
+		max_id = getattr(request, "max_id", None)
+		if (isinstance(max_id, bool) or not isinstance(max_id, int)
+				or not 0 <= max_id <= 2147483647):
+			raise ValueError("messages.readHistory max_id is invalid")
+		params = {"peer": peer, "max_id": max_id}
+	elif request.method == "channels.readHistory":
+		channel = getattr(request, "channel", None)
+		channel_id = getattr(channel, "channel_id", None)
+		access_hash = getattr(channel, "access_hash", None)
+		if (isinstance(channel_id, bool) or not isinstance(channel_id, int)
+				or channel_id <= 0 or isinstance(access_hash, bool)
+				or not isinstance(access_hash, int)
+				or not -9223372036854775808 <= access_hash <= 9223372036854775807):
+			raise ValueError("channels.readHistory requires a valid InputChannel")
+		max_id = getattr(request, "max_id", None)
+		if (isinstance(max_id, bool) or not isinstance(max_id, int)
+				or not 0 <= max_id <= 2147483647):
+			raise ValueError("channels.readHistory max_id is invalid")
+		params = {"channel_id": channel_id, "access_hash": str(access_hash),
+			"max_id": max_id}
+	elif request.method == "messages.readDiscussion":
+		peer = _rpc_input_peer(getattr(request, "peer", None),
+			"messages.readDiscussion")
+		msg_id = getattr(request, "msg_id", None)
+		read_max_id = getattr(request, "read_max_id", None)
+		if (isinstance(msg_id, bool) or not isinstance(msg_id, int)
+				or not 0 < msg_id <= 2147483647):
+			raise ValueError("messages.readDiscussion msg_id is invalid")
+		if (isinstance(read_max_id, bool) or not isinstance(read_max_id, int)
+				or not 0 <= read_max_id <= 2147483647):
+			raise ValueError("messages.readDiscussion read_max_id is invalid")
+		params = {"peer": peer, "msg_id": msg_id, "read_max_id": read_max_id}
+	elif request.method == "messages.readSavedHistory":
+		parent_peer = _rpc_input_peer(getattr(request, "parent_peer", None),
+			"messages.readSavedHistory parent_peer")
+		peer = _rpc_input_peer(getattr(request, "peer", None),
+			"messages.readSavedHistory peer")
+		max_id = getattr(request, "max_id", None)
+		if (isinstance(max_id, bool) or not isinstance(max_id, int)
+				or not 0 <= max_id <= 2147483647):
+			raise ValueError("messages.readSavedHistory max_id is invalid")
+		params = {"parent_peer": parent_peer, "peer": peer, "max_id": max_id}
 	elif request.method == "messages.getMessageReadParticipants":
 		peer = _rpc_input_peer(getattr(request, "peer", None),
 			"messages.getMessageReadParticipants")

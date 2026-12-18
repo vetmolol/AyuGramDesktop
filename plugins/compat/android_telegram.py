@@ -2947,6 +2947,44 @@ class _ReadMentions(TLRequest):
 		self.top_msg_id = 0
 
 
+class _ReadHistory(TLRequest):
+	method = "messages.readHistory"
+
+	def __init__(self):
+		super().__init__()
+		self.peer = None
+		self.max_id = 0
+
+
+class _ReadChannelHistory(TLRequest):
+	method = "channels.readHistory"
+
+	def __init__(self):
+		super().__init__()
+		self.channel = None
+		self.max_id = 0
+
+
+class _ReadDiscussion(TLRequest):
+	method = "messages.readDiscussion"
+
+	def __init__(self):
+		super().__init__()
+		self.peer = None
+		self.msg_id = 0
+		self.read_max_id = 0
+
+
+class _ReadSavedHistory(TLRequest):
+	method = "messages.readSavedHistory"
+
+	def __init__(self):
+		super().__init__()
+		self.parent_peer = None
+		self.peer = None
+		self.max_id = 0
+
+
 class _GetMessageReadParticipants(TLRequest):
 	method = "messages.getMessageReadParticipants"
 
@@ -12183,6 +12221,10 @@ def install_modules():
 		TL_messages_readReactions=_ReadReactions,
 		TL_messages_getUnreadMentions=_GetUnreadMentions,
 		TL_messages_readMentions=_ReadMentions,
+		TL_messages_readHistory=_ReadHistory,
+		TL_channels_readHistory=_ReadChannelHistory,
+		TL_messages_readDiscussion=_ReadDiscussion,
+		TL_messages_readSavedHistory=_ReadSavedHistory,
 		TL_messages_getMessageReadParticipants=_GetMessageReadParticipants,
 		TL_messages_getMessagesViews=_GetMessagesViews,
 		TL_messages_getAvailableReactions=_GetAvailableReactions,
