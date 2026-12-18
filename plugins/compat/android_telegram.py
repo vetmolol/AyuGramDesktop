@@ -7564,6 +7564,45 @@ class _DesktopClassProxy:
 		return type(proxy_name, (baseClass,), namespace)
 
 
+class _DesktopJavaList(list):
+	def toArray(self):
+		return list(self)
+
+
+class _DesktopPipController:
+	"""Per-plugin dependency installer using isolated desktop target folders."""
+
+	INSTANCE = None
+
+	def __init__(self):
+		self._root = Path(os.environ.get("AYUGRAM_PLUGIN_DEPS_DIR",
+			Path.home() / ".ayugram" / "plugin-deps"))
+
+	def installDependencies(self, requirements, plugin_id, delegate=None):
+		requirements = [str(item).strip() for item in requirements or [] if str(item).strip()]
+		if not requirements:
+			return _DesktopJavaList()
+		target = self._root / re.sub(r"[^A-Za-z0-9_.-]+", "_", str(plugin_id))
+		target.mkdir(parents=True, exist_ok=True)
+		command = [os.fspath(Path(os.sys.executable)), "-m", "pip", "install",
+			"--disable-pip-version-check", "--no-input", "--target", str(target),
+			*requirements]
+		result = subprocess.run(command, stdout=subprocess.PIPE,
+			stderr=subprocess.PIPE, text=True, check=False)
+		if result.returncode:
+			raise RuntimeError(result.stderr.strip() or "pip dependency installation failed")
+		callback = getattr(delegate, "onInstalled", None)
+		if callable(callback):
+			callback()
+		return _DesktopJavaList([str(target)])
+
+	def uninstallDependencies(self, plugin_id):
+		target = self._root / re.sub(r"[^A-Za-z0-9_.-]+", "_", str(plugin_id))
+		if target.is_dir():
+			shutil.rmtree(target)
+		return True
+
+
 class _DesktopBottomSheet:
 	"""BottomSheet facade rendered through the native plugin dialog surface."""
 
@@ -14920,7 +14959,8 @@ def install_modules():
 	exteragram_hook.Interceptor = _DesktopPartialInterceptor
 	exteragram_plugins_hooks.HookFilter = object
 	exteragram_plugins_hooks.PluginsHooks = object
-	exteragram_plugins_pip.PipController = object
+	_DesktopPipController.INSTANCE = _DesktopPipController()
+	exteragram_plugins_pip.PipController = _DesktopPipController
 	exteragram_plugins_utils.ClassProxy = _DesktopClassProxy
 	from base_plugin import MethodHook, MethodReplacement
 	exteragram_plugins_xposed.PyMethodHook = MethodHook
