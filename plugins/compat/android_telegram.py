@@ -6202,6 +6202,23 @@ class _AndroidTextUtils:
 	def getTrimmedLength(value):
 		return 0 if value is None else len(str(value).strip())
 
+	@staticmethod
+	def isDigitsOnly(value):
+		return bool(value) and all(str(character).isdigit() for character in value)
+
+	@staticmethod
+	def getChars(text, start, end, destination, destination_start):
+		value = str(text)
+		if not 0 <= start <= end <= len(value):
+			raise IndexError("TextUtils range is outside text")
+		for offset, character in enumerate(value[start:end]):
+			destination[destination_start + offset] = character
+
+	@staticmethod
+	def substring(text, start, end=None):
+		value = str(text)
+		return value[start:] if end is None else value[start:end]
+
 
 class _AndroidTextStyle:
 	class StrikethroughSpan:
