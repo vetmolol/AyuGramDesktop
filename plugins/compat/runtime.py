@@ -385,6 +385,27 @@ class TL_messageMediaWebPage(_TlrpcObject):
         self.webpage = types.SimpleNamespace(**(data or {}))
 
 
+class TL_geoPoint(_TlrpcObject):
+    def __init__(self, lat=0.0, longitude=0.0):
+        self.lat = float(lat)
+        self._long = float(longitude)
+        self.access_hash = 0
+        self.accuracy_radius = 0
+
+    @property
+    def longitude(self):
+        return self._long
+
+    @longitude.setter
+    def longitude(self, value):
+        self._long = float(value)
+
+
+class TL_messageMediaGeo(_TlrpcObject):
+    def __init__(self, geo=None):
+        self.geo = geo if geo is not None else TL_geoPoint()
+
+
 class TL_documentAttributeFilename(_TlrpcObject):
     def __init__(self):
         self.file_name = ""

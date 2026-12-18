@@ -2692,7 +2692,7 @@ def send_message(params, parse_mode=None, *, account=None):
 		raise TypeError("params must be a dictionary")
 	allowed = {"peer", "message", "caption", "entities", "replyToMsg",
 		"replyToTopMsg", "notify", "scheduleDate", "scheduleRepeatPeriod",
-		"effect_id", "searchLinks", "photo", "document", "path",
+		"effect_id", "searchLinks", "location", "photo", "document", "path",
 		"sendingHighQuality", "hasMediaSpoilers", "ttl", "replyMarkup", "params"}
 	allowed.update({"stars", "quick_reply_shortcut_id", "invert_media"})
 	unsupported = set(params) - allowed
@@ -2708,12 +2708,52 @@ def send_message(params, parse_mode=None, *, account=None):
 		raise TypeError("account must be a non-negative integer")
 	photo = params.get("photo") is not None
 	document = params.get("document") is not None
+	location = params.get("location")
 	path = params.get("path")
 	search_links = params.get("searchLinks", True)
 	if type(search_links) is not bool:
 		raise TypeError("searchLinks must be a boolean")
 	if params.get("params") is not None:
 		raise NotImplementedError("send_message params are not supported yet")
+	if location is not None:
+		if photo or document or path is not None:
+			raise ValueError("send_message cannot combine location and file media")
+		if params.get("message") or params.get("caption"):
+			raise NotImplementedError("captioned location messages are unavailable on Desktop")
+		if type(location).__name__ != "TL_messageMediaGeo":
+			raise TypeError("location must be a TLRPC.TL_messageMediaGeo")
+		geo = getattr(location, "geo", None)
+		latitude = getattr(geo, "lat", None)
+		longitude = getattr(geo, "_long", getattr(geo, "longitude", None))
+		if (isinstance(latitude, bool) or not isinstance(latitude, (int, float))
+				or not math.isfinite(latitude) or not -90 <= latitude <= 90):
+			raise ValueError("location latitude must be between -90 and 90")
+		if (isinstance(longitude, bool) or not isinstance(longitude, (int, float))
+				or not math.isfinite(longitude) or not -180 <= longitude <= 180):
+			raise ValueError("location longitude must be between -180 and 180")
+		effect = {"type": "send_location", "account": account,
+			"peer": peer, "latitude": float(latitude),
+			"longitude": float(longitude)}
+		for key in ("replyToMsg", "replyToTopMsg", "scheduleDate",
+				"scheduleRepeatPeriod"):
+			value = params.get(key)
+			if value is not None:
+				if (isinstance(value, bool) or not isinstance(value, int)
+						or not 0 <= value <= 9007199254740991):
+					raise TypeError(f"{key} must be a non-negative integer")
+				if key in {"replyToMsg", "replyToTopMsg"} and value == 0:
+					raise ValueError(f"{key} must be a positive message id")
+				effect[key] = value
+		if "replyToTopMsg" in effect and "replyToMsg" not in effect:
+			raise ValueError("replyToTopMsg requires replyToMsg")
+		if "scheduleRepeatPeriod" in effect and not effect.get("scheduleDate"):
+			raise ValueError("scheduleRepeatPeriod requires a non-zero scheduleDate")
+		if type(params.get("notify", True)) is not bool:
+			raise TypeError("notify must be a boolean")
+		effect["notify"] = params.get("notify", True)
+		from desktop_effects import emit_effect
+		emit_effect(effect)
+		return None
 	if photo or document or path is not None:
 		if photo and document:
 			raise ValueError("send_message cannot send photo and document together")

@@ -7,6 +7,7 @@
 
 #include "api/api_common.h"
 #include "api/api_editing.h"
+#include "api/api_sending.h"
 #include "api/api_text_entities.h"
 #include "apiwrap.h"
 #include "chat_helpers/message_field.h"
@@ -2018,6 +2019,7 @@ void UpdateAlertViewEffect(const QJsonObject &effect);
 void ApplyRpcRequestEffect(Worker *worker, const QJsonObject &effect);
 void ApplySendMessageEffect(const QJsonObject &effect);
 void ApplySendMediaEffect(const QJsonObject &effect);
+void ApplySendLocationEffect(const QJsonObject &effect);
 void ApplyEditMessageEffect(const QJsonObject &effect);
 void ApplyFileLoaderEffect(const QJsonObject &effect);
 
@@ -2198,6 +2200,8 @@ void ApplyEffects(Worker *worker, const QJsonObject &response) {
 		} else if (type == QStringLiteral("send_document")
 			|| type == QStringLiteral("send_media")) {
 			ApplySendMediaEffect(effect);
+		} else if (type == QStringLiteral("send_location")) {
+			ApplySendLocationEffect(effect);
 		} else if (type == QStringLiteral("edit_message")) {
 			ApplyEditMessageEffect(effect);
 		} else if (type == QStringLiteral("file_loader")) {
@@ -6838,6 +6842,89 @@ void ApplyProxySettingsEffect(const QJsonObject &effect) {
 		Core::App().setCurrentProxy(settings.selected(), mode);
 	}
 	Local::writeSettings();
+}
+
+void ApplySendLocationEffect(const QJsonObject &effect) {
+	const auto peerValue = SafeJsonInteger(effect.value(QStringLiteral("peer")));
+	const auto latitudeValue = effect.value(QStringLiteral("latitude"));
+	const auto longitudeValue = effect.value(QStringLiteral("longitude"));
+	if (!peerValue || !*peerValue || !latitudeValue.isDouble()
+		|| !longitudeValue.isDouble() || !Core::App().domain().started()) {
+		return;
+	}
+	const auto latitude = latitudeValue.toDouble();
+	const auto longitude = longitudeValue.toDouble();
+	if (!std::isfinite(latitude) || latitude < -90. || latitude > 90.
+		|| !std::isfinite(longitude) || longitude < -180. || longitude > 180.) {
+		return;
+	}
+
+	auto session = static_cast<Main::Session*>(nullptr);
+	const auto accountValue = effect.value(QStringLiteral("account"));
+	if (accountValue.isNull() || accountValue.isUndefined()) {
+		session = Core::App().domain().active().maybeSession();
+	} else if (const auto index = SafeJsonInteger(accountValue);
+			index && *index >= 0 && *index <= INT_MAX) {
+		for (const auto &[accountIndex, account] : Core::App().domain().accounts()) {
+			if (accountIndex == *index && account) {
+				session = account->maybeSession();
+				break;
+			}
+		}
+	} else {
+		return;
+	}
+	if (!session) return;
+
+	const auto rawPeer = *peerValue;
+	const auto magnitude = static_cast<quint64>(rawPeer < 0 ? -rawPeer : rawPeer);
+	auto peer = PeerId();
+	if (rawPeer > 0) {
+		peer = peerFromUser(UserId(magnitude));
+		if (!session->data().peerLoaded(peer)) return;
+	} else {
+		const auto chat = session->data().chatLoaded(ChatId(magnitude));
+		const auto channel = session->data().channelLoaded(ChannelId(magnitude));
+		if (bool(chat) == bool(channel)) return;
+		peer = chat
+			? peerFromChat(ChatId(magnitude))
+			: peerFromChannel(ChannelId(magnitude));
+	}
+
+	const auto history = session->data().history(peer);
+	auto action = Api::SendAction(
+		not_null<Data::Thread*>(static_cast<Data::Thread*>(history.operator->())));
+	const auto notify = effect.value(QStringLiteral("notify"));
+	if (!notify.isUndefined()) {
+		if (!notify.isBool()) return;
+		action.options.silent = !notify.toBool();
+	}
+	const auto replyTo = effect.value(QStringLiteral("replyToMsg"));
+	if (!replyTo.isUndefined() && !replyTo.isNull()) {
+		const auto id = SafeJsonInteger(replyTo);
+		if (!id || *id <= 0 || *id > INT_MAX) return;
+		action.replyTo.messageId = FullMsgId(peer, MsgId(*id));
+	}
+	const auto replyToTop = effect.value(QStringLiteral("replyToTopMsg"));
+	if (!replyToTop.isUndefined() && !replyToTop.isNull()) {
+		const auto id = SafeJsonInteger(replyToTop);
+		if (!id || *id <= 0 || *id > INT_MAX || !action.replyTo.messageId) return;
+		action.replyTo.topicRootId = MsgId(*id);
+	}
+	const auto scheduled = effect.value(QStringLiteral("scheduleDate"));
+	if (!scheduled.isUndefined() && !scheduled.isNull()) {
+		const auto date = SafeJsonInteger(scheduled);
+		if (!date || *date < 0 || *date > INT_MAX) return;
+		action.options.scheduled = TimeId(*date);
+	}
+	const auto repeat = effect.value(QStringLiteral("scheduleRepeatPeriod"));
+	if (!repeat.isUndefined() && !repeat.isNull()) {
+		const auto period = SafeJsonInteger(repeat);
+		if (!period || *period < 0 || *period > INT_MAX
+			|| !action.options.scheduled) return;
+		action.options.scheduleRepeatPeriod = crl::time(*period);
+	}
+	Api::SendLocation(std::move(action), latitude, longitude);
 }
 
 void ApplySendMessageEffect(const QJsonObject &effect) {

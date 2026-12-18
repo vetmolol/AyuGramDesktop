@@ -1554,6 +1554,32 @@ class Plugin(BasePlugin):
             "notify": False, "scheduleDate": 1800000000,
             "stars": 15, "quick_reply_shortcut_id": 4}])
 
+    def test_send_message_maps_exteragram_geo_media_to_desktop_location(self):
+        from android_telegram import install_modules
+        install_modules()
+        from org.telegram.tgnet import TLRPC
+
+        location = TLRPC.TL_messageMediaGeo()
+        location.geo.lat = 55.7558
+        location.geo._long = 37.6173
+        with collect_effects() as effects:
+            send_message({"peer": -42, "location": location, "notify": False,
+                "replyToMsg": 17, "replyToTopMsg": 12}, account=3)
+        self.assertEqual(effects, [{"type": "send_location", "account": 3,
+            "peer": -42, "latitude": 55.7558, "longitude": 37.6173,
+            "notify": False, "replyToMsg": 17, "replyToTopMsg": 12}])
+
+    def test_send_message_rejects_out_of_range_location(self):
+        from android_telegram import install_modules
+        install_modules()
+        from org.telegram.tgnet import TLRPC
+
+        location = TLRPC.TL_messageMediaGeo()
+        location.geo.lat = 91
+        location.geo._long = 37
+        with self.assertRaisesRegex(ValueError, "latitude"):
+            send_message({"peer": -42, "location": location})
+
     def test_send_message_rejects_media_and_unknown_desktop_params(self):
         with collect_effects():
             with self.assertRaises(NotImplementedError):
