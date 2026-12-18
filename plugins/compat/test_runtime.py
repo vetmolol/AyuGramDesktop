@@ -444,6 +444,22 @@ class Plugin(BasePlugin):
         venue_request.media, venue_request.message = venue, "Let's meet"
         send_request(venue_request, lambda response, error: None, account=3)
 
+        contact = TLRPC.TL_inputMediaContact()
+        contact.phone_number, contact.first_name = "+15551234567", "Alex"
+        contact.last_name, contact.vcard = "Example", "BEGIN:VCARD\\nEND:VCARD"
+        contact_request = TLRPC.TL_messages_sendMedia()
+        contact_request.peer = TLRPC.TL_inputPeerUser(42, 43)
+        contact_request.media = contact
+        send_request(contact_request, lambda response, error: None, account=3)
+
+        webpage = TLRPC.TL_inputMediaWebPage()
+        webpage.url = "https://example.test/article"
+        webpage.force_large_media, webpage.optional = True, True
+        webpage_request = TLRPC.TL_messages_sendMedia()
+        webpage_request.peer = TLRPC.TL_inputPeerUser(42, 43)
+        webpage_request.media = webpage
+        send_request(webpage_request, lambda response, error: None, account=3)
+
         document = TLRPC.TL_inputMediaDocument()
         document.id = TLRPC.TL_inputDocument()
         document.id.id, document.id.access_hash = 321, 654
@@ -460,7 +476,7 @@ class Plugin(BasePlugin):
             self.runtime.load(path)
         self.assertEqual([effect["method"] for effect in effects], [
             "messages.sendMedia", "messages.sendMedia", "messages.sendMedia",
-            "messages.sendMultiMedia"])
+            "messages.sendMedia", "messages.sendMedia", "messages.sendMultiMedia"])
         self.assertEqual(effects[0]["params"]["peer"], {
             "kind": "channel", "id": 77, "access_hash": "88"})
         self.assertEqual(effects[0]["params"]["media"], {
@@ -479,7 +495,15 @@ class Plugin(BasePlugin):
             "kind": "venue", "latitude": 55.7558, "longitude": 37.6173,
             "title": "Cafe", "address": "Red Square 1", "provider": "foursquare",
             "venue_id": "abc", "venue_type": "food"})
-        self.assertEqual(effects[3]["params"]["multi_media"][0]["media"], {
+        self.assertEqual(effects[3]["params"]["media"], {
+            "kind": "contact", "phone_number": "+15551234567",
+            "first_name": "Alex", "last_name": "Example",
+            "vcard": "BEGIN:VCARD\nEND:VCARD"})
+        self.assertEqual(effects[4]["params"]["media"], {
+            "kind": "webpage", "url": "https://example.test/article",
+            "force_large_media": True, "force_small_media": False,
+            "optional": True})
+        self.assertEqual(effects[5]["params"]["multi_media"][0]["media"], {
             "kind": "document", "id": 321, "access_hash": "654",
             "file_reference": "ZG9j", "spoiler": False})
 

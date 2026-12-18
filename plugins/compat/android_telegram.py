@@ -3387,6 +3387,22 @@ class _InputMediaVenue:
 		self.venue_type = ""
 
 
+class _InputMediaContact:
+	def __init__(self):
+		self.phone_number = ""
+		self.first_name = ""
+		self.last_name = ""
+		self.vcard = ""
+
+
+class _InputMediaWebPage:
+	def __init__(self):
+		self.url = ""
+		self.force_large_media = False
+		self.force_small_media = False
+		self.optional = False
+
+
 class _InputSingleMedia:
 	def __init__(self):
 		self.media = None
@@ -12201,6 +12217,8 @@ def install_modules():
 		TL_inputGeoPoint=_InputGeoPoint,
 		TL_inputMediaGeoPoint=_InputMediaGeoPoint,
 		TL_inputMediaVenue=_InputMediaVenue,
+		TL_inputMediaContact=_InputMediaContact,
+		TL_inputMediaWebPage=_InputMediaWebPage,
 		TL_inputSingleMedia=_InputSingleMedia,
 		TL_messageEntityBold=_entity_constructor("bold"),
 		TL_messageEntityItalic=_entity_constructor("italic"),

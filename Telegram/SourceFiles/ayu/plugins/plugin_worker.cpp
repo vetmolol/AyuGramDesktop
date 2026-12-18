@@ -6158,6 +6158,44 @@ void ApplyRpcRequestEffect(Worker *worker, const QJsonObject &effect) {
 		const auto parseMedia = [](const QJsonObject &media)
 			-> std::optional<MTPInputMedia> {
 			const auto kind = media.value(QStringLiteral("kind")).toString();
+			if (kind == QStringLiteral("contact")) {
+				const auto phone = media.value(QStringLiteral("phone_number"));
+				const auto first = media.value(QStringLiteral("first_name"));
+				const auto last = media.value(QStringLiteral("last_name"));
+				const auto vcard = media.value(QStringLiteral("vcard"));
+				if (!phone.isString() || !first.isString() || !last.isString()
+					|| !vcard.isString()) {
+					return std::nullopt;
+				}
+				return MTP_inputMediaContact(
+					MTP_string(phone.toString()),
+					MTP_string(first.toString()),
+					MTP_string(last.toString()),
+					MTP_string(vcard.toString()));
+			}
+			if (kind == QStringLiteral("webpage")) {
+				const auto url = media.value(QStringLiteral("url"));
+				const auto large = media.value(QStringLiteral("force_large_media"));
+				const auto small = media.value(QStringLiteral("force_small_media"));
+				const auto optional = media.value(QStringLiteral("optional"));
+				if (!url.isString() || url.toString().isEmpty()
+					|| !large.isBool() || !small.isBool() || !optional.isBool()
+					|| (large.toBool() && small.toBool())) {
+					return std::nullopt;
+				}
+				auto flags = MTPDinputMediaWebPage::Flags();
+				if (large.toBool()) {
+					flags |= MTPDinputMediaWebPage::Flag::f_force_large_media;
+				}
+				if (small.toBool()) {
+					flags |= MTPDinputMediaWebPage::Flag::f_force_small_media;
+				}
+				if (optional.toBool()) {
+					flags |= MTPDinputMediaWebPage::Flag::f_optional;
+				}
+				return MTP_inputMediaWebPage(
+					MTP_flags(flags), MTP_string(url.toString()));
+			}
 			if (kind == QStringLiteral("geo")
 				|| kind == QStringLiteral("venue")) {
 				const auto latitude = media.value(QStringLiteral("latitude"));

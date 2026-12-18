@@ -370,8 +370,29 @@ def _rpc_input_peer(peer, field):
 def _rpc_media(media):
 	from android_telegram import (
 		_InputMediaDocument, _InputMediaGeoPoint, _InputMediaPhoto,
-		_InputMediaVenue)
+		_InputMediaVenue, _InputMediaContact, _InputMediaWebPage)
 	from base64 import b64encode
+	if isinstance(media, _InputMediaContact):
+		result = {"kind": "contact"}
+		for key in ("phone_number", "first_name", "last_name", "vcard"):
+			value = getattr(media, key, "")
+			if not isinstance(value, str):
+				raise ValueError(f"InputMediaContact {key} must be a string")
+			result[key] = value
+		return result
+	if isinstance(media, _InputMediaWebPage):
+		url = getattr(media, "url", "")
+		if not isinstance(url, str) or not url:
+			raise ValueError("InputMediaWebPage url must be a non-empty string")
+		flags = {}
+		for key in ("force_large_media", "force_small_media", "optional"):
+			value = getattr(media, key, False)
+			if type(value) is not bool:
+				raise ValueError(f"InputMediaWebPage {key} must be a boolean")
+			flags[key] = value
+		if flags["force_large_media"] and flags["force_small_media"]:
+			raise ValueError("InputMediaWebPage cannot force both large and small media")
+		return {"kind": "webpage", "url": url, **flags}
 	if isinstance(media, (_InputMediaGeoPoint, _InputMediaVenue)):
 		point = getattr(media, "geo_point", None)
 		latitude = getattr(point, "lat", None)
@@ -393,7 +414,7 @@ def _rpc_media(media):
 				result[key] = value
 		return result
 	if not isinstance(media, (_InputMediaPhoto, _InputMediaDocument)):
-		raise ValueError("sendMedia supports photo, document, geo point, and venue media")
+		raise ValueError("sendMedia media type is not supported by the Desktop bridge")
 	item = getattr(media, "id", None)
 	item_id = getattr(item, "id", None)
 	access_hash = getattr(item, "access_hash", None)
