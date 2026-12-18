@@ -12199,6 +12199,7 @@ class _DesktopIntent:
 	ACTION_SEND_MULTIPLE = "android.intent.action.SEND_MULTIPLE"
 	ACTION_SENDTO = "android.intent.action.SENDTO"
 	ACTION_CHOOSER = "android.intent.action.CHOOSER"
+	ACTION_MAIN = "android.intent.action.MAIN"
 	FLAG_ACTIVITY_NEW_TASK = 0x10000000
 	FLAG_ACTIVITY_CLEAR_TOP = 0x04000000
 	FLAG_ACTIVITY_SINGLE_TOP = 0x20000000
@@ -12221,6 +12222,10 @@ class _DesktopIntent:
 				raise TypeError("Intent chooser title must be a string or None")
 			chooser.putExtra(cls.EXTRA_TITLE, title)
 		return chooser
+
+	@classmethod
+	def makeMainActivity(cls, component):
+		return cls(cls.ACTION_MAIN).setComponent(component)
 
 	def __init__(self, action=None, uri=None):
 		self.action = action
@@ -12295,6 +12300,13 @@ class _DesktopIntent:
 		self.package = package
 		self.component = f"{package}/{class_name}"
 		return self
+
+	def setClass(self, _context, cls):
+		name = cls if isinstance(cls, str) else getattr(cls, "__name__", None)
+		if not isinstance(name, str) or not name:
+			raise TypeError("Intent class must be a class or non-empty string")
+		package = getattr(_context, "getPackageName", lambda: "org.telegram.messenger")()
+		return self.setClassName(package, name)
 
 	def getComponent(self):
 		return self.component
