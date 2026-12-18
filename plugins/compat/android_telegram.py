@@ -8509,6 +8509,12 @@ class _DesktopAppUtils:
 		return run_on_ui_thread(runnable)
 
 
+class _DesktopIntentsController:
+	@staticmethod
+	def handleIntent(_intent):
+		return False
+
+
 class _DesktopSvgHelper:
 	"""Bridge Telegram's SvgHelper calls to the Elyx Qt SVG renderer."""
 
@@ -14744,7 +14750,7 @@ def install_modules():
 	exteragram_messenger.ExteraConfig = SimpleNamespace(
 		pluginsDevMode=False, pluginsSafeMode=False)
 	exteragram_utils.AppUtils = _DesktopAppUtils
-	exteragram_utils.IntentsController = object
+	exteragram_utils.IntentsController = _DesktopIntentsController
 	messenger.BuildVars = SimpleNamespace(DEBUG_VERSION=False, APP_VERSION="Desktop",
 		BUILD_VERSION=70000, BUILD_VERSION_STRING="Desktop")
 	messenger.ImageLoader = _DesktopImageLoader
