@@ -10967,7 +10967,7 @@ class _DesktopPluginRequirementsView:
 		if not match:
 			return value
 		name = match.group(0)
-		extra = re.match(r"\[[A-Za-z0-9,._\\s-]*\]", value[len(name):])
+		extra = re.match(r"\[[A-Za-z0-9,._\s-]*\]", value[len(name):])
 		return name + (extra.group(0) if extra else "")
 
 	@staticmethod
