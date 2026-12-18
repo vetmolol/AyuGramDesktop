@@ -1977,7 +1977,7 @@ class MessagesController:
 		self.account = account
 		self._chats = {}
 		self._users = {}
-	self._messages = {}
+		self._messages = {}
 
 	@classmethod
 	def getInstance(cls, account=None):
