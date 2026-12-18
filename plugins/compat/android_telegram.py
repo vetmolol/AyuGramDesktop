@@ -6155,6 +6155,9 @@ class _AndroidSpannableString(str):
 		instance.spans = []
 		return instance
 
+	def toString(self):
+		return str(self)
+
 	def setSpan(self, span, start, end, flags):
 		if not 0 <= start <= end <= len(self):
 			raise IndexError("span range is outside text")
@@ -6167,6 +6170,13 @@ class _AndroidSpannableString(str):
 		return [span for span, span_start, span_end, _flags in self.spans
 			if span_start < end and span_end > start and isinstance(span, span_type)]
 
+	def getSpanStart(self, span):
+		return next((start for item, start, _end, _flags in self.spans
+			if item is span), -1)
+
+	def getSpanEnd(self, span):
+		return next((end for item, _start, end, _flags in self.spans
+			if item is span), -1)
 
 class _AndroidSpannableStringBuilder:
 	SPAN_EXCLUSIVE_EXCLUSIVE = 0x21
@@ -6202,6 +6212,14 @@ class _AndroidSpannableStringBuilder:
 	def getSpans(self, start, end, span_type):
 		return [span for span, span_start, span_end, _flags in self.spans
 			if span_start < end and span_end > start and isinstance(span, span_type)]
+
+	def getSpanStart(self, span):
+		return next((start for item, start, _end, _flags in self.spans
+			if item is span), -1)
+
+	def getSpanEnd(self, span):
+		return next((end for item, _start, end, _flags in self.spans
+			if item is span), -1)
 
 
 class _AndroidTextUtils:
