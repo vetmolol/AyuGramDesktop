@@ -10415,6 +10415,32 @@ class _DesktopUItem:
 			return factory
 
 
+class _DesktopSettingsActivity:
+	"""Reflection facade for Telegram's settings item insertion hooks."""
+
+	@classmethod
+	def getClass(cls):
+		return _JavaClassReflection(cls)
+
+	def fillItems(self, *_args):
+		return None
+
+	class SettingCell:
+		class Factory:
+			@classmethod
+			def getClass(cls):
+				return _JavaClassReflection(cls)
+
+			@staticmethod
+			def of(item_id, icon_color, icon_background, icon_id, text):
+				item = _DesktopUItem("settings", text)
+				item.id = int(item_id)
+				item.iconColor = int(icon_color)
+				item.iconBgColor = int(icon_background)
+				item.icon = int(icon_id)
+				return item
+
+
 class _DesktopCustomSettingFactory:
 	def create(self, plugin, setting, args):
 		return _DesktopUItem.ofFactory(type(self))
@@ -14573,6 +14599,7 @@ def install_modules():
 		pluginsQueue=_DesktopPluginsController.pluginsQueue,
 		getClass=lambda: _JavaClassReflection(_UtilitiesCallback))
 	ui.LaunchActivity = LaunchActivity
+	ui.SettingsActivity = _DesktopSettingsActivity
 	# Telegram exposes ChatActivity as the current chat fragment. AyuGram's
 	# worker bridge supplies a read-only peer fragment with the same portable
 	# getters, so alias it for plugins that perform isinstance checks.

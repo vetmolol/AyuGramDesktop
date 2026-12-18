@@ -276,6 +276,7 @@ def install_modules(package):
 	badges.BadgesController = BadgesController
 	badges.ApiBadgeSource = ApiBadgeSource
 	badges.source.ApiBadgeSource = ApiBadgeSource
+	badges.source.BadgeInfo = BadgeInfo
 	ApiBadgeSource.BadgeInfo = BadgeInfo
 	api = package("com.exteragram.messenger.api")
 	messenger.api = api
