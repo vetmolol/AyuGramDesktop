@@ -1,0 +1,24 @@
+# exteraGram plugin support on AyuGram Desktop
+
+The desktop runtime loads exteraGram Python plugins through `PluginRuntime` and
+keeps the existing AyuGram plugin lifecycle, settings, hooks, notifications,
+queues, and Telegram client helpers.
+
+Supported compatibility areas include
+
+- `BasePlugin`, metadata, lifecycle callbacks, settings, hooks, and plugin unload
+- `client_utils` queues, controllers, notifications, requests, message and media helpers
+- Android `Context`, `Intent`, `Uri`, `Bundle`, `ContentResolver`, broadcasts, services, resources, and storage directories
+- Android widgets used by plugin settings, including AppCompat and RecyclerView shims
+- Java and exteraGram class proxy helpers exposed by the compatibility package
+- Elyx and Python plugin loading with managed dependencies
+
+Desktop-specific behavior
+
+- Android-only activities, camera services, GPS providers, and native JVM codecs are represented by safe desktop facades.
+- Local file URIs are supported by `ContentResolver`. Unsupported remote provider operations raise an explicit compatibility error.
+- Plugin effects are dispatched to the native AyuGram UI and messaging pipeline.
+
+The runtime is packaged into the Release build by the AyuGram plugin runtime
+packaging step. Every source change to this compatibility package is committed
+on the `feature/exteragram-plugins` branch.
