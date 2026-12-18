@@ -5185,6 +5185,11 @@ class _AndroidContext:
 			raise TypeError("Context.startActivity expects an Intent")
 		if options is not None and not isinstance(options, _AndroidBundle):
 			raise TypeError("Context.startActivity options must be a Bundle or None")
+		if intent.getAction() == _DesktopIntent.ACTION_CHOOSER:
+			target = intent.getParcelableExtra(_DesktopIntent.EXTRA_INTENT)
+			if not isinstance(target, _DesktopIntent):
+				raise ValueError("ACTION_CHOOSER requires EXTRA_INTENT")
+			return self.startActivity(target, options)
 		if intent.getAction() == _DesktopIntent.ACTION_SEND:
 			text = intent.getCharSequenceExtra(_DesktopIntent.EXTRA_TEXT)
 			from desktop_effects import emit_effect
@@ -11599,6 +11604,7 @@ class _DesktopIntent:
 	ACTION_VIEW = "android.intent.action.VIEW"
 	ACTION_SEND = "android.intent.action.SEND"
 	ACTION_SENDTO = "android.intent.action.SENDTO"
+	ACTION_CHOOSER = "android.intent.action.CHOOSER"
 	FLAG_ACTIVITY_NEW_TASK = 0x10000000
 	FLAG_ACTIVITY_CLEAR_TOP = 0x04000000
 	FLAG_ACTIVITY_SINGLE_TOP = 0x20000000
@@ -11607,6 +11613,20 @@ class _DesktopIntent:
 	EXTRA_TEXT = "android.intent.extra.TEXT"
 	EXTRA_STREAM = "android.intent.extra.STREAM"
 	EXTRA_SUBJECT = "android.intent.extra.SUBJECT"
+	EXTRA_INTENT = "android.intent.extra.INTENT"
+	EXTRA_TITLE = "android.intent.extra.TITLE"
+
+	@classmethod
+	def createChooser(cls, target, title=None):
+		if not isinstance(target, cls):
+			raise TypeError("Intent.createChooser expects an Intent")
+		chooser = cls(cls.ACTION_CHOOSER)
+		chooser.putExtra(cls.EXTRA_INTENT, target)
+		if title is not None:
+			if not isinstance(title, str):
+				raise TypeError("Intent chooser title must be a string or None")
+			chooser.putExtra(cls.EXTRA_TITLE, title)
+		return chooser
 
 	def __init__(self, action=None, uri=None):
 		self.action = action
