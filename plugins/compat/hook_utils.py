@@ -201,18 +201,26 @@ def get_field(clazz, name):
 
 
 def get_private_field(obj, field_name):
+    if not isinstance(field_name, str) or not field_name:
+        raise TypeError("field_name must be a non-empty string")
     try:
         return getattr(obj, field_name)
     except AttributeError:
-        return _unsupported("get_private_field", field_name)
+        return None
 
 
 def set_private_field(obj, field_name, value):
+    if not isinstance(field_name, str) or not field_name:
+        raise TypeError("field_name must be a non-empty string")
+    try:
+        getattr(obj, field_name)
+    except AttributeError:
+        return False
     try:
         setattr(obj, field_name, value)
         return True
     except (AttributeError, TypeError):
-        return _unsupported("set_private_field", field_name)
+        return False
 
 
 def get_static_private_field(clazz, field_name):
