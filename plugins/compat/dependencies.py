@@ -168,17 +168,24 @@ def install_bundled_wheels(wheel_dir, library_dir):
         total += wheel.stat().st_size
         if total > MAX_WHEELHOUSE_BYTES:
             raise ValueError("Bundled wheels exceed the 100 MiB archive limit")
-        validated.append((wheel, size))
-    if sum(size for _, size in validated) > MAX_EXPANDED_BYTES:
+        digest = hashlib.sha256()
+        with wheel.open("rb") as source:
+            for block in iter(lambda: source.read(1024 * 1024), b""):
+                digest.update(block)
+        validated.append((wheel, size, digest.hexdigest()))
+    if sum(size for _, size, _digest in validated) > MAX_EXPANDED_BYTES:
         raise ValueError("Bundled wheels expand beyond the 256 MiB limit")
     if not validated:
         return None
     library_dir.mkdir(parents=True, exist_ok=True)
-    for wheel, _size in validated:
-        destination = library_dir / wheel.stem
+    active_stems = set()
+    for wheel, _size, digest in validated:
+        stem = "wheel-" + digest
+        active_stems.add(stem)
+        destination = library_dir / stem
         if destination.is_dir():
             continue
-        temporary = library_dir / ("." + wheel.stem + ".tmp-" + uuid.uuid4().hex)
+        temporary = library_dir / ("." + stem + ".tmp-" + uuid.uuid4().hex)
         temporary.mkdir()
         try:
             with zipfile.ZipFile(wheel) as archive:
@@ -200,7 +207,6 @@ def install_bundled_wheels(wheel_dir, library_dir):
         except BaseException:
             shutil.rmtree(temporary, ignore_errors=True)
             raise
-    active_stems = {wheel.stem for wheel, _ in validated}
     for child in library_dir.iterdir():
         if child.is_dir() and child.name not in active_stems and not child.name.startswith("."):
             shutil.rmtree(child, ignore_errors=True)

@@ -81,23 +81,28 @@ class Probe(BasePlugin):
     def test_bundled_wheel_imports_through_elyx_runtime(self):
         wheel = self.root / "wheelhouse"
         wheel.mkdir()
-        with zipfile.ZipFile(wheel / "wheel_demo-1.0-py3-none-any.whl", "w") as output:
-            output.writestr("wheel_demo/__init__.py", "VALUE = 'from bundled wheel'\n")
-            output.writestr("wheel_demo-1.0.dist-info/METADATA",
-                "Metadata-Version: 2.1\nName: wheel-demo\nVersion: 1.0\n")
-            output.writestr("wheel_demo-1.0.dist-info/WHEEL",
-                "Wheel-Version: 1.0\nGenerator: test\nRoot-Is-Purelib: true\n"
-                "Tag: py3-none-any\n")
+        wheel_path = wheel / "wheel_demo-1.0-py3-none-any.whl"
+        def write_wheel(value):
+            with zipfile.ZipFile(wheel_path, "w") as output:
+                output.writestr("wheel_demo/__init__.py", f"VALUE = {value!r}\n")
+                output.writestr("wheel_demo-1.0.dist-info/METADATA",
+                    "Metadata-Version: 2.1\nName: wheel-demo\nVersion: 1.0\n")
+                output.writestr("wheel_demo-1.0.dist-info/WHEEL",
+                    "Wheel-Version: 1.0\nGenerator: test\nRoot-Is-Purelib: true\n"
+                    "Tag: py3-none-any\n")
+
+        write_wheel("from bundled wheel")
         archive = self.root / "wheel_plugin.elyx"
-        with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as output:
-            output.writestr("refmap.yml", json.dumps({
-                "metainfo": "metainfo.yml", "main": "main.py", "wheels": "wheels",
-            }))
-            output.writestr("metainfo.yml", json.dumps({
-                "__id__": "elyx_wheel_probe", "__name__": "Elyx Wheel Probe",
-                "__version__": "1.0",
-            }))
-            output.writestr("main.py", """
+        def write_plugin_archive():
+            with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as output:
+                output.writestr("refmap.yml", json.dumps({
+                    "metainfo": "metainfo.yml", "main": "main.py", "wheels": "wheels",
+                }))
+                output.writestr("metainfo.yml", json.dumps({
+                    "__id__": "elyx_wheel_probe", "__name__": "Elyx Wheel Probe",
+                    "__version__": "1.0",
+                }))
+                output.writestr("main.py", """
 from base_plugin import BasePlugin
 from wheel_demo import VALUE
 __id__ = "elyx_wheel_probe"
@@ -105,8 +110,9 @@ __name__ = "Elyx Wheel Probe"
 class Probe(BasePlugin):
     pass
 """)
-            output.write(wheel / "wheel_demo-1.0-py3-none-any.whl",
-                "wheels/wheel_demo-1.0-py3-none-any.whl")
+                output.write(wheel_path, "wheels/wheel_demo-1.0-py3-none-any.whl")
+
+        write_plugin_archive()
 
         runtime = PluginRuntime(dependency_dir=self.root / "plugins" / "libs")
         try:
@@ -115,6 +121,17 @@ class Probe(BasePlugin):
                 fromlist=["*"])
             self.assertEqual(module.VALUE, "from bundled wheel")
             self.assertIn("elyx_wheel_probe", runtime._plugin_wheel_dirs)
+            runtime.unload("elyx_wheel_probe")
+
+            write_wheel("updated bundled wheel")
+            write_plugin_archive()
+            runtime.load(archive, dependency_requirements=[])
+            module = __import__(runtime._plugins["elyx_wheel_probe"][1],
+                fromlist=["*"])
+            self.assertEqual(module.VALUE, "updated bundled wheel")
+            wheel_dirs = list((self.root / "plugins" / "elyx-wheels"
+                / "elyx_wheel_probe").iterdir())
+            self.assertEqual(len(wheel_dirs), 1)
         finally:
             runtime.close()
 
