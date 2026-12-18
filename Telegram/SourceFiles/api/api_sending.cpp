@@ -126,6 +126,7 @@ void SendSimpleMedia(
 	if (caption.text.isEmpty()
 		&& !action.options.scheduled
 		&& !action.options.shortcutId
+		&& !action.options.replyMarkup
 		&& session->ephemeralMessages().sendSimpleMedia(
 			history,
 			action.replyTo,
@@ -178,6 +179,12 @@ void SendSimpleMedia(
 	if (!entities.v.isEmpty()) {
 		sendFlags |= MTPmessages_SendMedia::Flag::f_entities;
 	}
+	if (action.options.replyMarkup) {
+		sendFlags |= MTPmessages_SendMedia::Flag::f_reply_markup;
+	}
+	const auto replyMarkup = action.options.replyMarkup
+		? *action.options.replyMarkup
+		: MTPReplyMarkup();
 
 	auto &histories = history->owner().histories();
 	histories.sendPreparedMessage(
@@ -191,7 +198,7 @@ void SendSimpleMedia(
 			std::move(inputMedia),
 			MTP_string(caption.text),
 			MTP_long(randomId),
-			MTPReplyMarkup(),
+			std::move(replyMarkup),
 			entities,
 			MTP_int(action.options.scheduled),
 			MTP_int(action.options.scheduleRepeatPeriod),

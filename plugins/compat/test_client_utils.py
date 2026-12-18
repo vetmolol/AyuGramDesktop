@@ -1772,16 +1772,25 @@ class Plugin(BasePlugin):
         location = TLRPC.TL_messageMediaGeo()
         location.geo.lat = 55.7558
         location.geo._long = 37.6173
+        markup = TLRPC.TL_replyInlineMarkup()
+        row = TLRPC.TL_keyboardInlineButtonRow()
+        row.buttons.add(TLRPC.TL_keyboardInlineButton(
+            "Map", TLRPC.TL_inlineButtonTypeUrl("https://example.test/map")))
+        markup.rows.add(row)
         with collect_effects() as effects:
             send_message({"peer": -42, "location": location,
                 "message": "<b>Meet</b>", "notify": False,
-                "replyToMsg": 17, "replyToTopMsg": 12},
+                "replyToMsg": 17, "replyToTopMsg": 12,
+                "replyMarkup": markup},
                 parse_mode="HTML", account=3)
         self.assertEqual(effects, [{"type": "send_location", "account": 3,
             "peer": -42, "latitude": 55.7558, "longitude": 37.6173,
             "text": "Meet", "entities": [{"type": "tag_set",
                 "offset": 0, "length": 4,
                 "tags": [{"type": "bold"}]}],
+            "reply_markup": {"kind": "inline", "rows": [[{
+                "text": "Map", "kind": "url",
+                "url": "https://example.test/map"}]]},
             "notify": False, "replyToMsg": 17, "replyToTopMsg": 12}])
 
     def test_send_message_rejects_out_of_range_location(self):

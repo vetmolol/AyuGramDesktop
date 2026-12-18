@@ -3092,6 +3092,8 @@ def send_message(params, parse_mode=None, *, account=None):
 			"peer": peer, "latitude": float(latitude),
 			"longitude": float(longitude), "text": formatted["message"],
 			"entities": formatted["entities"]}
+		if params.get("replyMarkup") is not None:
+			effect["reply_markup"] = _rpc_reply_markup(params["replyMarkup"])
 		for key in ("replyToMsg", "replyToTopMsg", "scheduleDate",
 				"scheduleRepeatPeriod"):
 			value = params.get(key)

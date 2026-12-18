@@ -7724,6 +7724,13 @@ void ApplySendLocationEffect(const QJsonObject &effect) {
 		if (!notify.isBool()) return;
 		action.options.silent = !notify.toBool();
 	}
+	const auto markupValue = effect.value(QStringLiteral("reply_markup"));
+	if (!markupValue.isUndefined()) {
+		auto markup = ParsePluginReplyMarkup(markupValue);
+		if (!markup) return;
+		action.options.replyMarkup = std::make_shared<MTPReplyMarkup>(
+			std::move(*markup));
+	}
 	const auto replyTo = effect.value(QStringLiteral("replyToMsg"));
 	if (!replyTo.isUndefined() && !replyTo.isNull()) {
 		const auto id = SafeJsonInteger(replyTo);
