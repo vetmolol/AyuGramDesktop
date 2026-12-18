@@ -7574,10 +7574,10 @@ class _DesktopClassProxy:
 		seen = set()
 		for spec in methods:
 			name = getattr(spec, "name", None)
-			if not name or name in seen or not callable(getattr(baseClass, name, None)):
+			if not name or name in seen:
 				continue
 			seen.add(name)
-			original = getattr(baseClass, name)
+			original = getattr(baseClass, name, None)
 			def proxy(self, *call_args, _name=name, _original=original):
 				if callable(handler):
 					return handler(self, _name, list(call_args))
@@ -7587,7 +7587,7 @@ class _DesktopClassProxy:
 				method = getattr(handler, "invoke", None)
 				if callable(method):
 					return method(self, _name, list(call_args))
-				return _original(self, *call_args)
+				return _original(self, *call_args) if callable(_original) else None
 			namespace[name] = proxy
 		proxy_name = kwargs.get("customName") or kwargs.get("custom_name")
 		if not proxy_name:
