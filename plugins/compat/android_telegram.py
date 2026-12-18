@@ -6010,6 +6010,29 @@ class _AndroidDrawable:
 		def getBitmap(self): return self._bitmap
 		def draw(self, canvas): return canvas.drawBitmap(self._bitmap, self._bounds, None)
 
+	class InsetDrawable(Drawable):
+		def __init__(self, drawable=None, *insets):
+			super().__init__()
+			self.drawable = drawable
+			if len(insets) == 1:
+				insets = (insets[0],) * 4
+			if len(insets) not in (0, 4):
+				raise TypeError("InsetDrawable expects one or four inset values")
+			self.insets = tuple(int(value) for value in insets) if insets else (0, 0, 0, 0)
+		def getDrawable(self): return self.drawable
+
+	class StateListDrawable(Drawable):
+		def __init__(self):
+			super().__init__()
+			self.states = []
+		def addState(self, state_set, drawable):
+			if drawable is None:
+				raise TypeError("state drawable must not be None")
+			self.states.append((tuple(int(state) for state in state_set), drawable))
+		def getStateCount(self): return len(self.states)
+		def getStateDrawable(self, index): return self.states[int(index)][1]
+		def getStateSet(self, index): return self.states[int(index)][0]
+
 	class GradientDrawable:
 		RECTANGLE = 0
 		OVAL = 1
@@ -14160,9 +14183,11 @@ def install_modules():
 	android_graphics_drawable.Drawable = _AndroidDrawable.Drawable
 	android_graphics_drawable.ColorDrawable = _AndroidDrawable.ColorDrawable
 	android_graphics_drawable.BitmapDrawable = _AndroidDrawable.BitmapDrawable
+	android_graphics_drawable.InsetDrawable = _AndroidDrawable.InsetDrawable
 	android_graphics_drawable.LayerDrawable = _AndroidDrawable.LayerDrawable
 	android_graphics_drawable.PaintDrawable = _AndroidDrawable.PaintDrawable
 	android_graphics_drawable.RippleDrawable = _AndroidDrawable.RippleDrawable
+	android_graphics_drawable.StateListDrawable = _AndroidDrawable.StateListDrawable
 	android_graphics.drawable = android_graphics_drawable
 	android_text.SpannableString = _AndroidSpannableString
 	android_text.SpannableStringBuilder = _AndroidSpannableStringBuilder
