@@ -34,6 +34,7 @@ Compatibility inventory
 - The index also tracks 22 fully qualified Android or Telegram classes and five
   AndroidX and Xposed package families.
 - The pinned official exteraGram SDK import audit resolves 129 Android, Java, Xposed, Telegram, and Chaquopy references with zero missing exports.
+- Release smoke loads and unloads the official partial-hooks demo and the real ADB Lite plugin; ADB Lite emits two host UI effects during load.
 
 The indexed count is intentionally larger than the runtime export count because
 it includes qualified classes and compatibility aliases used by plugin source
