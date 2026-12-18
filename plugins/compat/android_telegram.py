@@ -11642,6 +11642,9 @@ class _DesktopIntent:
 		self.data = uri
 		return self
 
+	def setDataAndType(self, uri, mime_type):
+		return self.setData(uri).setType(mime_type)
+
 	def getData(self):
 		return self.data
 
@@ -11699,6 +11702,15 @@ class _DesktopIntent:
 
 	def getComponent(self):
 		return self.component
+
+	def setComponent(self, component):
+		if component is None:
+			self.component = None
+		elif not isinstance(component, str) or not component:
+			raise TypeError("Intent component must be a non-empty string or None")
+		else:
+			self.component = component
+		return self
 
 	def getDataString(self):
 		return None if self.data is None else str(self.data)
