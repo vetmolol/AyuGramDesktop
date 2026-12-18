@@ -6418,6 +6418,17 @@ class _AndroidMotionEvent:
 		return self.button_state
 
 
+class _AndroidHapticFeedbackConstants:
+	VIRTUAL_KEY = 1
+	KEYBOARD_TAP = 3
+	KEYBOARD_PRESS = 3
+	KEYBOARD_RELEASE = 4
+	LONG_PRESS = 0
+	CONTEXT_CLICK = 6
+	CLOCK_TICK = 4
+	SAFE_MODE_ENABLED = 10000
+
+
 class _AndroidKeyEvent:
 	ACTION_DOWN = 0
 	ACTION_UP = 1
@@ -14406,6 +14417,7 @@ def install_modules():
 	android_view.Gravity = Gravity
 	android_view.MotionEvent = _AndroidMotionEvent
 	android_view.KeyEvent = _AndroidKeyEvent
+	android_view.HapticFeedbackConstants = _AndroidHapticFeedbackConstants
 	android_view.ViewTreeObserver = _DesktopViewTreeObserver
 	android_util.TypedValue = _TypedValue
 	android_util.DisplayMetrics = _DesktopDisplayMetrics

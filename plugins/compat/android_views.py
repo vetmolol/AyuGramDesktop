@@ -127,6 +127,10 @@ class View:
 	GONE = 8
 	NO_ID = -1
 
+	def performHapticFeedback(self, _feedback_constant, _flags=0):
+		"""Accept Android haptic calls without pretending Desktop has a vibrator."""
+		return False
+
 	class MeasureSpec:
 		UNSPECIFIED = 0
 		EXACTLY = 1 << 30
