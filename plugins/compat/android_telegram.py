@@ -5308,6 +5308,19 @@ class _AndroidContext:
 	def getResources(self):
 		return _DesktopResources()
 
+	def getString(self, resource_id, *format_args):
+		value = self.getResources().getString(resource_id)
+		return value % format_args if format_args else value
+
+	def getText(self, resource_id):
+		return self.getResources().getText(resource_id)
+
+	def getColor(self, resource_id, theme=None):
+		return self.getResources().getColor(resource_id, theme)
+
+	def getDrawable(self, resource_id, theme=None):
+		return self.getResources().getDrawable(resource_id, theme)
+
 	def getPackageName(self):
 		return "org.telegram.messenger"
 
