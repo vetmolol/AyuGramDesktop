@@ -2482,9 +2482,9 @@ class AccountClient:
 			account=self.account, **kwargs)
 
 	def edit_message(self, message_obj, text=None, file_path=None,
-			with_spoiler=False, *, parse_mode=None):
+			with_spoiler=False, *, parse_mode=None, **kwargs):
 		return edit_message(message_obj, text, file_path, with_spoiler,
-			parse_mode, account=self.account)
+			account=self.account, parse_mode=parse_mode, **kwargs)
 
 	def __getattr__(self, name):
 		return _unsupported(name)
@@ -2900,7 +2900,7 @@ def send_audio(peer, file_path, caption="", *, account=None, parse_mode=None, **
 
 
 def edit_message(message_obj, text=None, file_path=None, with_spoiler=False,
-		parse_mode=None, *, account=None):
+		*, account=None, parse_mode=None, **kwargs):
 	"""Edit a message represented by the desktop's read-only menu proxy."""
 	if account is None:
 		account = get_hook_account()
@@ -2922,6 +2922,11 @@ def edit_message(message_obj, text=None, file_path=None, with_spoiler=False,
 		raise TypeError("file_path must be a non-empty local path or None")
 	if text is None and file_path is None:
 		raise ValueError("edit_message requires text or file_path")
+	if kwargs:
+		options = ", ".join(sorted(kwargs))
+		raise NotImplementedError(
+			"edit_message Android helper options are unavailable on Desktop: "
+			+ options)
 	if type(with_spoiler) is not bool:
 		raise TypeError("with_spoiler must be a boolean")
 	if parse_mode not in (None, "") and not isinstance(parse_mode, str):

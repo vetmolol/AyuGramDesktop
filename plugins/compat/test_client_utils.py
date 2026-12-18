@@ -1439,6 +1439,16 @@ class ClientUtilsTests(unittest.TestCase):
         with self.assertRaises(TypeError):
             edit_message(object(), text="edited")
 
+    def test_edit_message_matches_sdk_kwargs_and_reports_unimplemented_options(self):
+        with self.assertRaisesRegex(NotImplementedError,
+                "Android helper options.*masks"):
+            edit_message(message_obj=self.MessageProxy(), text="edited",
+                masks="sticker-data")
+        with self.assertRaisesRegex(NotImplementedError,
+                "Android helper options.*masks"):
+            get_client(2).edit_message(message_obj=self.MessageProxy(),
+                text="edited", masks="sticker-data")
+
     def test_send_document_uses_native_file_effect(self):
         with collect_effects() as effects:
             self.assertIsNone(send_document(-42, file_path=r"C:\\tmp\\file.bin",
