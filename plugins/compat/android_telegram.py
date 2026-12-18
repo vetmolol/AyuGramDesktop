@@ -3014,11 +3014,20 @@ class _RichText:
 		self.texts = _MutableVector()
 
 
+class _PageCaption:
+	def __init__(self):
+		self.text = None
+		self.credit = None
+
+
 class _PageBlock:
 	def __init__(self, kind):
 		self.kind = kind
 		self.text = None
 		self.language = ""
+		self.photo_id = 0
+		self.spoiler = False
+		self.caption = _PageCaption()
 
 
 class _InputRichFile:
@@ -11739,6 +11748,8 @@ def install_modules():
 		TL_textSuperscript=lambda: _RichText("superscript"),
 		TL_textMarked=lambda: _RichText("marked"),
 		TL_textSpoiler=lambda: _RichText("spoiler"),
+		TL_pageCaption=_PageCaption,
+		TL_pageBlockPhoto=lambda: _PageBlock("photo"),
 		TL_pageBlockParagraph=lambda: _PageBlock("paragraph"),
 		TL_pageBlockTitle=lambda: _PageBlock("title"),
 		TL_pageBlockSubtitle=lambda: _PageBlock("subtitle"),

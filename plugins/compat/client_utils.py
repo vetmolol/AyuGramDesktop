@@ -397,14 +397,42 @@ def _rpc_media(media):
 
 
 def _rpc_rich_message(rich):
-	from android_telegram import _InputRichFile, _InputRichMessageText, _PageBlock, _RichText
+	from android_telegram import (
+		_InputDocument, _InputPhoto, _InputRichFile, _InputRichMessageText,
+		_PageBlock, _RichText)
 	if not isinstance(rich, _InputRichMessageText):
 		raise ValueError("rich message must be InputRichMessage, HTML, or Markdown")
 	if type(rich.rtl) is not bool or type(rich.noautolink) is not bool:
 		raise ValueError("rich message options must be booleans")
 	if rich.format == "blocks":
-		if len(rich.files) or len(rich.photos) or len(rich.documents) or len(rich.users):
-			raise ValueError("InputRichMessage block media and user references are unsupported")
+		if len(rich.files) or len(rich.users):
+			raise ValueError("InputRichMessage rich-file and user references are unsupported")
+		def serialize_media(values, expected, kind):
+			if len(values) > 100:
+				raise ValueError(f"rich message has too many {kind} entries")
+			result = []
+			for media in values:
+				if not isinstance(media, expected):
+					raise ValueError(f"rich message {kind} entries must be input media objects")
+				media_id = getattr(media, "id", None)
+				access_hash = getattr(media, "access_hash", None)
+				reference = getattr(media, "file_reference", b"")
+				if (isinstance(media_id, bool) or not isinstance(media_id, int)
+						or media_id <= 0 or isinstance(access_hash, bool)
+						or not isinstance(access_hash, int)
+						or not -9223372036854775808 <= access_hash <= 9223372036854775807):
+					raise ValueError(f"rich message {kind} entry has invalid identifiers")
+				if isinstance(reference, (bytes, bytearray, memoryview)):
+					reference = bytes(reference)
+				elif isinstance(reference, (list, tuple)) and all(
+						isinstance(byte, int) and not isinstance(byte, bool)
+						and 0 <= byte <= 255 for byte in reference):
+					reference = bytes(reference)
+				else:
+					raise ValueError("rich message file_reference must be bytes")
+				result.append({"id": media_id, "access_hash": str(access_hash),
+					"file_reference": b64encode(reference).decode("ascii")})
+			return result
 		def serialize_text(value, depth=0):
 			if depth > 32 or not isinstance(value, _RichText):
 				raise ValueError("rich text tree is invalid or too deep")
@@ -440,22 +468,39 @@ def _rpc_rich_message(rich):
 					"text": serialize_text(value.text, depth + 1)}
 			raise ValueError("unsupported RichText constructor")
 
+		photos = serialize_media(rich.photos, _InputPhoto, "photos")
+		documents = serialize_media(rich.documents, _InputDocument, "documents")
+		photo_ids = {item["id"] for item in photos}
 		blocks = []
 		if len(rich.blocks) > 500:
 			raise ValueError("rich message has too many blocks")
 		allowed_blocks = {"paragraph", "title", "subtitle", "header",
-			"subheader", "preformatted", "footer"}
+			"subheader", "preformatted", "footer", "photo"}
 		for block in rich.blocks:
 			if not isinstance(block, _PageBlock) or block.kind not in allowed_blocks:
 				raise ValueError("unsupported PageBlock constructor")
-			part = {"kind": block.kind, "text": serialize_text(block.text)}
+			if block.kind == "photo":
+				photo_id = block.photo_id
+				if (isinstance(photo_id, bool) or not isinstance(photo_id, int)
+						or photo_id <= 0 or photo_id not in photo_ids
+						or type(block.spoiler) is not bool):
+					raise ValueError("photo page block requires photo_id and spoiler flag")
+				caption = block.caption
+				part = {"kind": "photo", "photo_id": str(photo_id),
+					"spoiler": block.spoiler,
+					"caption": {
+						"text": serialize_text(caption.text) if caption.text is not None else {"kind": "empty"},
+						"credit": serialize_text(caption.credit) if caption.credit is not None else {"kind": "empty"}}}
+			else:
+				part = {"kind": block.kind, "text": serialize_text(block.text)}
 			if block.kind == "preformatted":
 				if not isinstance(block.language, str):
 					raise ValueError("preformatted block language must be a string")
 				part["language"] = block.language
 			blocks.append(part)
 		return {"format": "blocks", "blocks": blocks, "rtl": rich.rtl,
-			"noautolink": rich.noautolink, "files": []}
+			"noautolink": rich.noautolink, "files": [],
+			"photos": photos, "documents": documents}
 	if not isinstance(rich.text, str):
 		raise ValueError("rich message source must be a string")
 	files = []
@@ -889,6 +934,9 @@ def send_request(request, callback, *, account=None):
 		elif action_kind == "rich_draft":
 			rich = getattr(action, "rich_message", None)
 			payload = _rpc_rich_message(rich)
+			if payload["format"] == "blocks" and (
+					payload["photos"] or payload["documents"]):
+				raise ValueError("rich draft block media references are unsupported")
 			can_stop = getattr(action, "can_stop", False)
 			keep_on_stop = getattr(action, "keep_on_stop", False)
 			random_id = getattr(action, "random_id", 0)

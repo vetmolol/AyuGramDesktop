@@ -58,9 +58,40 @@ class ClientUtilsTests(unittest.TestCase):
                     account=2)
         self.assertEqual(effects[0]["params"]["rich_message"], {
             "format": "blocks", "rtl": False, "noautolink": False,
-            "files": [], "blocks": [{"kind": "paragraph", "text": {
+            "files": [], "photos": [], "documents": [], "blocks": [{"kind": "paragraph", "text": {
                 "kind": "bold", "text": {"kind": "plain",
                     "text": "block text"}}}]})
+
+    def test_send_message_request_serializes_rich_photo_block(self):
+        from android_telegram import install_modules
+        from client_utils import send_request
+        from unittest.mock import patch
+        install_modules()
+        from org.telegram.tgnet import TLRPC
+
+        request = TLRPC.TL_messages_sendMessage()
+        request.peer = TLRPC.TL_inputPeerUser(55, 987654)
+        request.message = ""
+        request.random_id = 123456
+        request.rich_message = TLRPC.TL_inputRichMessage()
+        request.rich_message.photos.add(TLRPC.TL_inputPhoto())
+        request.rich_message.photos[0].id = 909
+        request.rich_message.photos[0].access_hash = -11
+        request.rich_message.photos[0].file_reference = b"photo-ref"
+        photo = TLRPC.TL_pageBlockPhoto()
+        photo.photo_id = 909
+        photo.spoiler = True
+        request.rich_message.blocks.add(photo)
+        with patch("plugin_settings._plugin", return_value=None):
+            with collect_effects() as effects:
+                send_request(request, lambda _response, _error: None,
+                    account=2)
+        rich = effects[0]["params"]["rich_message"]
+        self.assertEqual(rich["photos"], [{"id": 909,
+            "access_hash": "-11", "file_reference": "cGhvdG8tcmVm"}])
+        self.assertEqual(rich["blocks"], [{"kind": "photo", "photo_id": "909",
+            "spoiler": True, "caption": {"text": {"kind": "empty"},
+                "credit": {"kind": "empty"}}}])
 
     def test_set_typing_request_serializes_action_and_topic(self):
         from android_telegram import install_modules
