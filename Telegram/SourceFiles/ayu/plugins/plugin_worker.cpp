@@ -742,6 +742,113 @@ std::optional<MTPRichText> ParsePluginRichText(const QJsonObject &value, int dep
 	return std::nullopt;
 }
 
+std::optional<MTPInlineButtonType> ParsePluginInlineButtonType(
+		const QJsonObject &button) {
+	const auto kind = button.value(QStringLiteral("kind")).toString();
+	if (kind == QStringLiteral("url") || kind == QStringLiteral("webview")) {
+		const auto url = button.value(QStringLiteral("url"));
+		if (!url.isString() || url.toString().isEmpty()) return std::nullopt;
+		return kind == QStringLiteral("url")
+			? std::optional<MTPInlineButtonType>(MTP_inlineButtonTypeUrl(
+				MTP_string(url.toString())))
+			: std::optional<MTPInlineButtonType>(MTP_inlineButtonTypeWebView(
+				MTP_string(url.toString())));
+	}
+	if (kind == QStringLiteral("url_auth")) {
+		const auto url = button.value(QStringLiteral("url"));
+		const auto fwdText = button.value(QStringLiteral("fwd_text"));
+		const auto buttonId = SafeJsonInteger(
+			button.value(QStringLiteral("button_id")));
+		if (!url.isString() || url.toString().isEmpty()
+			|| (!fwdText.isNull() && !fwdText.isString())
+			|| !buttonId || *buttonId < INT_MIN || *buttonId > INT_MAX) {
+			return std::nullopt;
+		}
+		auto flags = MTPDinlineButtonTypeUrlAuth::Flags();
+		auto forwardText = MTP_string(QString());
+		if (fwdText.isString()) {
+			flags |= MTPDinlineButtonTypeUrlAuth::Flag::f_fwd_text;
+			forwardText = MTP_string(fwdText.toString());
+		}
+		return MTP_inlineButtonTypeUrlAuth(MTP_flags(flags), forwardText,
+			MTP_string(url.toString()), MTP_int(int(*buttonId)));
+	}
+	if (kind == QStringLiteral("callback")) {
+		const auto encoded = button.value(QStringLiteral("data"));
+		const auto requiresPassword = button.value(QStringLiteral("requires_password"));
+		if (!encoded.isString() || !requiresPassword.isBool()) return std::nullopt;
+		const auto base64 = encoded.toString().toLatin1();
+		const auto data = QByteArray::fromBase64(base64);
+		if (data.isEmpty() || data.size() > 64 || data.toBase64() != base64) {
+			return std::nullopt;
+		}
+		auto flags = MTPDinlineButtonTypeCallback::Flags();
+		if (requiresPassword.toBool()) {
+			flags |= MTPDinlineButtonTypeCallback::Flag::f_requires_password;
+		}
+		return MTP_inlineButtonTypeCallback(MTP_flags(flags), MTP_bytes(data));
+	}
+	if (kind == QStringLiteral("game")) return MTP_inlineButtonTypeGame();
+	if (kind == QStringLiteral("buy")) return MTP_inlineButtonTypeBuy();
+	if (kind == QStringLiteral("disabled")) return MTP_inlineButtonTypeDisabled();
+	if (kind == QStringLiteral("copy")) {
+		const auto text = button.value(QStringLiteral("copy_text"));
+		return (text.isString() && !text.toString().isEmpty())
+			? std::optional<MTPInlineButtonType>(MTP_inlineButtonTypeCopy(
+				MTP_string(text.toString())))
+			: std::nullopt;
+	}
+	if (kind == QStringLiteral("user_profile")) {
+		bool valid = false;
+		const auto userId = button.value(QStringLiteral("user_id"))
+			.toString().toLongLong(&valid);
+		return (valid && userId > 0)
+			? std::optional<MTPInlineButtonType>(MTP_inlineButtonTypeUserProfile(
+				MTP_long(userId)))
+			: std::nullopt;
+	}
+	if (kind == QStringLiteral("switch_inline")) {
+		const auto query = button.value(QStringLiteral("query"));
+		const auto samePeer = button.value(QStringLiteral("same_peer"));
+		const auto peerTypesValue = button.value(QStringLiteral("peer_types"));
+		if (!query.isString() || !samePeer.isBool()
+			|| !peerTypesValue.isArray() || peerTypesValue.toArray().size() > 100) {
+			return std::nullopt;
+		}
+		auto flags = MTPDinlineButtonTypeSwitchInline::Flags();
+		if (samePeer.toBool()) {
+			flags |= MTPDinlineButtonTypeSwitchInline::Flag::f_same_peer;
+		}
+		auto peerTypes = QVector<MTPInlineQueryPeerType>();
+		for (const auto &item : peerTypesValue.toArray()) {
+			if (!item.isString()) return std::nullopt;
+			const auto peerType = item.toString();
+			if (peerType == QStringLiteral("same_bot_pm")) {
+				peerTypes.push_back(MTP_inlineQueryPeerTypeSameBotPM());
+			} else if (peerType == QStringLiteral("pm")) {
+				peerTypes.push_back(MTP_inlineQueryPeerTypePM());
+			} else if (peerType == QStringLiteral("chat")) {
+				peerTypes.push_back(MTP_inlineQueryPeerTypeChat());
+			} else if (peerType == QStringLiteral("megagroup")) {
+				peerTypes.push_back(MTP_inlineQueryPeerTypeMegagroup());
+			} else if (peerType == QStringLiteral("broadcast")) {
+				peerTypes.push_back(MTP_inlineQueryPeerTypeBroadcast());
+			} else if (peerType == QStringLiteral("bot_pm")) {
+				peerTypes.push_back(MTP_inlineQueryPeerTypeBotPM());
+			} else {
+				return std::nullopt;
+			}
+		}
+		if (!peerTypes.isEmpty()) {
+			flags |= MTPDinlineButtonTypeSwitchInline::Flag::f_peer_types;
+		}
+		return MTP_inlineButtonTypeSwitchInline(MTP_flags(flags),
+			MTP_string(query.toString()),
+			MTP_vector<MTPInlineQueryPeerType>(std::move(peerTypes)));
+	}
+	return std::nullopt;
+}
+
 std::optional<MTPPageBlock> ParsePluginPageBlock(
 		const QJsonObject &value,
 		int depth = 0) {
@@ -1092,6 +1199,63 @@ std::optional<MTPPageBlock> ParsePluginPageBlock(
 			MTP_int(*width > 0 ? *width : 400),
 			MTP_int(*height > 0 ? *height : 200),
 			MTP_pageCaption(*captionText, *captionCredit));
+	}
+	if (kind == QStringLiteral("button_row")) {
+		const auto buttonsValue = value.value(QStringLiteral("buttons"));
+		const auto alignment = value.value(QStringLiteral("alignment"));
+		if (!buttonsValue.isArray() || buttonsValue.toArray().isEmpty()
+			|| buttonsValue.toArray().size() > 100 || !alignment.isString()) {
+			return std::nullopt;
+		}
+		auto flags = MTPDpageBlockButtonRow::Flags();
+		const auto align = alignment.toString();
+		if (align == QStringLiteral("left")) {
+			flags |= MTPDpageBlockButtonRow::Flag::f_align_left;
+		} else if (align == QStringLiteral("center")) {
+			flags |= MTPDpageBlockButtonRow::Flag::f_align_center;
+		} else if (align == QStringLiteral("right")) {
+			flags |= MTPDpageBlockButtonRow::Flag::f_align_right;
+		} else if (align != QStringLiteral("stretch")) {
+			return std::nullopt;
+		}
+		auto buttons = QVector<MTPPageButton>();
+		for (const auto &buttonValue : buttonsValue.toArray()) {
+			if (!buttonValue.isObject()) return std::nullopt;
+			const auto button = buttonValue.toObject();
+			const auto textValue = button.value(QStringLiteral("text"));
+			const auto styleValue = button.value(QStringLiteral("style"));
+			if (!textValue.isObject()
+				|| (!styleValue.isNull() && !styleValue.isObject())) {
+				return std::nullopt;
+			}
+			const auto text = ParsePluginRichText(textValue.toObject());
+			const auto type = ParsePluginInlineButtonType(button);
+			if (!text || !type) return std::nullopt;
+			auto buttonFlags = MTPDpageButton::Flags();
+			auto style = MTPRichButtonStyle();
+			if (styleValue.isObject()) {
+				const auto styleObject = styleValue.toObject();
+				const auto primary = styleObject.value(QStringLiteral("bg_primary"));
+				const auto danger = styleObject.value(QStringLiteral("bg_danger"));
+				const auto success = styleObject.value(QStringLiteral("bg_success"));
+				const auto link = styleObject.value(QStringLiteral("link"));
+				if (!primary.isBool() || !danger.isBool()
+					|| !success.isBool() || !link.isBool()) {
+					return std::nullopt;
+				}
+				auto styleFlags = MTPDrichButtonStyle::Flags();
+				if (primary.toBool()) styleFlags |= MTPDrichButtonStyle::Flag::f_bg_primary;
+				if (danger.toBool()) styleFlags |= MTPDrichButtonStyle::Flag::f_bg_danger;
+				if (success.toBool()) styleFlags |= MTPDrichButtonStyle::Flag::f_bg_success;
+				if (link.toBool()) styleFlags |= MTPDrichButtonStyle::Flag::f_link;
+				style = MTP_richButtonStyle(MTP_flags(styleFlags));
+				buttonFlags |= MTPDpageButton::Flag::f_style;
+			}
+			buttons.push_back(MTP_pageButton(MTP_flags(buttonFlags), *text,
+				*type, style));
+		}
+		return MTP_pageBlockButtonRow(MTP_flags(flags),
+			MTP_vector<MTPPageButton>(std::move(buttons)));
 	}
 	if (kind == QStringLiteral("blockquote")
 		|| kind == QStringLiteral("pullquote")) {

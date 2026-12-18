@@ -399,7 +399,9 @@ def _rpc_media(media):
 def _rpc_rich_message(rich):
 	from android_telegram import (
 		InputUser, _InputDocument, _InputPhoto, _InputRichFile, _InputRichMessageText,
-		_PageBlock, _PageListItem, _PageTableCell, _PageTableRow, _RichText)
+		_PageBlock, _PageButton, _PageListItem, _PageTableCell, _PageTableRow,
+		_KeyboardButtonStyle, _KeyboardInlineButton, _KeyboardInlineButtonRow,
+		_ReplyInlineMarkup, _RichButtonStyle, _RichText)
 	if not isinstance(rich, _InputRichMessageText):
 		raise ValueError("rich message must be InputRichMessage, HTML, or Markdown")
 	if type(rich.rtl) is not bool or type(rich.noautolink) is not bool:
@@ -526,7 +528,8 @@ def _rpc_rich_message(rich):
 			"heading2", "heading3", "heading4", "heading5", "heading6",
 			"thinking", "unsupported", "divider", "anchor", "math",
 			"cover", "details", "blockquote_blocks", "collage", "slideshow",
-			"list", "ordered_list", "table", "audio", "document", "map"}
+			"list", "ordered_list", "table", "audio", "document", "map",
+			"button_row"}
 		block_count = [0]
 		def serialize_block(block, depth=0):
 			if depth > 32:
@@ -673,6 +676,47 @@ def _rpc_rich_message(rich):
 					"longitude": float(block.longitude), "zoom": block.zoom,
 					"width": block.width, "height": block.height,
 					"caption": serialize_caption(block.caption)}
+			if block.kind == "button_row":
+				if (block.alignment not in {"left", "center", "right", "stretch"}
+						or not block.buttons or len(block.buttons) > 100):
+					raise ValueError("button row alignment or button count is invalid")
+				buttons = []
+				for button in block.buttons:
+					if not isinstance(button, _PageButton):
+						raise ValueError("button row contains an invalid PageButton")
+					if not isinstance(button.text, _RichText):
+						raise ValueError("page button text must be RichText")
+					style = button.style
+					if style is not None:
+						if not isinstance(style, _RichButtonStyle):
+							raise ValueError("page button style must be RichButtonStyle")
+						for name in ("bg_primary", "bg_danger", "bg_success", "link"):
+							if type(getattr(style, name)) is not bool:
+								raise ValueError("rich button style flags must be booleans")
+					proxy = _KeyboardInlineButton("button", button.type)
+					if style is not None:
+						proxy.style = _KeyboardButtonStyle()
+						proxy.style.bg_primary = style.bg_primary
+						proxy.style.bg_danger = style.bg_danger
+						proxy.style.bg_success = style.bg_success
+					markup = _ReplyInlineMarkup()
+					row = _KeyboardInlineButtonRow()
+					row.buttons.add(proxy)
+					markup.rows.add(row)
+					encoded = _rpc_reply_markup(markup)["rows"][0][0]
+					encoded.pop("styled", None)
+					encoded.pop("bg_primary", None)
+					encoded.pop("bg_danger", None)
+					encoded.pop("bg_success", None)
+					encoded.pop("icon", None)
+					encoded["text"] = serialize_text(button.text)
+					if style is not None:
+						encoded["style"] = {"bg_primary": style.bg_primary,
+							"bg_danger": style.bg_danger,
+							"bg_success": style.bg_success, "link": style.link}
+					buttons.append(encoded)
+				return {"kind": "button_row", "alignment": block.alignment,
+					"buttons": buttons}
 			if block.kind == "photo":
 				photo_id = block.photo_id
 				if (isinstance(photo_id, bool) or not isinstance(photo_id, int)

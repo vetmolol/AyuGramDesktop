@@ -483,6 +483,54 @@ class ClientUtilsTests(unittest.TestCase):
             "caption": {"text": {"kind": "empty"},
                 "credit": {"kind": "empty"}}})
 
+    def test_rich_page_blocks_serialize_button_rows(self):
+        from android_telegram import install_modules
+        from client_utils import send_request
+        from unittest.mock import patch
+        install_modules()
+        from org.telegram.tgnet import TLRPC
+
+        request = TLRPC.TL_messages_sendMessage()
+        request.peer = TLRPC.TL_inputPeerUser(55, 987654)
+        request.message = ""
+        request.random_id = 123456
+        request.rich_message = TLRPC.TL_inputRichMessage()
+        row = TLRPC.TL_pageBlockButtonRow()
+        row.alignment = "center"
+
+        label = TLRPC.TL_textBold()
+        plain = TLRPC.TL_textPlain()
+        plain.text = "Open"
+        label.text = plain
+        url = TLRPC.TL_pageButton()
+        url.text = label
+        url.type = TLRPC.TL_inlineButtonTypeUrl("https://example.test")
+        style = TLRPC.TL_richButtonStyle()
+        style.bg_primary = True
+        style.link = True
+        url.style = style
+        row.buttons.add(url)
+
+        callback = TLRPC.TL_pageButton()
+        callback.text = plain
+        callback.type = TLRPC.TL_inlineButtonTypeCallback(b"callback")
+        row.buttons.add(callback)
+        request.rich_message.blocks.add(row)
+
+        with patch("plugin_settings._plugin", return_value=None):
+            with collect_effects() as effects:
+                send_request(request, lambda _response, _error: None,
+                    account=2)
+        block = effects[0]["params"]["rich_message"]["blocks"][0]
+        self.assertEqual(block["kind"], "button_row")
+        self.assertEqual(block["alignment"], "center")
+        self.assertEqual(block["buttons"][0]["text"], {
+            "kind": "bold", "text": {"kind": "plain", "text": "Open"}})
+        self.assertEqual(block["buttons"][0]["kind"], "url")
+        self.assertTrue(block["buttons"][0]["style"]["bg_primary"])
+        self.assertTrue(block["buttons"][0]["style"]["link"])
+        self.assertEqual(block["buttons"][1]["kind"], "callback")
+
     def test_set_typing_request_serializes_action_and_topic(self):
         from android_telegram import install_modules
         from client_utils import send_request

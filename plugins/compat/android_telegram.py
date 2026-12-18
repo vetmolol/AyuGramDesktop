@@ -3044,6 +3044,8 @@ class _PageBlock:
 		self.bordered = False
 		self.striped = False
 		self.compact = False
+		self.buttons = _MutableVector()
+		self.alignment = "stretch"
 		self.cover = None
 		self.photo_id = 0
 		self.video_id = 0
@@ -3089,6 +3091,21 @@ class _PageTableCell:
 class _PageTableRow:
 	def __init__(self):
 		self.cells = _MutableVector()
+
+
+class _PageButton:
+	def __init__(self):
+		self.text = None
+		self.type = None
+		self.style = None
+
+
+class _RichButtonStyle:
+	def __init__(self):
+		self.bg_primary = False
+		self.bg_danger = False
+		self.bg_success = False
+		self.link = False
 
 
 class _InputRichFile:
@@ -11857,6 +11874,9 @@ def install_modules():
 		TL_pageBlockList=lambda: _PageBlock("list"),
 		TL_pageBlockOrderedList=lambda: _PageBlock("ordered_list"),
 		TL_pageBlockTable=lambda: _PageBlock("table"),
+		TL_pageBlockButtonRow=lambda: _PageBlock("button_row"),
+		TL_pageButton=_PageButton,
+		TL_richButtonStyle=_RichButtonStyle,
 		TL_pageListItemText=lambda: _PageListItem("text"),
 		TL_pageListItemBlocks=lambda: _PageListItem("blocks"),
 		TL_pageListOrderedItemText=lambda: _PageListItem("ordered_text"),
