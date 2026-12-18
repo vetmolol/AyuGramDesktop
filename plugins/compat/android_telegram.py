@@ -2651,6 +2651,7 @@ class _EditMessage(TLRequest):
 		self.id = 0
 		self.message = ""
 		self.entities = _MutableVector()
+		self.reply_markup = None
 
 
 class _GetChannelMessages(TLRequest):

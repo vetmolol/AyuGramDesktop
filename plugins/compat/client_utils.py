@@ -745,6 +745,9 @@ def send_request(request, callback, *, account=None):
 		entities = _rpc_entities(getattr(request, "entities", ()))
 		params = {"peer": peer, "id": message_id, "message": message,
 			"entities": entities}
+		reply_markup = getattr(request, "reply_markup", None)
+		if reply_markup is not None:
+			params["reply_markup"] = _rpc_reply_markup(reply_markup)
 	elif request.method == "channels.getMessages":
 		channel = getattr(request, "channel", None)
 		channel_id = getattr(channel, "channel_id", None)

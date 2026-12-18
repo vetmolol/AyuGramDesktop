@@ -19,6 +19,12 @@ class ClientUtilsTests(unittest.TestCase):
         request.id = 42
         request.message = "edited"
         request.entities.add(TLRPC.TL_messageEntityBold(0, 6))
+        markup = TLRPC.TL_replyInlineMarkup()
+        row = TLRPC.TL_keyboardInlineButtonRow()
+        row.buttons.add(TLRPC.TL_keyboardInlineButton(
+            "Open", TLRPC.TL_inlineButtonTypeUrl("https://example.test")))
+        markup.rows.add(row)
+        request.reply_markup = markup
         from unittest.mock import patch
         with patch("plugin_settings._plugin", return_value=None):
             with collect_effects() as effects:
@@ -28,7 +34,10 @@ class ClientUtilsTests(unittest.TestCase):
             "account": 3, "method": "messages.editMessage",
             "params": {"peer": {"kind": "channel", "id": 77,
                 "access_hash": "123456"}, "id": 42, "message": "edited",
-                "entities": [{"type": "bold", "offset": 0, "length": 6}]}})
+                "entities": [{"type": "bold", "offset": 0, "length": 6}],
+                "reply_markup": {"kind": "inline", "rows": [[{
+                    "text": "Open", "kind": "url",
+                    "url": "https://example.test"}]]}}})
 
     def test_account_client_identity(self):
         first = get_client(6)

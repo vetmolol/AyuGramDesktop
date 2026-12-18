@@ -4023,14 +4023,23 @@ void ApplyRpcRequestEffect(Worker *worker, const QJsonObject &effect) {
 		const auto entities = Api::EntitiesToMTP(session,
 			TextUtilities::ConvertTextTagsToEntities(textWithTags.tags),
 			Api::ConvertOption::SkipLocal);
+		const auto markupValue = params.value(QStringLiteral("reply_markup"));
+		auto replyMarkup = parseReplyMarkup(markupValue);
+		if (!replyMarkup) {
+			complete({}, QStringLiteral("REPLY_MARKUP_INVALID"));
+			return;
+		}
 		auto flags = MTPmessages_EditMessage::Flags();
 		flags |= MTPmessages_EditMessage::Flag::f_message;
 		if (!entities.v.isEmpty()) {
 			flags |= MTPmessages_EditMessage::Flag::f_entities;
 		}
+		if (!markupValue.isUndefined()) {
+			flags |= MTPmessages_EditMessage::Flag::f_reply_markup;
+		}
 		session->api().request(MTPmessages_EditMessage(
 			MTP_flags(flags), peerInput, MTP_int(int(*messageId)),
-			MTP_string(message.toString()), MTPInputMedia(), MTPReplyMarkup(),
+			MTP_string(message.toString()), MTPInputMedia(), *replyMarkup,
 			entities, MTP_int(0), MTP_int(0), MTPint(), MTPInputRichMessage()
 		)).done([complete, session](const MTPUpdates &result) {
 			session->api().applyUpdates(result);
