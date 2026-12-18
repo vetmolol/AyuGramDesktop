@@ -110,7 +110,10 @@ void InnerFillMessagePostFlags(
 	return starsPaid;
 }
 
-void SendSimpleMedia(SendAction action, MTPInputMedia inputMedia) {
+void SendSimpleMedia(
+		SendAction action,
+		MTPInputMedia inputMedia,
+		TextWithEntities caption = {}) {
 	const auto history = action.history;
 	const auto peer = history->peer;
 	const auto session = &history->session();
@@ -120,7 +123,8 @@ void SendSimpleMedia(SendAction action, MTPInputMedia inputMedia) {
 	action.generateLocal = false;
 	api->sendAction(action);
 
-	if (!action.options.scheduled
+	if (caption.text.isEmpty()
+		&& !action.options.scheduled
 		&& !action.options.shortcutId
 		&& session->ephemeralMessages().sendSimpleMedia(
 			history,
@@ -167,6 +171,13 @@ void SendSimpleMedia(SendAction action, MTPInputMedia inputMedia) {
 		peer,
 		flags,
 		sendFlags);
+	const auto entities = EntitiesToMTP(
+		session,
+		caption.entities,
+		ConvertOption::SkipLocal);
+	if (!entities.v.isEmpty()) {
+		sendFlags |= MTPmessages_SendMedia::Flag::f_entities;
+	}
 
 	auto &histories = history->owner().histories();
 	histories.sendPreparedMessage(
@@ -178,10 +189,10 @@ void SendSimpleMedia(SendAction action, MTPInputMedia inputMedia) {
 			peer->input(),
 			Data::Histories::ReplyToPlaceholder(),
 			std::move(inputMedia),
-			MTPstring(),
+			MTP_string(caption.text),
 			MTP_long(randomId),
 			MTPReplyMarkup(),
-			MTPvector<MTPMessageEntity>(),
+			entities,
 			MTP_int(action.options.scheduled),
 			MTP_int(action.options.scheduleRepeatPeriod),
 			(sendAs ? sendAs->input() : MTP_inputPeerEmpty()),
@@ -987,6 +998,14 @@ bool SendDice(MessageToSend &message) {
 }
 
 void SendLocation(SendAction action, float64 lat, float64 lon) {
+	SendLocation(std::move(action), lat, lon, TextWithEntities());
+}
+
+void SendLocation(
+		SendAction action,
+		float64 lat,
+		float64 lon,
+		TextWithEntities caption) {
 	SendSimpleMedia(
 		action,
 		MTP_inputMediaGeoPoint(
@@ -994,7 +1013,8 @@ void SendLocation(SendAction action, float64 lat, float64 lon) {
 				MTP_flags(0),
 				MTP_double(lat),
 				MTP_double(lon),
-				MTPint()))); // accuracy_radius
+				MTPint())), // accuracy_radius
+		std::move(caption));
 }
 
 void FillMessagePostFlags(

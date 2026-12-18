@@ -1563,10 +1563,15 @@ class Plugin(BasePlugin):
         location.geo.lat = 55.7558
         location.geo._long = 37.6173
         with collect_effects() as effects:
-            send_message({"peer": -42, "location": location, "notify": False,
-                "replyToMsg": 17, "replyToTopMsg": 12}, account=3)
+            send_message({"peer": -42, "location": location,
+                "message": "<b>Meet</b>", "notify": False,
+                "replyToMsg": 17, "replyToTopMsg": 12},
+                parse_mode="HTML", account=3)
         self.assertEqual(effects, [{"type": "send_location", "account": 3,
             "peer": -42, "latitude": 55.7558, "longitude": 37.6173,
+            "text": "Meet", "entities": [{"type": "tag_set",
+                "offset": 0, "length": 4,
+                "tags": [{"type": "bold"}]}],
             "notify": False, "replyToMsg": 17, "replyToTopMsg": 12}])
 
     def test_send_message_rejects_out_of_range_location(self):

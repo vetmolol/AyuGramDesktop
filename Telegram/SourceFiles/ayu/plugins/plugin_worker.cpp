@@ -6863,8 +6863,11 @@ void ApplySendLocationEffect(const QJsonObject &effect) {
 	const auto peerValue = SafeJsonInteger(effect.value(QStringLiteral("peer")));
 	const auto latitudeValue = effect.value(QStringLiteral("latitude"));
 	const auto longitudeValue = effect.value(QStringLiteral("longitude"));
+	const auto textValue = effect.value(QStringLiteral("text"));
 	if (!peerValue || !*peerValue || !latitudeValue.isDouble()
-		|| !longitudeValue.isDouble() || !Core::App().domain().started()) {
+		|| !longitudeValue.isDouble()
+		|| (!textValue.isUndefined() && !textValue.isString())
+		|| !Core::App().domain().started()) {
 		return;
 	}
 	const auto latitude = latitudeValue.toDouble();
@@ -6907,6 +6910,11 @@ void ApplySendLocationEffect(const QJsonObject &effect) {
 	}
 
 	const auto history = session->data().history(peer);
+	TextWithTags caption;
+	caption.text = textValue.toString();
+	const auto entitiesValue = effect.value(QStringLiteral("entities"));
+	if (!entitiesValue.isUndefined() && !entitiesValue.isArray()) return;
+	if (!AppendTextEntities(caption, entitiesValue.toArray())) return;
 	auto action = Api::SendAction(
 		not_null<Data::Thread*>(static_cast<Data::Thread*>(history.operator->())));
 	const auto notify = effect.value(QStringLiteral("notify"));
@@ -6939,7 +6947,9 @@ void ApplySendLocationEffect(const QJsonObject &effect) {
 			|| !action.options.scheduled) return;
 		action.options.scheduleRepeatPeriod = crl::time(*period);
 	}
-	Api::SendLocation(std::move(action), latitude, longitude);
+	Api::SendLocation(std::move(action), latitude, longitude,
+		TextWithEntities{caption.text,
+			TextUtilities::ConvertTextTagsToEntities(caption.tags)});
 }
 
 void ApplySendMessageEffect(const QJsonObject &effect) {

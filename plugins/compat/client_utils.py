@@ -2731,8 +2731,6 @@ def send_message(params, parse_mode=None, *, account=None):
 	if location is not None:
 		if photo or document or path is not None:
 			raise ValueError("send_message cannot combine location and file media")
-		if params.get("message") or params.get("caption"):
-			raise NotImplementedError("captioned location messages are unavailable on Desktop")
 		if type(location).__name__ != "TL_messageMediaGeo":
 			raise TypeError("location must be a TLRPC.TL_messageMediaGeo")
 		geo = getattr(location, "geo", None)
@@ -2744,9 +2742,29 @@ def send_message(params, parse_mode=None, *, account=None):
 		if (isinstance(longitude, bool) or not isinstance(longitude, (int, float))
 				or not math.isfinite(longitude) or not -180 <= longitude <= 180):
 			raise ValueError("location longitude must be between -180 and 180")
+		caption = params.get("message") or params.get("caption", "")
+		if not isinstance(caption, str):
+			raise TypeError("message or caption must be a string")
+		if parse_mode not in (None, "") and not isinstance(parse_mode, str):
+			raise TypeError("parse_mode must be a string or None")
+		if parse_mode:
+			from text_formatting import parse_text
+			formatted = parse_text(caption, parse_mode)
+		else:
+			formatted = {"message": caption, "entities": []}
+		entities = params.get("entities")
+		if entities is not None:
+			if not isinstance(entities, list) or any(
+					not isinstance(item, dict) for item in entities):
+				raise TypeError("entities must be a list of entity dictionaries")
+			if not parse_mode:
+				from text_formatting import normalize_entities
+				formatted = {"message": caption,
+					"entities": normalize_entities(entities)}
 		effect = {"type": "send_location", "account": account,
 			"peer": peer, "latitude": float(latitude),
-			"longitude": float(longitude)}
+			"longitude": float(longitude), "text": formatted["message"],
+			"entities": formatted["entities"]}
 		for key in ("replyToMsg", "replyToTopMsg", "scheduleDate",
 				"scheduleRepeatPeriod"):
 			value = params.get(key)

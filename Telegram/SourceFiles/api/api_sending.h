@@ -13,6 +13,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include <vector>
 
+struct TextWithEntities;
+
 class History;
 class PhotoData;
 class DocumentData;
@@ -52,6 +54,11 @@ bool SendDice(MessageToSend &message);
 // for a local sending message, because we can't request
 // map thumbnail in messages history without access hash.
 void SendLocation(SendAction action, float64 lat, float64 lon);
+void SendLocation(
+	SendAction action,
+	float64 lat,
+	float64 lon,
+	TextWithEntities caption);
 
 void FillMessagePostFlags(
 	const SendAction &action,
