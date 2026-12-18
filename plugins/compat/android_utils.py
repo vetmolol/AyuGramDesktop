@@ -22,10 +22,10 @@ def log(data=None, *values):
 def copy_to_clipboard(text):
 	if not isinstance(text, str):
 		raise TypeError("Clipboard text must be a string")
-	from desktop_effects import emit_effect
-	emit_effect({"type": "clipboard", "text": text})
-	emit_effect({"type": "bulletin", "text": "Text copied to clipboard",
-		"kind": "success", "duration": 2500})
+	from android_telegram import AndroidUtilities
+	if AndroidUtilities.addToClipboard(text):
+		from ui.bulletin import BulletinHelper
+		BulletinHelper.show_copied_to_clipboard()
 
 
 def run_on_ui_thread(func, delay=0):

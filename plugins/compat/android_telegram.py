@@ -9513,6 +9513,14 @@ class AndroidUtilities:
 	def dp(value):
 		return value
 
+	@staticmethod
+	def addToClipboard(text):
+		if not isinstance(text, str):
+			raise TypeError("Clipboard text must be a string")
+		from desktop_effects import emit_effect
+		emit_effect({"type": "clipboard", "text": text})
+		return True
+
 
 class _JavaRunnable:
 	def run(self):

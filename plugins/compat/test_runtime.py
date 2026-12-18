@@ -41,6 +41,24 @@ class RuntimeTests(unittest.TestCase):
         self.runtime.set_setting("cutemessagesenhanced", "emoji_frequency",
             3, settings_path=[5])
         self.assertEqual(plugin.get_setting("emoji_frequency"), 3)
+        preset_rows = self.runtime.settings_sub_fragment(
+            "cutemessagesenhanced", [10])
+        self.assertEqual(preset_rows[3]["text"], "Copy preset link")
+        with collect_effects() as scheduled:
+            self.runtime.invoke_setting_action("cutemessagesenhanced", 3,
+                settings_path=[10])
+        from android_utils import dispatch_ui_callback
+        preset_effects = []
+        for effect in scheduled:
+            if effect.get("type") == "schedule_ui_callback":
+                with collect_effects() as callback_effects:
+                    dispatch_ui_callback(effect["callback_id"])
+                preset_effects.extend(callback_effects)
+        self.assertTrue(any(effect.get("type") == "clipboard"
+            and effect.get("text", "").startswith("tg://cutemessages_import?")
+            for effect in preset_effects), preset_effects)
+        self.assertTrue(any(effect.get("text") == "Preset link copied"
+            for effect in preset_effects), preset_effects)
         plugin.set_setting("enabled", True)
         with collect_effects():
             result = self.runtime.send_message(0, "hello world")
