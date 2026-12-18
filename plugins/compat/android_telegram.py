@@ -9662,6 +9662,15 @@ class _DesktopNotification:
 		def setContentTitle(self, value): self.values["title"] = str(value); return self
 		def setContentText(self, value): self.values["text"] = str(value); return self
 		def setSmallIcon(self, value): self.values["icon"] = value; return self
+		def setContentIntent(self, value): self.values["content_intent"] = value; return self
+		def setDeleteIntent(self, value): self.values["delete_intent"] = value; return self
+		def setAutoCancel(self, value): self.values["auto_cancel"] = bool(value); return self
+		def setOngoing(self, value): self.values["ongoing"] = bool(value); return self
+		def setPriority(self, value): self.values["priority"] = int(value); return self
+		def setChannelId(self, value): self.values["channel_id"] = str(value); return self
+		def setWhen(self, value): self.values["when"] = int(value); return self
+		def setShowWhen(self, value): self.values["show_when"] = bool(value); return self
+		def setOnlyAlertOnce(self, value): self.values["only_alert_once"] = bool(value); return self
 		def build(self): return _DesktopNotification(self.values)
 	def __init__(self, values=None): self.values = values or {}
 
@@ -9687,11 +9696,16 @@ class _DesktopNotificationManager:
 	IMPORTANCE_LOW = 2
 	IMPORTANCE_HIGH = 4
 	_notifications = {}
+	_channels = {}
 	def notify(self, notification_id, notification): self._notifications[int(notification_id)] = notification
 	def cancel(self, notification_id): self._notifications.pop(int(notification_id), None)
 	def cancelAll(self): self._notifications.clear()
 	def getActiveNotifications(self): return list(self._notifications.items())
-	def createNotificationChannel(self, channel): return channel
+	def createNotificationChannel(self, channel):
+		self._channels[channel.getId()] = channel
+		return channel
+	def getNotificationChannel(self, channel_id): return self._channels.get(str(channel_id))
+	def deleteNotificationChannel(self, channel_id): self._channels.pop(str(channel_id), None)
 
 
 class _DesktopPendingIntent:
