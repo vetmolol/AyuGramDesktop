@@ -2479,6 +2479,53 @@ class _DesktopBulletinFactory:
 		return _DesktopBulletin(text, "error", 3500)
 
 
+class _DesktopSecretChatHelper:
+	"""Read-only secret-chat facade for desktop plugin context."""
+	_instances = {}
+
+	def __init__(self, account):
+		self.account = account
+
+	@classmethod
+	def getInstance(cls, account):
+		_validate_account(account, "SecretChatHelper")
+		return _get_or_create_instance(cls, account)
+
+	def getCurrentEncryptedChat(self):
+		chat = _peer_context_for_account(self.account).get("encrypted_chat")
+		return SimpleNamespace(**chat) if isinstance(chat, dict) else None
+
+	def isSecretChat(self, dialog_id=None):
+		context = _peer_context_for_account(self.account)
+		chat = context.get("encrypted_chat")
+		if not isinstance(chat, dict):
+			return False
+		if dialog_id is None:
+			return True
+		return dialog_id in {chat.get("dialog_id"), chat.get("id")}
+
+	@staticmethod
+	def isSecretVisibleMessage(message):
+		data = getattr(message, "_data", message)
+		return isinstance(data, dict) and bool(
+			data.get("secret_visible") or data.get("encrypted_visible"))
+
+	@staticmethod
+	def isSecretInvisibleMessage(message):
+		data = getattr(message, "_data", message)
+		return isinstance(data, dict) and bool(
+			data.get("secret_invisible") or data.get("encrypted_invisible"))
+
+	def cleanup(self):
+		return None
+
+	def __getattr__(self, name):
+		if name.startswith("_"):
+			raise AttributeError(name)
+		raise NotImplementedError(
+			f"SecretChatHelper.{name} requires Telegram Desktop secret-chat cryptography")
+
+
 class DesktopFragment:
 	"""Read-only fragment context for the open desktop peer."""
 	_instances = {}
