@@ -1338,3 +1338,35 @@ def hook_field_write(plugin, in_method, field, callback, occurrence=-1, priority
 
 def has_hooks(plugin):
     return bool(plugin._method_hook_handles or plugin._partial_hook_handles)
+
+class XC_MethodHook:
+    MethodHookParam = MethodHookParam
+
+
+class XposedBridge:
+    @staticmethod
+    def hookMethod(method, callback):
+        plugin = getattr(callback, "plugin", None) or getattr(callback, "plugin_id", None)
+        if not hasattr(plugin, "_method_hook_handles"):
+            plugin = _BridgePlugin(plugin)
+        return hook_method(plugin, method, callback, getattr(callback, "priority", 0))
+
+    @staticmethod
+    def hookAllMethods(owner, name, callback):
+        plugin = getattr(callback, "plugin", None) or getattr(callback, "plugin_id", None)
+        if not hasattr(plugin, "_method_hook_handles"):
+            plugin = _BridgePlugin(plugin)
+        return hook_all_methods(plugin, owner, name, callback, getattr(callback, "priority", 0))
+
+    @staticmethod
+    def hookAllConstructors(owner, callback):
+        plugin = getattr(callback, "plugin", None) or getattr(callback, "plugin_id", None)
+        if not hasattr(plugin, "_method_hook_handles"):
+            plugin = _BridgePlugin(plugin)
+        return hook_all_constructors(plugin, owner, callback, getattr(callback, "priority", 0))
+
+
+class _BridgePlugin:
+    def __init__(self, plugin_id=None):
+        self.id = plugin_id or "<xposed-bridge>"
+        self._method_hook_handles = []

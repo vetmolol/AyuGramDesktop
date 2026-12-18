@@ -30,7 +30,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from windows_dns_sd import WindowsDnsSd
-from xposed import MethodReference
+from xposed import MethodReference, XC_MethodHook, XposedBridge
 
 from client_utils import (get_account_context, get_hook_account,
 	get_peer_context, get_selected_account)
@@ -14358,6 +14358,25 @@ class _JavaVoid:
 		raise TypeError("java.jvoid cannot be instantiated")
 
 
+class _JavaEnum:
+	def __init__(self, name, ordinal=0):
+		self._name = str(name)
+		self._ordinal = int(ordinal)
+
+	@classmethod
+	def getClass(cls):
+		return _JavaClassReflection(cls)
+
+	def name(self):
+		return self._name
+
+	def ordinal(self):
+		return self._ordinal
+
+	def toString(self):
+		return self._name
+
+
 _JavaBoolean.TYPE = bool
 _JavaByte.TYPE = int
 _JavaByte.MAX_VALUE = (1 << 7) - 1
@@ -14851,6 +14870,7 @@ def install_modules():
 	java_lang.Math = _JavaMath
 	java_lang.StrictMath = _JavaMath
 	java_lang.Object = _JavaObject
+	java_lang.Enum = _JavaEnum
 	java_lang.StringBuilder = _JavaStringBuilder
 	java_lang.Class = _JavaClassObject
 	java_lang.Runnable = _JavaRunnable
@@ -14937,6 +14957,15 @@ def install_modules():
 	java_nio = package("java.nio")
 	java.nio = java_nio
 	java_nio.ByteBuffer = _DesktopByteBuffer
+	de = package("de")
+	de_robv = package("de.robv")
+	de_robv_android = package("de.robv.android")
+	de_robv_android_xposed = package("de.robv.android.xposed")
+	de.robv = de_robv
+	de_robv.android = de_robv_android
+	de_robv_android.xposed = de_robv_android_xposed
+	de_robv_android_xposed.XC_MethodHook = XC_MethodHook
+	de_robv_android_xposed.XposedBridge = XposedBridge
 	android = package("android")
 	android_app = package("android.app")
 	android_pm = package("android.content.pm")
@@ -15389,9 +15418,10 @@ def install_modules():
 	_DesktopPipController.INSTANCE = _DesktopPipController()
 	exteragram_plugins_pip.PipController = _DesktopPipController
 	exteragram_plugins_utils.ClassProxy = _DesktopClassProxy
-	from base_plugin import MethodHook, MethodReplacement
-	exteragram_plugins_xposed.PyMethodHook = MethodHook
-	exteragram_plugins_xposed.PyMethodReplacement = MethodReplacement
+	from base_plugin import (MethodHook, MethodReplacement, PyMethodHook,
+		PyMethodReplacement)
+	exteragram_plugins_xposed.PyMethodHook = PyMethodHook
+	exteragram_plugins_xposed.PyMethodReplacement = PyMethodReplacement
 	exteragram_plugins_ui.PluginSettingsActivity = _DesktopPluginSettingsActivity
 	exteragram_plugins_ui.PluginsActivity = _DesktopPluginSettingsActivity
 	exteragram_plugins_ui.PluginsInfoActivity = _DesktopPluginSettingsActivity
@@ -15479,7 +15509,8 @@ def install_modules():
 		"org.telegram.ui.Stories.recorder", "org.telegram.ui.ActionBar", "java", "java.lang",
 		"org.telegram.ui.Cells",
 		"java.lang.ref", "java.lang.reflect", "java.util", "java.io", "java.net",
-		"java.chaquopy", "java.chaquopy.dynamic_proxy", "java.nio",
+		"java.chaquopy", "java.chaquopy.dynamic_proxy", "java.nio", "de", "de.robv",
+		"de.robv.android", "de.robv.android.xposed",
 		"android", "android.app", "android.content.pm", "android.graphics", "android.graphics.drawable",
 		"android.media", "android.os",
 		"android.widget", "android.view", "android.util", "android.content",

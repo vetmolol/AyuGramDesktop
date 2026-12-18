@@ -99,10 +99,49 @@ class MethodHook(XposedHook):
 		pass
 
 
+class PyMethodHook(MethodHook):
+	"""Desktop equivalent of exteraGram's Chaquopy Xposed callback wrapper."""
+
+	def __init__(self, plugin_id=None, delegate=None, priority=0,
+			has_before_hook=True, has_after_hook=True):
+		self.plugin_id = plugin_id
+		self.delegate = delegate
+		self.priority = priority
+		self.has_before_hook = has_before_hook
+		self.has_after_hook = has_after_hook
+
+	def before_hooked_method(self, param):
+		if self.has_before_hook and self.delegate is not None:
+			callback = getattr(self.delegate, "before_hooked_method", None)
+			if callback is not None:
+				return callback(param)
+
+	def after_hooked_method(self, param):
+		if self.has_after_hook and self.delegate is not None:
+			callback = getattr(self.delegate, "after_hooked_method", None)
+			if callback is not None:
+				return callback(param)
+
+
 class MethodReplacement(XposedHook, ABC):
 	@abstractmethod
 	def replace_hooked_method(self, param):
 		pass
+
+
+class PyMethodReplacement(MethodReplacement):
+	"""Desktop equivalent of exteraGram's replacement callback wrapper."""
+
+	def __init__(self, plugin_id=None, delegate=None, priority=0):
+		self.plugin_id = plugin_id
+		self.delegate = delegate
+		self.priority = priority
+
+	def replace_hooked_method(self, param):
+		if self.delegate is None:
+			return None
+		callback = getattr(self.delegate, "replace_hooked_method", None)
+		return callback(param) if callback is not None else None
 
 
 class BaseHook(MethodHook):
