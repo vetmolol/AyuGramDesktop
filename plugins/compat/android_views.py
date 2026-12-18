@@ -373,6 +373,8 @@ class View:
 		if drawable is None:
 			return None
 		result = {"type": drawable.__class__.__name__}
+		if hasattr(drawable, "_tint") and drawable._tint is not None:
+			result["tint"] = _color(drawable._tint)
 		for key in ("shape", "color", "colors", "orientation", "stroke",
 				"corner_radius", "corner_radii", "intrinsic_width",
 				"intrinsic_height"):

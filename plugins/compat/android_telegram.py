@@ -5994,11 +5994,17 @@ class _AndroidPorterDuff:
 
 class _AndroidDrawable:
 	class Drawable:
-		def __init__(self): self._bounds = _AndroidRect(); self._alpha = 255
+		def __init__(self):
+			self._bounds = _AndroidRect(); self._alpha = 255
+			self._tint = None; self._color_filter = None
 		def setBounds(self, *args): self._bounds.set(*args)
 		def getBounds(self): return self._bounds
 		def setAlpha(self, alpha): self._alpha = int(alpha)
 		def getAlpha(self): return self._alpha
+		def setTint(self, color): self._tint = int(color) & 0xFFFFFFFF
+		def getTint(self): return self._tint
+		def setColorFilter(self, color_filter): self._color_filter = color_filter
+		def getColorFilter(self): return self._color_filter
 		def draw(self, canvas): return None
 
 	class ColorDrawable(Drawable):
