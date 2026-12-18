@@ -370,8 +370,11 @@ def _rpc_input_peer(peer, field):
 def _rpc_media(media):
 	from android_telegram import (
 		_InputMediaDocument, _InputMediaGeoPoint, _InputMediaPhoto,
-		_InputMediaVenue, _InputMediaContact, _InputMediaWebPage)
+		_InputMediaVenue, _InputMediaContact, _InputMediaWebPage,
+		_InputMediaPoll)
 	from base64 import b64encode
+	if isinstance(media, _InputMediaPoll):
+		return _rpc_input_media_poll(media)
 	if isinstance(media, _InputMediaContact):
 		result = {"kind": "contact"}
 		for key in ("phone_number", "first_name", "last_name", "vcard"):
@@ -438,6 +441,86 @@ def _rpc_media(media):
 	return {"kind": kind, "id": item_id, "access_hash": str(access_hash),
 		"file_reference": b64encode(file_reference).decode("ascii"),
 		"spoiler": spoiler}
+
+
+def _rpc_poll_text(value, field):
+	text = getattr(value, "text", None)
+	if not isinstance(text, str):
+		raise ValueError(f"Poll {field} text must be a string")
+	entities = _rpc_entities(getattr(value, "entities", ()))
+	return {"text": text, "entities": entities}
+
+
+def _rpc_input_media_poll(media):
+	from base64 import b64encode
+	from android_telegram import _Poll, _PollAnswer
+	poll = getattr(media, "poll", None)
+	if not isinstance(poll, _Poll):
+		raise ValueError("InputMediaPoll poll must be a TLRPC.TL_poll")
+	identifier = getattr(poll, "id", 0)
+	hash_value = getattr(poll, "hash", 0)
+	for name, value in (("id", identifier), ("hash", hash_value)):
+		if (isinstance(value, bool) or not isinstance(value, int)
+				or not -9223372036854775808 <= value <= 9223372036854775807):
+			raise ValueError(f"Poll {name} must be a signed 64-bit integer")
+	flags = {}
+	for name in ("closed", "public_voters", "multiple_choice", "quiz",
+			"open_answers", "revoting_disabled", "shuffle_answers",
+			"hide_results_until_close", "subscribers_only"):
+		value = getattr(poll, name, False)
+		if type(value) is not bool:
+			raise ValueError(f"Poll {name} must be a boolean")
+		flags[name] = value
+	answers = []
+	seen_options = set()
+	for answer in list(getattr(poll, "answers", ())):
+		if not isinstance(answer, _PollAnswer):
+			raise ValueError("Poll answers must be TLRPC.TL_pollAnswer objects")
+		option = getattr(answer, "option", b"")
+		if isinstance(option, (bytes, bytearray, memoryview)):
+			option = bytes(option)
+		elif isinstance(option, (list, tuple)) and all(
+				isinstance(value, int) and not isinstance(value, bool)
+				and 0 <= value <= 255 for value in option):
+			option = bytes(option)
+		else:
+			raise ValueError("Poll answer option must be a byte string")
+		if not option or option in seen_options:
+			raise ValueError("Poll answer options must be non-empty and unique")
+		seen_options.add(option)
+		answers.append({"text": _rpc_poll_text(answer.text, "answer"),
+			"option": b64encode(option).decode("ascii")})
+	if not 2 <= len(answers) <= 10:
+		raise ValueError("Poll requires 2 to 10 answers")
+	def int32(name):
+		value = getattr(poll, name, 0)
+		if (isinstance(value, bool) or not isinstance(value, int)
+				or not 0 <= value <= 2147483647):
+			raise ValueError(f"Poll {name} must be a non-negative 32-bit integer")
+		return value
+	countries = list(getattr(poll, "countries_iso2", ()))
+	if len(countries) > 250 or any(not isinstance(value, str) for value in countries):
+		raise ValueError("Poll countries_iso2 must be a string list of at most 250 entries")
+	question = _rpc_poll_text(poll.question, "question")
+	if not question["text"]:
+		raise ValueError("Poll question must not be empty")
+	correct = list(getattr(media, "correct_answers", ()))
+	if any(
+			isinstance(value, bool) or not isinstance(value, int)
+			or not 0 <= value < len(answers) for value in correct):
+		raise ValueError("Poll correct_answers must be unique valid answer indices")
+	if len(set(correct)) != len(correct):
+		raise ValueError("Poll correct_answers must be unique valid answer indices")
+	solution = getattr(media, "solution", "")
+	if not isinstance(solution, str):
+		raise ValueError("Poll solution must be a string")
+	return {"kind": "poll", "poll": {"id": str(identifier),
+		"hash": str(hash_value), "flags": flags, "question": question,
+		"answers": answers, "close_period": int32("close_period"),
+		"close_date": int32("close_date"), "countries_iso2": countries},
+		"correct_answers": correct, "solution": solution,
+		"solution_entities": _rpc_entities(
+			getattr(media, "solution_entities", ()))}
 
 
 def _rpc_rich_message(rich):

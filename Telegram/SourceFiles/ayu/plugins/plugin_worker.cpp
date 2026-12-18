@@ -6155,7 +6155,7 @@ void ApplyRpcRequestEffect(Worker *worker, const QJsonObject &effect) {
 			}
 			return std::nullopt;
 		};
-		const auto parseMedia = [](const QJsonObject &media)
+		const auto parseMedia = [session](const QJsonObject &media)
 			-> std::optional<MTPInputMedia> {
 			const auto kind = media.value(QStringLiteral("kind")).toString();
 			if (kind == QStringLiteral("contact")) {
@@ -6195,6 +6195,131 @@ void ApplyRpcRequestEffect(Worker *worker, const QJsonObject &effect) {
 				}
 				return MTP_inputMediaWebPage(
 					MTP_flags(flags), MTP_string(url.toString()));
+			}
+			if (kind == QStringLiteral("poll")) {
+				const auto pollValue = media.value(QStringLiteral("poll")).toObject();
+				const auto idValue = pollValue.value(QStringLiteral("id")).toString();
+				const auto hashValue = pollValue.value(QStringLiteral("hash")).toString();
+				bool idValid = false, hashValid = false;
+				const auto id = idValue.toLongLong(&idValid);
+				const auto hash = hashValue.toLongLong(&hashValid);
+				const auto flagsValue = pollValue.value(QStringLiteral("flags")).toObject();
+				const auto questionValue = pollValue.value(QStringLiteral("question")).toObject();
+				const auto answersValue = pollValue.value(QStringLiteral("answers")).toArray();
+				const auto closePeriod = SafeJsonInteger(
+					pollValue.value(QStringLiteral("close_period")));
+				const auto closeDate = SafeJsonInteger(
+					pollValue.value(QStringLiteral("close_date")));
+				const auto countriesValue = pollValue.value(QStringLiteral("countries_iso2")).toArray();
+				if (!idValid || !hashValid || !closePeriod || !closeDate
+					|| *closePeriod < 0 || *closePeriod > INT_MAX
+					|| *closeDate < 0 || *closeDate > INT_MAX
+					|| !questionValue.value(QStringLiteral("text")).isString()
+					|| answersValue.size() < 2 || answersValue.size() > 10
+					|| countriesValue.size() > 250) {
+					return std::nullopt;
+				}
+				struct PollText {
+					QString text;
+					MTPVector<MTPMessageEntity> entities;
+				};
+				const auto makePollText = [session](const QJsonObject &value)
+					-> std::optional<PollText> {
+					const auto text = value.value(QStringLiteral("text"));
+					if (!text.isString()) return std::nullopt;
+					auto tagged = TextWithTags();
+					tagged.text = text.toString();
+					const auto entitiesValue = value.value(QStringLiteral("entities"));
+					if (!entitiesValue.isUndefined()
+							&& !entitiesValue.isArray()) return std::nullopt;
+					if (!AppendTextEntities(tagged, entitiesValue.toArray())) {
+						return std::nullopt;
+					}
+					const auto entities = Api::EntitiesToMTP(session,
+						TextUtilities::ConvertTextTagsToEntities(tagged.tags),
+						Api::ConvertOption::SkipLocal);
+					return PollText{tagged.text, entities};
+				};
+				const auto question = makePollText(questionValue);
+				if (!question || question->text.isEmpty()) return std::nullopt;
+				using PollFlag = MTPDpoll::Flag;
+				auto pollFlags = MTPDpoll::Flags();
+				const auto setPollFlag = [&](const char *name, PollFlag flag) {
+					const auto value = flagsValue.value(QLatin1String(name));
+					if (!value.isBool()) return false;
+					if (value.toBool()) pollFlags |= flag;
+					return true;
+				};
+				if (!setPollFlag("closed", PollFlag::f_closed)
+					|| !setPollFlag("public_voters", PollFlag::f_public_voters)
+					|| !setPollFlag("multiple_choice", PollFlag::f_multiple_choice)
+					|| !setPollFlag("quiz", PollFlag::f_quiz)
+					|| !setPollFlag("open_answers", PollFlag::f_open_answers)
+					|| !setPollFlag("revoting_disabled", PollFlag::f_revoting_disabled)
+					|| !setPollFlag("shuffle_answers", PollFlag::f_shuffle_answers)
+					|| !setPollFlag("hide_results_until_close", PollFlag::f_hide_results_until_close)
+					|| !setPollFlag("subscribers_only", PollFlag::f_subscribers_only)) {
+					return std::nullopt;
+				}
+				if (*closePeriod) pollFlags |= PollFlag::f_close_period;
+				if (*closeDate) pollFlags |= PollFlag::f_close_date;
+				auto answers = QVector<MTPPollAnswer>();
+				auto seenOptions = QList<QByteArray>();
+				for (const auto &answerValue : answersValue) {
+					const auto answer = answerValue.toObject();
+					const auto optionValue = answer.value(QStringLiteral("option"));
+					const auto text = makePollText(answer.value(QStringLiteral("text")).toObject());
+					if (!optionValue.isString() || !text || text->text.isEmpty()) {
+						return std::nullopt;
+					}
+					const auto encoded = optionValue.toString().toLatin1();
+					const auto option = QByteArray::fromBase64(encoded);
+					if (encoded.isEmpty() || option.toBase64() != encoded
+						|| option.isEmpty() || seenOptions.contains(option)) {
+						return std::nullopt;
+					}
+					seenOptions.push_back(option);
+					answers.push_back(MTP_pollAnswer(MTP_flags(0),
+						MTP_textWithEntities(MTP_string(text->text), text->entities),
+						MTP_bytes(option), MTPMessageMedia(), MTPPeer(), MTPint()));
+				}
+				auto countries = QVector<MTPstring>();
+				for (const auto &country : countriesValue) {
+					if (!country.isString()) return std::nullopt;
+					countries.push_back(MTP_string(country.toString()));
+				}
+				auto poll = MTP_poll(MTP_long(id), MTP_flags(pollFlags),
+					MTP_textWithEntities(MTP_string(question->text), question->entities),
+					MTP_vector<MTPPollAnswer>(answers),
+					MTP_int(int(*closePeriod)), MTP_int(int(*closeDate)),
+					MTP_vector<MTPstring>(countries), MTP_long(hash));
+				const auto correctValues = media.value(QStringLiteral("correct_answers")).toArray();
+				auto correct = QVector<MTPint>();
+				auto seenCorrect = QList<int>();
+				for (const auto &value : correctValues) {
+					const auto index = SafeJsonInteger(value);
+					if (!index || *index < 0 || *index >= answers.size()
+						|| seenCorrect.contains(int(*index))) return std::nullopt;
+					seenCorrect.push_back(int(*index));
+					correct.push_back(MTP_int(int(*index)));
+				}
+				const auto solutionValue = media.value(QStringLiteral("solution"));
+				if (!solutionValue.isString()) return std::nullopt;
+				const auto solutionEntities = makePollText(QJsonObject{
+					{QStringLiteral("text"), solutionValue},
+					{QStringLiteral("entities"), media.value(QStringLiteral("solution_entities"))}});
+				if (!solutionEntities) return std::nullopt;
+				auto inputFlags = MTPDinputMediaPoll::Flags();
+				if (!correct.isEmpty()) inputFlags |= MTPDinputMediaPoll::Flag::f_correct_answers;
+				if (!solutionValue.toString().isEmpty()
+					|| !solutionEntities->entities.v.isEmpty()) {
+					inputFlags |= MTPDinputMediaPoll::Flag::f_solution;
+				}
+				return MTP_inputMediaPoll(MTP_flags(inputFlags), poll,
+					MTP_vector<MTPint>(correct), MTPInputMedia(),
+					MTP_string(solutionValue.toString()),
+					solutionEntities->entities,
+					MTPInputMedia());
 			}
 			if (kind == QStringLiteral("geo")
 				|| kind == QStringLiteral("venue")) {

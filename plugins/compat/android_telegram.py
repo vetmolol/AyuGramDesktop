@@ -3403,6 +3403,40 @@ class _InputMediaWebPage:
 		self.optional = False
 
 
+class _PollAnswer:
+	def __init__(self):
+		self.text = _TextWithEntities()
+		self.option = b""
+
+
+class _Poll:
+	def __init__(self):
+		self.id = 0
+		self.closed = False
+		self.public_voters = False
+		self.multiple_choice = False
+		self.quiz = False
+		self.open_answers = False
+		self.revoting_disabled = False
+		self.shuffle_answers = False
+		self.hide_results_until_close = False
+		self.subscribers_only = False
+		self.question = _TextWithEntities()
+		self.answers = _MutableVector()
+		self.close_period = 0
+		self.close_date = 0
+		self.countries_iso2 = _MutableVector()
+		self.hash = 0
+
+
+class _InputMediaPoll:
+	def __init__(self):
+		self.poll = None
+		self.correct_answers = _MutableVector()
+		self.solution = ""
+		self.solution_entities = _MutableVector()
+
+
 class _InputSingleMedia:
 	def __init__(self):
 		self.media = None
@@ -12219,6 +12253,9 @@ def install_modules():
 		TL_inputMediaVenue=_InputMediaVenue,
 		TL_inputMediaContact=_InputMediaContact,
 		TL_inputMediaWebPage=_InputMediaWebPage,
+		TL_poll=_Poll,
+		TL_pollAnswer=_PollAnswer,
+		TL_inputMediaPoll=_InputMediaPoll,
 		TL_inputSingleMedia=_InputSingleMedia,
 		TL_messageEntityBold=_entity_constructor("bold"),
 		TL_messageEntityItalic=_entity_constructor("italic"),

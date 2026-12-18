@@ -460,6 +460,25 @@ class Plugin(BasePlugin):
         webpage_request.media = webpage
         send_request(webpage_request, lambda response, error: None, account=3)
 
+        poll = TLRPC.TL_poll()
+        poll.id, poll.hash = 1234, 5678
+        poll.quiz, poll.public_voters = True, False
+        poll.close_period = 3600
+        poll.question.text = "Choose one"
+        for index, label in enumerate(("First", "Second")):
+            answer = TLRPC.TL_pollAnswer()
+            answer.text.text = label
+            answer.option = bytes([index + 1])
+            poll.answers.add(answer)
+        poll_media = TLRPC.TL_inputMediaPoll()
+        poll_media.poll = poll
+        poll_media.correct_answers.add(1)
+        poll_media.solution = "Correct"
+        poll_request = TLRPC.TL_messages_sendMedia()
+        poll_request.peer = TLRPC.TL_inputPeerUser(42, 43)
+        poll_request.media, poll_request.message = poll_media, "A quiz"
+        send_request(poll_request, lambda response, error: None, account=3)
+
         document = TLRPC.TL_inputMediaDocument()
         document.id = TLRPC.TL_inputDocument()
         document.id.id, document.id.access_hash = 321, 654
@@ -476,7 +495,8 @@ class Plugin(BasePlugin):
             self.runtime.load(path)
         self.assertEqual([effect["method"] for effect in effects], [
             "messages.sendMedia", "messages.sendMedia", "messages.sendMedia",
-            "messages.sendMedia", "messages.sendMedia", "messages.sendMultiMedia"])
+            "messages.sendMedia", "messages.sendMedia", "messages.sendMedia",
+            "messages.sendMultiMedia"])
         self.assertEqual(effects[0]["params"]["peer"], {
             "kind": "channel", "id": 77, "access_hash": "88"})
         self.assertEqual(effects[0]["params"]["media"], {
@@ -503,7 +523,20 @@ class Plugin(BasePlugin):
             "kind": "webpage", "url": "https://example.test/article",
             "force_large_media": True, "force_small_media": False,
             "optional": True})
-        self.assertEqual(effects[5]["params"]["multi_media"][0]["media"], {
+        self.assertEqual(effects[5]["params"]["media"], {
+            "kind": "poll", "poll": {"id": "1234", "hash": "5678",
+                "flags": {"closed": False, "public_voters": False,
+                    "multiple_choice": False, "quiz": True,
+                    "open_answers": False, "revoting_disabled": False,
+                    "shuffle_answers": False, "hide_results_until_close": False,
+                    "subscribers_only": False},
+                "question": {"text": "Choose one", "entities": []},
+                "answers": [
+                    {"text": {"text": "First", "entities": []}, "option": "AQ=="},
+                    {"text": {"text": "Second", "entities": []}, "option": "Ag=="}],
+                "close_period": 3600, "close_date": 0, "countries_iso2": []},
+            "correct_answers": [1], "solution": "Correct", "solution_entities": []})
+        self.assertEqual(effects[6]["params"]["multi_media"][0]["media"], {
             "kind": "document", "id": 321, "access_hash": "654",
             "file_reference": "ZG9j", "spoiler": False})
 
