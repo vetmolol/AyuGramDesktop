@@ -3176,10 +3176,17 @@ class _RecentStory:
 
 
 class _PeerColor:
-	def __init__(self):
+	def __init__(self, kind="regular"):
+		self.kind = kind
 		self.flags = 0
 		self.color = None
 		self.background_emoji_id = None
+		self.collectible_id = 0
+		self.gift_emoji_id = 0
+		self.accent_color = 0
+		self.colors = []
+		self.dark_accent_color = None
+		self.dark_colors = None
 
 
 class _EmojiStatus:
@@ -3188,6 +3195,14 @@ class _EmojiStatus:
 		self.flags = 0
 		self.document_id = 0
 		self.until = None
+		self.collectible_id = 0
+		self.title = ""
+		self.slug = ""
+		self.pattern_document_id = 0
+		self.center_color = 0
+		self.edge_color = 0
+		self.pattern_color = 0
+		self.text_color = 0
 
 
 class _PageButton:
@@ -12029,8 +12044,10 @@ def install_modules():
 		TL_username=_ChatUsername,
 		TL_recentStory=_RecentStory,
 		TL_peerColor=_PeerColor,
+		TL_peerColorCollectible=lambda: _PeerColor("collectible"),
 		TL_emojiStatusEmpty=lambda: _EmojiStatus("empty"),
 		TL_emojiStatus=lambda: _EmojiStatus("emoji"),
+		TL_emojiStatusCollectible=lambda: _EmojiStatus("collectible"),
 		TL_inputPeerSelf=_InputPeerSelf,
 		TL_inputUser=InputUser,
 		TL_inputUserSelf=_InputUserSelf,

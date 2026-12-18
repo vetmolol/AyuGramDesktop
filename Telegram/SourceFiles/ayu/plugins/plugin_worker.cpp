@@ -1091,7 +1091,50 @@ std::optional<MTPChat> ParsePluginChat(const QJsonObject &value) {
 			-> std::optional<MTPPeerColor> {
 			if (!item.isObject()) return std::nullopt;
 			const auto object = item.toObject();
+			const auto colorKind = object.value(QStringLiteral("kind")).toString();
 			const auto colorFlags = toInt32(object.value(QStringLiteral("flags")));
+			if (colorKind == QStringLiteral("collectible")) {
+				const auto collectibleId = toLong(object.value(QStringLiteral("collectible_id")));
+				const auto giftEmojiId = toLong(object.value(QStringLiteral("gift_emoji_id")));
+				const auto backgroundEmojiId = toLong(object.value(QStringLiteral("background_emoji_id")));
+				const auto accentColor = toInt32(object.value(QStringLiteral("accent_color")));
+				const auto colorsValue = object.value(QStringLiteral("colors"));
+				const auto darkAccentValue = object.value(QStringLiteral("dark_accent_color"));
+				const auto darkColorsValue = object.value(QStringLiteral("dark_colors"));
+				if (!colorFlags || (*colorFlags & ~3) || !collectibleId || *collectibleId <= 0
+					|| !giftEmojiId || *giftEmojiId <= 0 || !backgroundEmojiId
+					|| *backgroundEmojiId <= 0 || !accentColor || !colorsValue.isArray()
+					|| ((*colorFlags & 1) ? !darkAccentValue.isDouble() : !darkAccentValue.isNull())
+					|| ((*colorFlags & 2) ? !darkColorsValue.isArray() : !darkColorsValue.isNull())) {
+					return std::nullopt;
+				}
+				const auto darkAccent = darkAccentValue.isDouble()
+					? toInt32(darkAccentValue) : std::optional<int>();
+				if (darkAccentValue.isDouble() && !darkAccent) return std::nullopt;
+				const auto parseColors = [&](const QJsonArray &array)
+					-> std::optional<QVector<MTPint>> {
+					if (array.size() > 256) return std::nullopt;
+					auto result = QVector<MTPint>();
+					for (const auto &entry : array) {
+						const auto number = toInt32(entry);
+						if (!number) return std::nullopt;
+						result.push_back(MTP_int(*number));
+					}
+					return result;
+				};
+				const auto colors = parseColors(colorsValue.toArray());
+				const auto darkColors = darkColorsValue.isArray()
+					? parseColors(darkColorsValue.toArray()) : std::optional<QVector<MTPint>>();
+				if (!colors || (darkColorsValue.isArray() && !darkColors)) return std::nullopt;
+				return MTP_peerColorCollectible(
+					MTP_flags(static_cast<MTPDpeerColorCollectible::Flag>(*colorFlags)),
+					MTP_long(*collectibleId), MTP_long(*giftEmojiId),
+					MTP_long(*backgroundEmojiId), MTP_int(*accentColor),
+					MTP_vector<MTPint>(std::move(*colors)),
+					darkAccent ? MTP_int(*darkAccent) : MTPint(),
+					darkColors ? MTP_vector<MTPint>(std::move(*darkColors)) : MTPVector<MTPint>());
+			}
+		if (colorKind != QStringLiteral("regular")) return std::nullopt;
 			const auto color = object.value(QStringLiteral("color"));
 			const auto emojiIdValue = object.value(QStringLiteral("background_emoji_id"));
 			if (!colorFlags || (*colorFlags & ~3)
@@ -1139,6 +1182,35 @@ std::optional<MTPChat> ParsePluginChat(const QJsonObject &value) {
 				emojiStatus = MTP_emojiStatus(
 					MTP_flags(static_cast<MTPDemojiStatus::Flag>(*statusFlags)),
 					MTP_long(*documentId), until ? MTP_int(*until) : MTPint());
+			} else if (statusKind == QStringLiteral("collectible")) {
+				const auto statusFlags = toInt32(object.value(QStringLiteral("flags")));
+				const auto collectibleId = toLong(object.value(QStringLiteral("collectible_id")));
+				const auto documentId = toLong(object.value(QStringLiteral("document_id")));
+				const auto title = object.value(QStringLiteral("title"));
+				const auto slug = object.value(QStringLiteral("slug"));
+				const auto patternDocumentId = toLong(object.value(QStringLiteral("pattern_document_id")));
+				const auto centerColor = toInt32(object.value(QStringLiteral("center_color")));
+				const auto edgeColor = toInt32(object.value(QStringLiteral("edge_color")));
+				const auto patternColor = toInt32(object.value(QStringLiteral("pattern_color")));
+				const auto textColor = toInt32(object.value(QStringLiteral("text_color")));
+				const auto untilValue = object.value(QStringLiteral("until"));
+				if (!statusFlags || (*statusFlags & ~1) || !collectibleId || *collectibleId <= 0
+					|| !documentId || *documentId <= 0 || !title.isString() || !slug.isString()
+					|| !patternDocumentId || *patternDocumentId <= 0 || !centerColor
+					|| !edgeColor || !patternColor || !textColor
+					|| ((*statusFlags & 1) ? !untilValue.isDouble() : !untilValue.isNull())) {
+					return std::nullopt;
+				}
+				const auto until = untilValue.isDouble()
+					? toInt32(untilValue) : std::optional<int>();
+				if (untilValue.isDouble() && !until) return std::nullopt;
+				emojiStatus = MTP_emojiStatusCollectible(
+					MTP_flags(static_cast<MTPDemojiStatusCollectible::Flag>(*statusFlags)),
+					MTP_long(*collectibleId), MTP_long(*documentId),
+					MTP_string(title.toString()), MTP_string(slug.toString()),
+					MTP_long(*patternDocumentId), MTP_int(*centerColor), MTP_int(*edgeColor),
+					MTP_int(*patternColor), MTP_int(*textColor),
+					until ? MTP_int(*until) : MTPint());
 			} else {
 				return std::nullopt;
 			}

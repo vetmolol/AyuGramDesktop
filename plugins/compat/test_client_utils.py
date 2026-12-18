@@ -666,9 +666,14 @@ class ClientUtilsTests(unittest.TestCase):
         channel.color.flags = 3
         channel.color.color = 0x123456
         channel.color.background_emoji_id = 777
-        channel.profile_color = TLRPC.TL_peerColor()
+        channel.profile_color = TLRPC.TL_peerColorCollectible()
         channel.profile_color.flags = 1
-        channel.profile_color.color = 0x654321
+        channel.profile_color.collectible_id = 880
+        channel.profile_color.gift_emoji_id = 881
+        channel.profile_color.background_emoji_id = 882
+        channel.profile_color.accent_color = 0x654321
+        channel.profile_color.colors = [0x111111, 0x222222]
+        channel.profile_color.dark_accent_color = 0x333333
         channel.emoji_status = TLRPC.TL_emojiStatus()
         channel.emoji_status.document_id = 888
         channel.level = 4
@@ -686,6 +691,28 @@ class ClientUtilsTests(unittest.TestCase):
         channel.participants_count = 901
         channel_block.channel = channel
         request.rich_message.blocks.add(channel_block)
+
+        collectible_block = TLRPC.TL_pageBlockChannel()
+        collectible_channel = TLRPC.TL_channel()
+        collectible_channel.flags = 1 << 13
+        collectible_channel.id = 89
+        collectible_channel.access_hash = 789
+        collectible_channel.title = "Collectible status"
+        collectible_channel.photo = TLRPC.TL_chatPhotoEmpty()
+        collectible_channel.date = 456
+        collectible_channel.flags2 = 1 << 9
+        collectible_channel.emoji_status = TLRPC.TL_emojiStatusCollectible()
+        collectible_channel.emoji_status.collectible_id = 890
+        collectible_channel.emoji_status.document_id = 891
+        collectible_channel.emoji_status.title = "Collectible"
+        collectible_channel.emoji_status.slug = "collectible-status"
+        collectible_channel.emoji_status.pattern_document_id = 892
+        collectible_channel.emoji_status.center_color = 0x101010
+        collectible_channel.emoji_status.edge_color = 0x202020
+        collectible_channel.emoji_status.pattern_color = 0x303030
+        collectible_channel.emoji_status.text_color = 0x404040
+        collectible_block.channel = collectible_channel
+        request.rich_message.blocks.add(collectible_block)
 
         with patch("plugin_settings._plugin", return_value=None):
             with collect_effects() as effects:
@@ -705,16 +732,26 @@ class ClientUtilsTests(unittest.TestCase):
             "participants_count": 901, "usernames": [{
                 "flags": 3, "username": "broadcast_alias"}],
             "stories_max_id": {"flags": 3, "max_id": 55},
-            "color": {"flags": 3, "color": 0x123456,
+            "color": {"kind": "regular", "flags": 3, "color": 0x123456,
                 "background_emoji_id": "777"},
-            "profile_color": {"flags": 1, "color": 0x654321,
-                "background_emoji_id": None},
+            "profile_color": {"kind": "collectible", "flags": 1,
+                "collectible_id": "880", "gift_emoji_id": "881",
+                "background_emoji_id": "882", "accent_color": 0x654321,
+                "colors": [0x111111, 0x222222], "dark_accent_color": 0x333333,
+                "dark_colors": None},
             "emoji_status": {"kind": "emoji", "flags": 0,
                 "document_id": "888", "until": None},
             "level": 4, "subscription_until_date": 1700000000,
             "bot_verification_icon": "999", "send_paid_messages_stars": "500",
             "linked_monoforum_id": "700", "linked_community_id": "701",
             "pinned_msg_id": 66})
+        self.assertEqual(blocks[2]["channel"]["emoji_status"], {
+            "kind": "collectible", "flags": 0,
+            "collectible_id": "890", "document_id": "891",
+            "title": "Collectible", "slug": "collectible-status",
+            "pattern_document_id": "892", "center_color": 0x101010,
+            "edge_color": 0x202020, "pattern_color": 0x303030,
+            "text_color": 0x404040, "until": None})
 
     def test_set_typing_request_serializes_action_and_topic(self):
         from android_telegram import install_modules

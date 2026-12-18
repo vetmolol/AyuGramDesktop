@@ -527,6 +527,44 @@ def _rpc_rich_message(rich):
 				raise ValueError("channel peer color constructor is invalid")
 			if type(color.flags) is not int or color.flags & ~3:
 				raise ValueError("channel peer color flags are invalid")
+			if color.kind == "collectible":
+				for attr in ("collectible_id", "gift_emoji_id", "background_emoji_id"):
+					item = getattr(color, attr)
+					if isinstance(item, bool) or not isinstance(item, int) or not 0 < item <= 9223372036854775807:
+						raise ValueError(f"channel collectible peer color {attr} is invalid")
+				if (isinstance(color.accent_color, bool)
+						or not isinstance(color.accent_color, int)
+						or not -2147483648 <= color.accent_color <= 2147483647):
+					raise ValueError("channel collectible peer accent color is invalid")
+				if (not isinstance(color.colors, (list, tuple)) or len(color.colors) > 256
+						or any(isinstance(item, bool) or not isinstance(item, int)
+							or not -2147483648 <= item <= 2147483647 for item in color.colors)):
+					raise ValueError("channel collectible peer colors are invalid")
+				dark_accent = color.dark_accent_color if color.flags & 1 else None
+				dark_colors = color.dark_colors if color.flags & 2 else None
+				if (color.flags & 1 and dark_accent is None) or (color.flags & 2 and dark_colors is None):
+					raise ValueError("channel collectible dark peer color fields are missing")
+				if dark_accent is not None and (isinstance(dark_accent, bool)
+						or not isinstance(dark_accent, int)
+						or not -2147483648 <= dark_accent <= 2147483647):
+					raise ValueError("channel collectible dark accent color is invalid")
+				if dark_colors is not None and (not isinstance(dark_colors, (list, tuple))
+						or len(dark_colors) > 256
+						or any(isinstance(item, bool) or not isinstance(item, int)
+							or not -2147483648 <= item <= 2147483647 for item in dark_colors)):
+					raise ValueError("channel collectible dark colors are invalid")
+				if not color.flags & 1 and color.dark_accent_color is not None:
+					raise ValueError("channel dark accent color requires its flag")
+				if not color.flags & 2 and color.dark_colors is not None:
+					raise ValueError("channel dark colors require their flag")
+				return {"kind": "collectible", "flags": color.flags,
+					"collectible_id": str(color.collectible_id),
+					"gift_emoji_id": str(color.gift_emoji_id),
+					"background_emoji_id": str(color.background_emoji_id),
+					"accent_color": color.accent_color, "colors": list(color.colors),
+					"dark_accent_color": dark_accent, "dark_colors": dark_colors}
+			if color.kind != "regular":
+				raise ValueError("channel peer color constructor is unsupported")
 			value = None
 			background = None
 			if color.flags & 1:
@@ -544,13 +582,43 @@ def _rpc_rich_message(rich):
 				background = str(color.background_emoji_id)
 			elif color.background_emoji_id is not None:
 				raise ValueError("channel background emoji ID requires its flag")
-			return {"flags": color.flags, "color": value,
+			return {"kind": "regular", "flags": color.flags, "color": value,
 				"background_emoji_id": background}
 		def serialize_emoji_status(status):
 			if not isinstance(status, _EmojiStatus):
 				raise ValueError("channel emoji status constructor is invalid")
 			if status.kind == "empty":
 				return {"kind": "empty"}
+			if status.kind == "collectible":
+				for attr in ("collectible_id", "document_id", "pattern_document_id"):
+					item = getattr(status, attr)
+					if isinstance(item, bool) or not isinstance(item, int) or not 0 < item <= 9223372036854775807:
+						raise ValueError(f"channel collectible emoji {attr} is invalid")
+				if type(status.flags) is not int or status.flags & ~1:
+					raise ValueError("channel collectible emoji flags are invalid")
+				for attr in ("center_color", "edge_color", "pattern_color", "text_color"):
+					item = getattr(status, attr)
+					if isinstance(item, bool) or not isinstance(item, int) or not -2147483648 <= item <= 2147483647:
+						raise ValueError(f"channel collectible emoji {attr} is invalid")
+				if not isinstance(status.title, str) or not isinstance(status.slug, str):
+					raise ValueError("channel collectible emoji title or slug is invalid")
+				until = status.until if status.flags & 1 else None
+				if until is not None and (isinstance(until, bool)
+						or not isinstance(until, int)
+						or not -2147483648 <= until <= 2147483647):
+					raise ValueError("channel collectible emoji until is invalid")
+				if status.flags & 1 and until is None:
+					raise ValueError("channel collectible emoji until is missing")
+				if not status.flags & 1 and status.until is not None:
+					raise ValueError("channel collectible emoji until requires its flag")
+				return {"kind": "collectible", "flags": status.flags,
+					"collectible_id": str(status.collectible_id),
+					"document_id": str(status.document_id), "title": status.title,
+					"slug": status.slug,
+					"pattern_document_id": str(status.pattern_document_id),
+					"center_color": status.center_color, "edge_color": status.edge_color,
+					"pattern_color": status.pattern_color, "text_color": status.text_color,
+					"until": until}
 			if status.kind != "emoji" or type(status.flags) is not int or status.flags & ~1:
 				raise ValueError("channel emoji status fields are invalid")
 			if (isinstance(status.document_id, bool)
@@ -562,6 +630,8 @@ def _rpc_rich_message(rich):
 					or not isinstance(until, int)
 					or not -2147483648 <= until <= 2147483647):
 				raise ValueError("channel emoji status until is invalid")
+			if status.flags & 1 and until is None:
+				raise ValueError("channel emoji status until is missing")
 			if not status.flags & 1 and status.until is not None:
 				raise ValueError("channel emoji status until requires its flag")
 			return {"kind": "emoji", "flags": status.flags,
