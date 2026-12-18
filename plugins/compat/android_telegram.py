@@ -1534,13 +1534,13 @@ class _DesktopNotificationsController:
 
 	@property
 	def showBadgeNumber(self):
-		raise NotImplementedError(
-			"Desktop has no Android app-icon badge toggle")
+		return self.accountInstance.getNotificationsSettings().getBoolean(
+			"badgeNumberMessages", True)
 
 	@property
 	def inChatSoundEnabled(self):
-		raise NotImplementedError(
-			"Desktop has no Android in-chat sound toggle")
+		return self.accountInstance.getNotificationsSettings().getBoolean(
+			"inChatSound", True)
 
 
 class _DesktopSparseArray:
