@@ -4121,6 +4121,10 @@ class _JavaIterator:
 
 
 class _JavaMapEntry:
+	@classmethod
+	def getClass(cls):
+		return _JavaClassReflection(cls)
+
 	def __init__(self, mapping, key):
 		self._mapping = mapping
 		self._key = key
@@ -7396,6 +7400,37 @@ class _DesktopTLRPCMessage:
 
 	def __init__(self, views=0):
 		self.views = int(views)
+
+	@classmethod
+	def getClass(cls):
+		return _JavaClassReflection(cls)
+
+
+class _DesktopTLRPCDocument:
+	"""Portable document marker used by SDK proxy and type declarations."""
+
+	@classmethod
+	def getClass(cls):
+		return _JavaClassReflection(cls)
+
+
+class _JavaStackTraceElement:
+	def __init__(self, class_name="", method_name="", file_name=None, line_number=-1):
+		self._class_name = str(class_name)
+		self._method_name = str(method_name)
+		self._file_name = file_name
+		self._line_number = int(line_number)
+
+	@classmethod
+	def getClass(cls):
+		return _JavaClassReflection(cls)
+
+	def getClassName(self): return self._class_name
+	def getMethodName(self): return self._method_name
+	def getFileName(self): return self._file_name
+	def getLineNumber(self): return self._line_number
+	def toString(self):
+		return f"{self._class_name}.{self._method_name}({self._file_name or 'Unknown Source'}:{self._line_number})"
 
 
 class _DesktopChatMessageCell:
@@ -14545,6 +14580,7 @@ def install_modules():
 	tgnet.ConnectionsManager = ConnectionsManager
 	tgnet.TLRPC = SimpleNamespace(
 		Message=_DesktopTLRPCMessage,
+		Document=_DesktopTLRPCDocument,
 		TL_channels_getFullChannel=_GetFullChannel,
 		TL_messages_getFullChat=_GetFullChat,
 		TL_messages_setTyping=_SetTyping,
@@ -14875,6 +14911,7 @@ def install_modules():
 	java_lang.Class = _JavaClassObject
 	java_lang.Runnable = _JavaRunnable
 	java_lang.Thread = _JavaThread
+	java_lang.StackTraceElement = _JavaStackTraceElement
 	for _java_type in (_JavaBoolean, _JavaByte, _JavaShort, _JavaInteger,
 			_JavaLong, _JavaFloat, _JavaDouble, _JavaCharacter, _JavaString,
 			_JavaObject):
@@ -14885,6 +14922,8 @@ def install_modules():
 	java_reflect = package("java.lang.reflect")
 	java_lang.reflect = java_reflect
 	java_reflect.Array = _JavaReflectionArray
+	from xposed import FieldReference
+	java_reflect.Field = FieldReference
 	java_reflect.Modifier = _JavaModifier
 	java_util = package("java.util")
 	java.util = java_util
@@ -14914,6 +14953,7 @@ def install_modules():
 	java_util.HashMap = _JavaMap
 	java_util.LinkedHashMap = _JavaMap
 	java_util.Map = _JavaMap
+	_JavaMap.Entry = _JavaMapEntry
 	java_util.HashSet = _JavaSet
 	java_util.LinkedHashSet = _JavaSet
 	java_util.Set = _JavaSet
