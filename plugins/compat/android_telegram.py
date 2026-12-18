@@ -2986,6 +2986,17 @@ class _SendMessageAction:
 		self.keep_on_stop = False
 		self.random_id = 0
 		self.text = None
+		self.rich_message = None
+		self.rtl = False
+		self.noautolink = False
+
+
+class _InputRichMessageText:
+	def __init__(self, format_name):
+		self.format = format_name
+		self.text = ""
+		self.rtl = False
+		self.noautolink = False
 
 
 class _TextWithEntities:
@@ -11676,7 +11687,10 @@ def install_modules():
 		TL_sendMessageHistoryImportAction=lambda progress=0: _SendMessageAction("history_import", progress),
 		TL_sendMessageChooseStickerAction=lambda: _SendMessageAction("choose_sticker"),
 		TL_sendMessageTextDraftAction=lambda: _SendMessageAction("text_draft"),
+		TL_inputSendMessageRichMessageDraftAction=lambda: _SendMessageAction("rich_draft"),
 		TL_sendMessageStopDraftAction=lambda: _SendMessageAction("stop_draft"),
+		TL_inputRichMessageHTML=lambda: _InputRichMessageText("html"),
+		TL_inputRichMessageMarkdown=lambda: _InputRichMessageText("markdown"),
 		TL_textWithEntities=_TextWithEntities,
 		TL_messages_sendMedia=_SendMedia,
 		TL_messages_sendMultiMedia=_SendMultiMedia,

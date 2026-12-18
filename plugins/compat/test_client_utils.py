@@ -147,6 +147,35 @@ class ClientUtilsTests(unittest.TestCase):
         self.assertEqual(effects[0]["params"]["action"], "stop_draft")
         self.assertEqual(effects[0]["params"]["random_id"], "123456")
 
+    def test_set_typing_request_serializes_rich_html_draft_action(self):
+        from android_telegram import install_modules
+        from client_utils import send_request
+        from unittest.mock import patch
+        install_modules()
+        from org.telegram.tgnet import TLRPC
+
+        request = TLRPC.TL_messages_setTyping()
+        request.peer = TLRPC.TL_inputPeerUser(55, 987654)
+        action = TLRPC.TL_inputSendMessageRichMessageDraftAction()
+        action.can_stop = True
+        action.keep_on_stop = True
+        action.random_id = -900
+        action.rich_message = TLRPC.TL_inputRichMessageHTML()
+        action.rich_message.text = "<b>draft</b>"
+        action.rich_message.rtl = True
+        action.rich_message.noautolink = False
+        request.action = action
+        with patch("plugin_settings._plugin", return_value=None):
+            with collect_effects() as effects:
+                send_request(request, lambda _response, _error: None,
+                    account=2)
+        self.assertEqual(effects[0]["params"]["action"], "rich_draft")
+        self.assertEqual(effects[0]["params"]["rich_format"], "html")
+        self.assertEqual(effects[0]["params"]["rich_text"], "<b>draft</b>")
+        self.assertEqual(effects[0]["params"]["random_id"], "-900")
+        self.assertTrue(effects[0]["params"]["rtl"])
+        self.assertFalse(effects[0]["params"]["noautolink"])
+
     def test_edit_message_request_serializes_peer_text_and_entities(self):
         from android_telegram import install_modules
         from client_utils import send_request

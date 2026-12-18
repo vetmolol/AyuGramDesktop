@@ -758,7 +758,7 @@ def send_request(request, callback, *, account=None):
 		plain_actions = {"typing", "cancel", "record_video", "record_audio",
 			"geo_location", "choose_contact", "game_play", "record_round",
 			"choose_sticker", "speaking_in_group_call", "text_draft",
-			"stop_draft"}
+			"rich_draft", "stop_draft"}
 		if action_kind not in progress_actions | plain_actions:
 			raise ValueError("messages.setTyping action is unsupported")
 		progress = getattr(action, "progress", 0)
@@ -794,6 +794,27 @@ def send_request(request, callback, *, account=None):
 					or not -9223372036854775808 <= random_id <= 9223372036854775807):
 				raise ValueError("stop draft random_id must be a signed 64-bit integer")
 			params["random_id"] = str(random_id)
+		elif action_kind == "rich_draft":
+			rich = getattr(action, "rich_message", None)
+			format_name = getattr(rich, "format", None)
+			rich_text = getattr(rich, "text", None)
+			if format_name not in ("html", "markdown") or not isinstance(rich_text, str):
+				raise ValueError("rich draft requires InputRichMessageHTML or Markdown")
+			can_stop = getattr(action, "can_stop", False)
+			keep_on_stop = getattr(action, "keep_on_stop", False)
+			random_id = getattr(action, "random_id", 0)
+			if type(can_stop) is not bool or type(keep_on_stop) is not bool:
+				raise ValueError("rich draft flags must be booleans")
+			if (isinstance(random_id, bool) or not isinstance(random_id, int)
+					or not -9223372036854775808 <= random_id <= 9223372036854775807):
+				raise ValueError("rich draft random_id must be a signed 64-bit integer")
+			rtl = getattr(rich, "rtl", False)
+			noautolink = getattr(rich, "noautolink", False)
+			if type(rtl) is not bool or type(noautolink) is not bool:
+				raise ValueError("rich draft options must be booleans")
+			params.update({"can_stop": can_stop, "keep_on_stop": keep_on_stop,
+				"random_id": str(random_id), "rich_format": format_name,
+				"rich_text": rich_text, "rtl": rtl, "noautolink": noautolink})
 		if top_msg_id:
 			params["top_msg_id"] = top_msg_id
 	elif request.method == "channels.getMessages":

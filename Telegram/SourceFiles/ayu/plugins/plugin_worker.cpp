@@ -2675,6 +2675,47 @@ void ApplyRpcRequestEffect(Worker *worker, const QJsonObject &effect) {
 				return MTP_sendMessageTextDraftAction(
 					MTP_flags(flags), MTP_long(randomId),
 					MTP_textWithEntities(MTP_string(draftText.text), entities));
+			} else if (actionKind == QStringLiteral("rich_draft")) {
+				const auto richText = params.value(QStringLiteral("rich_text"));
+				const auto format = params.value(QStringLiteral("rich_format"));
+				const auto rtl = params.value(QStringLiteral("rtl"));
+				const auto noautolink = params.value(QStringLiteral("noautolink"));
+				const auto canStop = params.value(QStringLiteral("can_stop"));
+				const auto keepOnStop = params.value(QStringLiteral("keep_on_stop"));
+				bool randomIdValid = false;
+				const auto randomId = params.value(QStringLiteral("random_id"))
+					.toString().toLongLong(&randomIdValid);
+				if (!richText.isString() || !format.isString()
+					|| (format.toString() != QStringLiteral("html")
+						&& format.toString() != QStringLiteral("markdown"))
+					|| !rtl.isBool() || !noautolink.isBool()
+					|| !canStop.isBool() || !keepOnStop.isBool()
+					|| !randomIdValid) {
+					return std::nullopt;
+				}
+			using DraftFlag = MTPDinputSendMessageRichMessageDraftAction::Flag;
+			auto flags = MTPDinputSendMessageRichMessageDraftAction::Flags();
+			if (canStop.toBool()) flags |= DraftFlag::f_can_stop;
+			if (keepOnStop.toBool()) flags |= DraftFlag::f_keep_on_stop;
+			const auto richMessage = [&] {
+				const auto files = MTP_vector<MTPInputRichFile>();
+				if (format.toString() == QStringLiteral("html")) {
+					using RichFlag = MTPDinputRichMessageHTML::Flag;
+					auto richFlags = MTPDinputRichMessageHTML::Flags();
+					if (rtl.toBool()) richFlags |= RichFlag::f_rtl;
+					if (noautolink.toBool()) richFlags |= RichFlag::f_noautolink;
+					return MTPInputRichMessage(MTP_inputRichMessageHTML(
+						MTP_flags(richFlags), MTP_string(richText.toString()), files));
+				}
+				using RichFlag = MTPDinputRichMessageMarkdown::Flag;
+				auto richFlags = MTPDinputRichMessageMarkdown::Flags();
+				if (rtl.toBool()) richFlags |= RichFlag::f_rtl;
+				if (noautolink.toBool()) richFlags |= RichFlag::f_noautolink;
+				return MTPInputRichMessage(MTP_inputRichMessageMarkdown(
+					MTP_flags(richFlags), MTP_string(richText.toString()), files));
+			}();
+			return MTP_inputSendMessageRichMessageDraftAction(
+				MTP_flags(flags), MTP_long(randomId), richMessage);
 			} else if (actionKind == QStringLiteral("stop_draft")) {
 				bool randomIdValid = false;
 				const auto randomId = params.value(QStringLiteral("random_id"))
