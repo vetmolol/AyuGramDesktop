@@ -150,6 +150,63 @@ def _validate_wheel(wheel_path, supported_tags=None):
     return total_size
 
 
+def install_bundled_wheels(wheel_dir, library_dir):
+    """Install validated Elyx wheels into an isolated plugin library tree."""
+    wheel_dir = Path(wheel_dir).resolve()
+    library_dir = Path(library_dir).resolve()
+    wheels = sorted(wheel_dir.glob("*.whl"), key=lambda path: path.name.casefold()) \
+        if wheel_dir.is_dir() else []
+    if len(wheels) > MAX_WHEELS:
+        raise ValueError(f"A plugin may bundle at most {MAX_WHEELS} wheels")
+    names = [wheel.name.casefold() for wheel in wheels]
+    if len(names) != len(set(names)):
+        raise ValueError("Bundled wheel filenames must be unique")
+    validated = []
+    total = 0
+    for wheel in wheels:
+        size = _validate_wheel(wheel)
+        total += wheel.stat().st_size
+        if total > MAX_WHEELHOUSE_BYTES:
+            raise ValueError("Bundled wheels exceed the 100 MiB archive limit")
+        validated.append((wheel, size))
+    if sum(size for _, size in validated) > MAX_EXPANDED_BYTES:
+        raise ValueError("Bundled wheels expand beyond the 256 MiB limit")
+    if not validated:
+        return None
+    library_dir.mkdir(parents=True, exist_ok=True)
+    for wheel, _size in validated:
+        destination = library_dir / wheel.stem
+        if destination.is_dir():
+            continue
+        temporary = library_dir / ("." + wheel.stem + ".tmp-" + uuid.uuid4().hex)
+        temporary.mkdir()
+        try:
+            with zipfile.ZipFile(wheel) as archive:
+                for info in archive.infolist():
+                    member = Path(info.filename)
+                    if "\\" in info.filename or member.is_absolute() \
+                            or ".." in member.parts or not member.parts:
+                        raise ValueError(f"Unsafe path in bundled wheel {wheel.name}")
+                    target = temporary.joinpath(*member.parts)
+                    if not target.resolve().is_relative_to(temporary.resolve()):
+                        raise ValueError(f"Unsafe path in bundled wheel {wheel.name}")
+                    if info.is_dir():
+                        target.mkdir(parents=True, exist_ok=True)
+                    else:
+                        target.parent.mkdir(parents=True, exist_ok=True)
+                        with archive.open(info) as source, target.open("xb") as output:
+                            shutil.copyfileobj(source, output, length=1024 * 1024)
+            os.replace(temporary, destination)
+        except BaseException:
+            shutil.rmtree(temporary, ignore_errors=True)
+            raise
+    active_stems = {wheel.stem for wheel, _ in validated}
+    for child in library_dir.iterdir():
+        if child.is_dir() and child.name not in active_stems and not child.name.startswith("."):
+            shutil.rmtree(child, ignore_errors=True)
+    return library_dir
+
+
 def _run_pip(arguments, timeout=INSTALL_TIMEOUT_SECONDS):
     command = [sys.executable, "-m", "pip", *arguments]
     try:

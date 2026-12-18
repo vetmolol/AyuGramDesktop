@@ -43,8 +43,10 @@ class _PluginDataModule(ModuleType):
 class PluginLocalImporter:
 	"""Resolve unqualified local imports below a plugin's private package."""
 
-	def __init__(self, root, package_name):
+	def __init__(self, root, package_name, search_roots=None):
 		self.root = Path(root).resolve()
+		self.search_roots = tuple(dict.fromkeys(
+			Path(item).resolve() for item in (search_roots or (root,))))
 		self.package_name = str(package_name)
 		self._original_import = builtins.__import__
 		self.builtins = dict(vars(builtins))
@@ -56,17 +58,18 @@ class PluginLocalImporter:
 		parts = name.split(".")
 		if any(not part.isidentifier() for part in parts):
 			return None
-		base = self.root.joinpath(*parts)
-		for filename in ("__init__.py", "__init__.pyc"):
-			candidate = base / filename
-			if candidate.is_file():
-				return candidate, True
-		for suffix in (".py", ".pyc", ".json", ".yaml", ".yml", ".txt"):
-			candidate = base.with_suffix(suffix)
-			if candidate.is_file():
-				return candidate, False
-		if base.is_dir():
-			return base, True
+		for root in self.search_roots:
+			base = root.joinpath(*parts)
+			for filename in ("__init__.py", "__init__.pyc"):
+				candidate = base / filename
+				if candidate.is_file():
+					return candidate, True
+			for suffix in (".py", ".pyc", ".json", ".yaml", ".yml", ".txt"):
+				candidate = base.with_suffix(suffix)
+				if candidate.is_file():
+					return candidate, False
+			if base.is_dir():
+				return base, True
 		return None
 
 	def _module_name(self, local_name):
@@ -86,7 +89,9 @@ class PluginLocalImporter:
 			if parent is None or not hasattr(parent, "__path__"):
 				return None
 		path, is_package = found
-		if not path.resolve().is_relative_to(self.root):
+		resolved_path = path.resolve()
+		if not any(resolved_path.is_relative_to(root)
+				for root in self.search_roots):
 			return None
 		if path.is_dir():
 			module = ModuleType(fullname)

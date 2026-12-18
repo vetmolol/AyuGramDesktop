@@ -692,6 +692,7 @@ class PluginRuntime:
         self._extracts = {}
         self._plugin_packages = {}
         self._plugin_local_modules = {}
+        self._plugin_wheel_dirs = {}
         self._plugin_aliases = {}
         self._pill_instances = {}
         self._dependency_dir = Path(dependency_dir) if dependency_dir is not None else None
@@ -788,9 +789,32 @@ class PluginRuntime:
             if dependency_requirements is None else dependency_requirements)
         extraction = None
         plugin_source = path
+        wheel_dir = None
         if is_elyx_archive(path):
             extraction = self._extract_elyx(Path(path), inspection.sha256)
             plugin_source = extraction / (inspection.main_file or "main.py")
+            refmap_file = next((extraction / name for name in
+                ("refmap.yml", "refmap.yaml", "refmap.json")
+                if (extraction / name).is_file()), None)
+            if refmap_file is not None:
+                from metadata import _parse_elyx_data, _safe_member
+                refmap = _parse_elyx_data(refmap_file.read_bytes(), refmap_file.name)
+                wheels = refmap.get("wheels") if isinstance(refmap, dict) else None
+                if wheels is not None:
+                    if not isinstance(wheels, str):
+                        raise ValueError("Elyx wheels path must be a string")
+                    relative = _safe_member(wheels)
+                    wheels_path = extraction.joinpath(*relative.split("/"))
+                    if not wheels_path.resolve().is_relative_to(extraction.resolve()):
+                        raise ValueError("Elyx wheels directory escapes the archive")
+                    if wheels_path.exists() and not wheels_path.is_dir():
+                        raise ValueError("Elyx wheels path must be a directory")
+                    if wheels_path.is_dir() and any(wheels_path.glob("*.whl")):
+                        if self._dependency_dir is None:
+                            raise RuntimeError("Bundled Elyx wheels need managed plugin storage")
+                        from dependencies import install_bundled_wheels
+                        wheel_dir = install_bundled_wheels(wheels_path,
+                            self._dependency_dir.parent / "elyx-wheels" / plugin_id)
         package_name = "_ayugram_plugin_" + uuid.uuid4().hex
         module_name = package_name + ".main"
         package = types.ModuleType(package_name)
@@ -798,8 +822,12 @@ class PluginRuntime:
         package.__package__ = package_name
         sys.modules[package_name] = package
         from plugin_imports import PluginLocalImporter
+        search_roots = [plugin_source.resolve().parent]
+        if wheel_dir is not None:
+            search_roots.extend(sorted((child for child in wheel_dir.iterdir()
+                if child.is_dir()), key=lambda child: child.name.casefold()))
         local_importer = PluginLocalImporter(plugin_source.resolve().parent,
-            package_name)
+            package_name, search_roots=search_roots)
         module = types.ModuleType(module_name)
         module.__file__ = str(plugin_source)
         module.__package__ = package_name
@@ -864,6 +892,8 @@ class PluginRuntime:
             self._plugin_packages[plugin_id] = package_name
             self._plugin_local_modules[plugin_id] = self._local_modules_since(
                 modules_before_load, plugin_directory)
+            if wheel_dir is not None:
+                self._plugin_wheel_dirs[plugin_id] = wheel_dir
             if extraction is not None:
                 self._extracts[plugin_id] = extraction
             if self._app_started and notify_start:
@@ -988,6 +1018,7 @@ class PluginRuntime:
             extraction = self._extracts.pop(plugin_id, None)
             if extraction is not None:
                 shutil.rmtree(extraction, ignore_errors=True)
+            self._plugin_wheel_dirs.pop(plugin_id, None)
 
     def load_plugin_from_file(self, path, registry, plugin_metadata=None):
         with self._operation_lock:

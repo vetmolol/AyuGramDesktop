@@ -78,6 +78,46 @@ class Probe(BasePlugin):
                 finally:
                     runtime.close()
 
+    def test_bundled_wheel_imports_through_elyx_runtime(self):
+        wheel = self.root / "wheelhouse"
+        wheel.mkdir()
+        with zipfile.ZipFile(wheel / "wheel_demo-1.0-py3-none-any.whl", "w") as output:
+            output.writestr("wheel_demo/__init__.py", "VALUE = 'from bundled wheel'\n")
+            output.writestr("wheel_demo-1.0.dist-info/METADATA",
+                "Metadata-Version: 2.1\nName: wheel-demo\nVersion: 1.0\n")
+            output.writestr("wheel_demo-1.0.dist-info/WHEEL",
+                "Wheel-Version: 1.0\nGenerator: test\nRoot-Is-Purelib: true\n"
+                "Tag: py3-none-any\n")
+        archive = self.root / "wheel_plugin.elyx"
+        with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as output:
+            output.writestr("refmap.yml", json.dumps({
+                "metainfo": "metainfo.yml", "main": "main.py", "wheels": "wheels",
+            }))
+            output.writestr("metainfo.yml", json.dumps({
+                "__id__": "elyx_wheel_probe", "__name__": "Elyx Wheel Probe",
+                "__version__": "1.0",
+            }))
+            output.writestr("main.py", """
+from base_plugin import BasePlugin
+from wheel_demo import VALUE
+__id__ = "elyx_wheel_probe"
+__name__ = "Elyx Wheel Probe"
+class Probe(BasePlugin):
+    pass
+""")
+            output.write(wheel / "wheel_demo-1.0-py3-none-any.whl",
+                "wheels/wheel_demo-1.0-py3-none-any.whl")
+
+        runtime = PluginRuntime(dependency_dir=self.root / "plugins" / "libs")
+        try:
+            runtime.load(archive, dependency_requirements=[])
+            module = __import__(runtime._plugins["elyx_wheel_probe"][1],
+                fromlist=["*"])
+            self.assertEqual(module.VALUE, "from bundled wheel")
+            self.assertIn("elyx_wheel_probe", runtime._plugin_wheel_dirs)
+        finally:
+            runtime.close()
+
     def test_two_elyx_plugins_isolate_same_named_local_modules(self):
         import sys
         archives = []
