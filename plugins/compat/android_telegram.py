@@ -7560,6 +7560,18 @@ class _DesktopClassProxy:
 		def unboxFloat(value):
 			return float(value) if isinstance(value, (int, float)) and not isinstance(value, bool) else 0.0
 
+		@staticmethod
+		def unboxShort(value):
+			return int(value) if isinstance(value, (int, float)) and not isinstance(value, bool) else 0
+
+		@staticmethod
+		def unboxByte(value):
+			return int(value) if isinstance(value, (int, float)) and not isinstance(value, bool) else 0
+
+		@staticmethod
+		def unboxChar(value):
+			return value[0] if isinstance(value, str) and value else "\0"
+
 	@staticmethod
 	def getClass():
 		return _JavaClassReflection(_DesktopClassProxy)
