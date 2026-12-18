@@ -6077,6 +6077,10 @@ class _AndroidPorterDuff:
 
 class _AndroidDrawable:
 	class Drawable:
+		@classmethod
+		def getClass(cls):
+			return _JavaClassReflection(cls)
+
 		def __init__(self):
 			self._bounds = _AndroidRect(); self._alpha = 255
 			self._tint = None; self._color_filter = None
@@ -10001,6 +10005,10 @@ class _DesktopApplication:
 
 
 class _DesktopActivity(_DesktopApplication):
+	@classmethod
+	def getClass(cls):
+		return _JavaClassReflection(cls)
+
 	RESULT_OK = -1
 	RESULT_CANCELED = 0
 	PERMISSION_GRANTED = 0
