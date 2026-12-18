@@ -460,23 +460,23 @@ class BasePlugin:
         from xposed import unhook_method
         return unhook_method(self, unhook)
 
-    def hook_return_value(self, in_method, callback, occurrence=-1, priority=0):
+    def hook_return_value(self, in_method, callback, occurrence=-1, priority=None):
         from xposed import hook_return_value
         return hook_return_value(self, in_method, callback, occurrence, priority)
 
-    def hook_call_site(self, in_method, callee, callback, occurrence=-1, priority=0):
+    def hook_call_site(self, in_method, callee, callback, occurrence=-1, priority=None):
         from xposed import hook_call_site
         return hook_call_site(self, in_method, callee, callback, occurrence, priority)
 
-    def hook_field_read(self, in_method, field, callback, occurrence=-1, priority=0):
+    def hook_field_read(self, in_method, field, callback, occurrence=-1, priority=None):
         from xposed import hook_field_read
         return hook_field_read(self, in_method, field, callback, occurrence, priority)
 
-    def hook_field_write(self, in_method, field, callback, occurrence=-1, priority=0):
+    def hook_field_write(self, in_method, field, callback, occurrence=-1, priority=None):
         from xposed import hook_field_write
         return hook_field_write(self, in_method, field, callback, occurrence, priority)
 
-    def hook_string_constant(self, in_method, text, callback, occurrence=-1, priority=0):
+    def hook_string_constant(self, in_method, text, callback, occurrence=-1, priority=None):
         from xposed import hook_string_constant
         return hook_string_constant(self, in_method, text, callback, occurrence, priority)
 
