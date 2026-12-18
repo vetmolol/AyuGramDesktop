@@ -2785,6 +2785,15 @@ class _GetScheduledHistory(TLRequest):
 		self.hash = 0
 
 
+class _GetScheduledMessages(TLRequest):
+	method = "messages.getScheduledMessages"
+
+	def __init__(self):
+		super().__init__()
+		self.peer = None
+		self.id = _MutableVector()
+
+
 class _GetRecentLocations(TLRequest):
 	method = "messages.getRecentLocations"
 
@@ -12010,6 +12019,7 @@ def install_modules():
 		TL_contacts_getStatuses=_GetContactStatuses,
 		TL_messages_getHistory=_GetHistory,
 		TL_messages_getScheduledHistory=_GetScheduledHistory,
+		TL_messages_getScheduledMessages=_GetScheduledMessages,
 		TL_messages_getRecentLocations=_GetRecentLocations,
 		TL_inputDocumentFileLocation=_InputDocumentFileLocation,
 		TL_upload_getFile=_GetFile,
