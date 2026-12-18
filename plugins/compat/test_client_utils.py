@@ -652,7 +652,9 @@ class ClientUtilsTests(unittest.TestCase):
         channel = TLRPC.TL_channel()
         channel.flags = (1 << 5) | (1 << 13) | (1 << 17)
         channel.flags2 = ((1 << 0) | (1 << 1) | (1 << 4)
-            | (1 << 7) | (1 << 8) | (1 << 9))
+            | (1 << 7) | (1 << 8) | (1 << 9) | (1 << 10)
+            | (1 << 11) | (1 << 13) | (1 << 14) | (1 << 18)
+            | (1 << 20) | (1 << 22))
         channel.usernames = [TLRPC.TL_username()]
         channel.usernames[0].flags = (1 << 0) | (1 << 1)  # editable, active
         channel.usernames[0].username = "broadcast_alias"
@@ -669,6 +671,13 @@ class ClientUtilsTests(unittest.TestCase):
         channel.profile_color.color = 0x654321
         channel.emoji_status = TLRPC.TL_emojiStatus()
         channel.emoji_status.document_id = 888
+        channel.level = 4
+        channel.subscription_until_date = 1700000000
+        channel.bot_verification_icon = 999
+        channel.send_paid_messages_stars = 500
+        channel.linked_monoforum_id = 700
+        channel.linked_community_id = 701
+        channel.pinned_msg_id = 66
         channel.id = 88
         channel.access_hash = -123
         channel.title = "Broadcast"
@@ -688,7 +697,9 @@ class ClientUtilsTests(unittest.TestCase):
         self.assertEqual(blocks[1]["channel"], {
             "kind": "channel", "flags": channel.flags,
             "flags2": ((1 << 0) | (1 << 1) | (1 << 4)
-                | (1 << 7) | (1 << 8) | (1 << 9)),
+                | (1 << 7) | (1 << 8) | (1 << 9) | (1 << 10)
+                | (1 << 11) | (1 << 13) | (1 << 14) | (1 << 18)
+                | (1 << 20) | (1 << 22)),
             "id": "88", "access_hash": "-123", "title": "Broadcast",
             "username": None, "photo": {"kind": "empty"}, "date": 456,
             "participants_count": 901, "usernames": [{
@@ -699,7 +710,11 @@ class ClientUtilsTests(unittest.TestCase):
             "profile_color": {"flags": 1, "color": 0x654321,
                 "background_emoji_id": None},
             "emoji_status": {"kind": "emoji", "flags": 0,
-                "document_id": "888", "until": None}})
+                "document_id": "888", "until": None},
+            "level": 4, "subscription_until_date": 1700000000,
+            "bot_verification_icon": "999", "send_paid_messages_stars": "500",
+            "linked_monoforum_id": "700", "linked_community_id": "701",
+            "pinned_msg_id": 66})
 
     def test_set_typing_request_serializes_action_and_topic(self):
         from android_telegram import install_modules

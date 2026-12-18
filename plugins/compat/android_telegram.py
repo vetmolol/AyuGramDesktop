@@ -1935,7 +1935,9 @@ class _TLChat(_TLPeerEntity):
 		defaults = dict(kind="chat", flags=0, flags2=0, id=0, access_hash=0,
 			title="", username=None, photo=_ChatPhoto("empty"),
 			usernames=[], stories_max_id=None, color=None, profile_color=None,
-			emoji_status=None,
+			emoji_status=None, level=None, subscription_until_date=None,
+			bot_verification_icon=None, send_paid_messages_stars=None,
+			linked_monoforum_id=None, linked_community_id=None, pinned_msg_id=None,
 			participants_count=None, date=0, version=0, until_date=None)
 		defaults.update(values)
 		super().__init__(**defaults)
@@ -1946,7 +1948,9 @@ class _TLChannel(_TLPeerEntity):
 		defaults = dict(kind="channel", flags=0, flags2=0, id=0, access_hash=0,
 			title="", username=None, photo=_ChatPhoto("empty"),
 			usernames=[], stories_max_id=None, color=None, profile_color=None,
-			emoji_status=None,
+			emoji_status=None, level=None, subscription_until_date=None,
+			bot_verification_icon=None, send_paid_messages_stars=None,
+			linked_monoforum_id=None, linked_community_id=None, pinned_msg_id=None,
 			participants_count=None, date=0, version=0, until_date=None)
 		defaults.update(values)
 		super().__init__(**defaults)

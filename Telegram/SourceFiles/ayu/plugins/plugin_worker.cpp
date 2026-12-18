@@ -974,9 +974,19 @@ std::optional<MTPChat> ParsePluginChat(const QJsonObject &value) {
 		const auto colorValue = value.value(QStringLiteral("color"));
 		const auto profileColorValue = value.value(QStringLiteral("profile_color"));
 		const auto emojiStatusValue = value.value(QStringLiteral("emoji_status"));
+		const auto optionalIntMatches = [&](int bit, const QString &key) {
+			const auto field = value.value(key);
+			return (*flags2 & (1 << bit)) ? field.isDouble() : field.isNull();
+		};
+		const auto optionalLongMatches = [&](int bit, const QString &key) {
+			const auto field = value.value(key);
+			return (*flags2 & (1 << bit)) ? field.isString() : field.isNull();
+		};
 		const auto date = toInt32(value.value(QStringLiteral("date")));
 		const auto participantsValue = value.value(QStringLiteral("participants_count"));
-		constexpr auto payloadMask = 1 | (1 << 4) | (1 << 7) | (1 << 8) | (1 << 9);
+		constexpr auto payloadMask = 1 | (1 << 4) | (1 << 7) | (1 << 8) | (1 << 9)
+			| (1 << 10) | (1 << 11) | (1 << 13) | (1 << 14)
+			| (1 << 18) | (1 << 20) | (1 << 22);
 		if (!flags2 || (*flags2 & ~(flags2BooleanMask | payloadMask)) || !date
 			|| ((*flags2 & 1)
 				? !usernamesValue.isArray()
@@ -990,6 +1000,13 @@ std::optional<MTPChat> ParsePluginChat(const QJsonObject &value) {
 				? !profileColorValue.isObject() : !profileColorValue.isNull())
 			|| ((*flags2 & (1 << 9))
 				? !emojiStatusValue.isObject() : !emojiStatusValue.isNull())
+			|| !optionalIntMatches(10, QStringLiteral("level"))
+			|| !optionalIntMatches(11, QStringLiteral("subscription_until_date"))
+			|| !optionalLongMatches(13, QStringLiteral("bot_verification_icon"))
+			|| !optionalLongMatches(14, QStringLiteral("send_paid_messages_stars"))
+			|| !optionalLongMatches(18, QStringLiteral("linked_monoforum_id"))
+			|| !optionalLongMatches(20, QStringLiteral("linked_community_id"))
+			|| !optionalIntMatches(22, QStringLiteral("pinned_msg_id"))
 			|| ((*flags & (1 << 6))
 				? !usernameValue.isString()
 				: !usernameValue.isNull())
@@ -1007,6 +1024,29 @@ std::optional<MTPChat> ParsePluginChat(const QJsonObject &value) {
 			? toInt32(participantsValue) : std::optional<int>();
 		if ((accessHashValue.isString() && !accessHash)
 			|| (participantsValue.isDouble() && (!participants || *participants < 0))) {
+			return std::nullopt;
+		}
+		const auto level = (*flags2 & (1 << 10))
+			? toInt32(value.value(QStringLiteral("level"))) : std::optional<int>();
+		const auto subscriptionUntil = (*flags2 & (1 << 11))
+			? toInt32(value.value(QStringLiteral("subscription_until_date"))) : std::optional<int>();
+		const auto botVerificationIcon = (*flags2 & (1 << 13))
+			? toLong(value.value(QStringLiteral("bot_verification_icon"))) : std::optional<qint64>();
+		const auto sendPaidMessagesStars = (*flags2 & (1 << 14))
+			? toLong(value.value(QStringLiteral("send_paid_messages_stars"))) : std::optional<qint64>();
+		const auto linkedMonoforumId = (*flags2 & (1 << 18))
+			? toLong(value.value(QStringLiteral("linked_monoforum_id"))) : std::optional<qint64>();
+		const auto linkedCommunityId = (*flags2 & (1 << 20))
+			? toLong(value.value(QStringLiteral("linked_community_id"))) : std::optional<qint64>();
+		const auto pinnedMessageId = (*flags2 & (1 << 22))
+			? toInt32(value.value(QStringLiteral("pinned_msg_id"))) : std::optional<int>();
+		if (((*flags2 & (1 << 10)) && !level)
+			|| ((*flags2 & (1 << 11)) && !subscriptionUntil)
+			|| ((*flags2 & (1 << 13)) && !botVerificationIcon)
+			|| ((*flags2 & (1 << 14)) && !sendPaidMessagesStars)
+			|| ((*flags2 & (1 << 18)) && !linkedMonoforumId)
+			|| ((*flags2 & (1 << 20)) && !linkedCommunityId)
+			|| ((*flags2 & (1 << 22)) && !pinnedMessageId)) {
 			return std::nullopt;
 		}
 		auto usernames = QVector<MTPUsername>();
@@ -1116,8 +1156,13 @@ std::optional<MTPChat> ParsePluginChat(const QJsonObject &value) {
 			MTP_vector<MTPUsername>(std::move(usernames)), storiesMaxId,
 			color ? *color : MTPPeerColor(),
 			profileColor ? *profileColor : MTPPeerColor(),
-			emojiStatus, MTPint(), MTPint(), MTPlong(), MTPlong(), MTPlong(),
-			MTPlong(), MTPint());
+			emojiStatus, level ? MTP_int(*level) : MTPint(),
+			subscriptionUntil ? MTP_int(*subscriptionUntil) : MTPint(),
+			botVerificationIcon ? MTP_long(*botVerificationIcon) : MTPlong(),
+			sendPaidMessagesStars ? MTP_long(*sendPaidMessagesStars) : MTPlong(),
+			linkedMonoforumId ? MTP_long(*linkedMonoforumId) : MTPlong(),
+			linkedCommunityId ? MTP_long(*linkedCommunityId) : MTPlong(),
+			pinnedMessageId ? MTP_int(*pinnedMessageId) : MTPint());
 	}
 	return std::nullopt;
 }

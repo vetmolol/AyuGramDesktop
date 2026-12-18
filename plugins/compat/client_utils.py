@@ -628,7 +628,7 @@ def _rpc_rich_message(rich):
 				allowed = sum(1 << bit for bit in (*bool_bits, 6, 13, 17))
 				flags2_bool_bits = (1, 2, 3, 12, 15, 16, 17, 19, 21, 23)
 				flags2_allowed = sum(1 << bit for bit in flags2_bool_bits)
-				flags2_allowed |= (1 << 0) | (1 << 4) | (1 << 7) | (1 << 8) | (1 << 9)
+				flags2_allowed |= sum(1 << bit for bit in (0, 4, 7, 8, 9, 10, 11, 13, 14, 18, 20, 22))
 				if (type(chat.flags) is not int or chat.flags & ~allowed
 						or type(chat.flags2) is not int
 						or chat.flags2 & ~flags2_allowed
@@ -698,6 +698,23 @@ def _rpc_rich_message(rich):
 					emoji_status = serialize_emoji_status(chat.emoji_status)
 				elif chat.emoji_status is not None:
 					raise ValueError("channel emoji status requires flags2.9")
+				optional_values = {}
+				for bit, attr, width in (
+						(10, "level", 32), (11, "subscription_until_date", 32),
+						(13, "bot_verification_icon", 64),
+						(14, "send_paid_messages_stars", 64),
+						(18, "linked_monoforum_id", 64),
+						(20, "linked_community_id", 64), (22, "pinned_msg_id", 32)):
+					item = getattr(chat, attr)
+					if chat.flags2 & (1 << bit):
+						minimum = -(1 << (width - 1))
+						maximum = (1 << (width - 1)) - 1
+						if (isinstance(item, bool) or not isinstance(item, int)
+								or not minimum <= item <= maximum):
+							raise ValueError(f"channel {attr} is invalid")
+						optional_values[attr] = str(item) if width == 64 else item
+					elif item is not None:
+						raise ValueError(f"channel {attr} requires its flags2 bit")
 				if (isinstance(chat.date, bool) or not isinstance(chat.date, int)
 						or not -2147483648 <= chat.date <= 2147483647):
 					raise ValueError("channel date is invalid")
@@ -709,7 +726,7 @@ def _rpc_rich_message(rich):
 					"usernames": usernames, "stories_max_id": stories_max_id,
 					"color": peer_colors.get("color"),
 					"profile_color": peer_colors.get("profile_color"),
-					"emoji_status": emoji_status}
+					"emoji_status": emoji_status, **optional_values}
 			raise ValueError("unsupported Chat constructor")
 
 		photos = serialize_media(rich.photos, _InputPhoto, "photos")
