@@ -21,6 +21,22 @@ class LogLevel(IntEnum):
 	OFF = 100
 
 
+_dev_mode = False
+
+
+def _read_dev_mode():
+	return _dev_mode
+
+
+def _set_dev_mode(enabled: bool):
+	global _dev_mode
+	_dev_mode = bool(enabled)
+
+
+def _default_level():
+	return LogLevel.DEBUG if _dev_mode else LogLevel.INFO
+
+
 _PYTHON_LOG_LEVEL = {
 	LogLevel.VERBOSE: 5,
 	LogLevel.DEBUG: logging.DEBUG,

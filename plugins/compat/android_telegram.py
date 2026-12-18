@@ -10521,6 +10521,12 @@ class _DesktopCustomSettingFactory:
 class FileLoader:
 	"""Account-bound file metadata and local-path helpers for plugins."""
 
+	MEDIA_DIR_CACHE = 0
+	MEDIA_DIR_IMAGE = 1
+	MEDIA_DIR_AUDIO = 2
+	MEDIA_DIR_VIDEO = 3
+	MEDIA_DIR_FILES = 4
+
 	@classmethod
 	def getClass(cls):
 		return _JavaClassReflection(cls)
