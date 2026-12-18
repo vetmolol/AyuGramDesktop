@@ -5262,6 +5262,15 @@ class _AndroidContext:
 			parsed = urllib.parse.urlsplit(url)
 		except ValueError as error:
 			raise ValueError("ACTION_VIEW requires a valid URL") from error
+		if parsed.scheme.lower() == "file":
+			if parsed.netloc not in ("", "localhost"):
+				raise ValueError("ACTION_VIEW file URI must be local")
+			path = urllib.request.url2pathname(urllib.parse.unquote(parsed.path))
+			if not path or not os.path.isabs(path) or not os.path.isfile(path):
+				raise ValueError("ACTION_VIEW URL must use http, https, or tg")
+			from desktop_effects import emit_effect
+			emit_effect({"type": "open_file", "path": os.path.normpath(path)})
+			return None
 		if parsed.scheme.lower() not in {"http", "https", "tg"} \
 				or not parsed.netloc:
 			raise ValueError("ACTION_VIEW URL must use http, https, or tg")
