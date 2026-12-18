@@ -12352,6 +12352,38 @@ class _DesktopIntent:
 	def getDataString(self):
 		return None if self.data is None else str(self.data)
 
+	def toUri(self, _flags=0):
+		parts = ["intent:"]
+		if self.data is not None:
+			parts.append(str(self.data))
+		if self.action:
+			parts.append("#Intent;action=" + urllib.parse.quote(self.action, safe="."))
+		if self.type:
+			parts.append(";type=" + urllib.parse.quote(self.type, safe="/"))
+		if self.component:
+			parts.append(";component=" + urllib.parse.quote(self.component, safe="/"))
+		parts.append(";end")
+		return "".join(parts)
+
+	@classmethod
+	def parseUri(cls, uri, _flags=0):
+		if not isinstance(uri, str) or not uri.startswith("intent:"):
+			raise ValueError("Intent URI must use the intent: scheme")
+		body = uri[len("intent:"):]
+		if "#Intent;" not in body:
+			return cls(cls.ACTION_VIEW, _DesktopUri(body))
+		data, fragment = body.split("#Intent;", 1)
+		intent = cls(cls.ACTION_VIEW, _DesktopUri(data) if data else None)
+		for field in fragment.removesuffix(";end").split(";"):
+			if "=" not in field:
+				continue
+			key, value = field.split("=", 1)
+			value = urllib.parse.unquote(value)
+			if key == "action": intent.setAction(value)
+			elif key == "type": intent.setType(value)
+			elif key == "component": intent.setComponent(value)
+		return intent
+
 	def setType(self, mime_type):
 		if mime_type is not None and not isinstance(mime_type, str):
 			raise TypeError("Intent MIME type must be a string or None")
