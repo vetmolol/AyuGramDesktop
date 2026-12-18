@@ -7377,6 +7377,35 @@ class _DesktopRlottieImageView(ImageView):
 		return bool(self.drawable and self.drawable.isRunning())
 
 
+class _DesktopRLottieDrawable:
+	"""Constructor-compatible RLottieDrawable facade for Python plugins."""
+
+	def __init__(self, source, width=32, height=None, auto_repeat=False,
+			callback=None, *args):
+		from elyxcore.assets import Asset, DesktopLottieDrawable
+		if height is None:
+			height = width
+		path = getattr(source, "path", source)
+		if not isinstance(path, (str, os.PathLike)):
+			raise TypeError("RLottieDrawable expects a Lottie asset path")
+		if isinstance(path, (str, os.PathLike)) and not Path(path).is_file():
+			# Android resource ids have no desktop file equivalent. Keep the
+			# constructor deterministic and report the unsupported resource.
+			raise FileNotFoundError(os.fspath(path))
+		self._drawable = (source if isinstance(source, DesktopLottieDrawable)
+			else Asset.from_path(path).to_lottie_drawable(int(width), int(height)))
+		if auto_repeat:
+			self._drawable.setAutoRepeat(auto_repeat)
+		if callback is not None:
+			self._drawable.setCallback(callback)
+
+	def __getattr__(self, name):
+		return getattr(self._drawable, name)
+
+	def getClass(self):
+		return _JavaClassReflection(type(self))
+
+
 class _DesktopBottomSheet:
 	"""BottomSheet facade rendered through the native plugin dialog surface."""
 
@@ -14760,7 +14789,7 @@ def install_modules():
 	components.Bulletin = _DesktopBulletin
 	components.MediaActionDrawable = _DesktopMediaActionDrawable
 	components.OutlineTextContainerView = _DesktopOutlineTextContainerView
-	components.RLottieDrawable = object
+	components.RLottieDrawable = _DesktopRLottieDrawable
 	components.UniversalAdapter = RecyclerView.Adapter
 	from exteragram_badges import install_modules as install_badge_modules
 	install_badge_modules(package)
