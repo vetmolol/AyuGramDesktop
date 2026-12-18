@@ -2317,6 +2317,12 @@ class _DesktopMessagesStorage:
 	def getMessagesInternal(self, message_ids, *args, **kwargs):
 		return self.getMessages(message_ids, *args, **kwargs)
 
+	def getMessage(self, message_id):
+		return self._messages.getMessage(message_id)
+
+	def getMessageById(self, message_id):
+		return self.getMessage(message_id)
+
 	def __getattr__(self, name):
 		if name.startswith("__"):
 			raise AttributeError(name)
