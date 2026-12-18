@@ -10202,8 +10202,9 @@ class _DesktopPythonPluginsEngine:
 			runtime = self._controller._runtime
 			if runtime is None:
 				raise RuntimeError("Python plugin engine is not active")
-			if delegate is not None:
-				raise NotImplementedError("Dependency installer delegates are unavailable")
+			# Dependency installation is handled synchronously by PluginRuntime.
+			# Android supplies a delegate for progress UI, while Desktop can still
+			# complete the same install contract without requiring that Java object.
 			runtime.load_plugin_from_file(
 				file_path, self._controller._registry, plugin_metadata)
 			result = None
@@ -10234,8 +10235,6 @@ class _DesktopElyxEngine:
 	def loadPluginFromFile(self, file_path, plugin_metadata=None, callback=None,
 			delegate=None):
 		try:
-			if delegate is not None:
-				raise NotImplementedError("Dependency installer delegates are unavailable")
 			runtime = self._controller._runtime
 			if runtime is None:
 				raise RuntimeError("Elyx plugin engine is not active")
