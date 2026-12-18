@@ -12142,11 +12142,26 @@ class _DesktopCursor:
 			self.position += 1
 		return self.position < len(self.rows)
 
+	def moveToPosition(self, position):
+		if isinstance(position, bool) or not isinstance(position, int):
+			raise TypeError("Cursor position must be an integer")
+		if position < 0 or position >= len(self.rows):
+			self.position = -1 if position < 0 else len(self.rows)
+			return False
+		self.position = position
+		return True
+
 	def getColumnIndex(self, name):
 		try:
 			return self.columns.index(name)
 		except ValueError:
 			return -1
+
+	def getColumnIndexOrThrow(self, name):
+		index = self.getColumnIndex(name)
+		if index < 0:
+			raise KeyError(name)
+		return index
 
 	def _value(self, index):
 		if self.position < 0 or self.position >= len(self.rows):
