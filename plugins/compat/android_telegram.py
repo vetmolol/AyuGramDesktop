@@ -10491,6 +10491,11 @@ class _DesktopPluginsController:
 		dialog.set_negative_button("Cancel")
 		return dialog.show()
 
+	def loadRepository(self, repository_url):
+		"""Load and validate an exteraGram HTTPS plugin catalog."""
+		from plugin_repositories import RepositoryIndex
+		return RepositoryIndex.load(repository_url)
+
 
 class _DesktopPlugin:
 	"""Metadata model exposed by exteraGram's PluginsController API."""

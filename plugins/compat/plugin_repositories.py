@@ -1,0 +1,143 @@
+"""Verified exteraGram Git repository catalog support for Desktop plugins."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import re
+import tempfile
+from dataclasses import dataclass
+from pathlib import Path
+from urllib.parse import urljoin, urlparse
+from urllib.request import Request, urlopen
+
+from metadata import inspect_source
+
+MAX_INDEX_BYTES = 1 * 1024 * 1024
+MAX_PLUGIN_BYTES = 10 * 1024 * 1024
+SUPPORTED_SCHEMA = 1
+_HEX = re.compile(r"^[0-9a-f]{64}$")
+_VERSION = re.compile(r"\d+")
+
+
+def _https_url(value: str) -> str:
+	if not isinstance(value, str) or not value:
+		raise TypeError("repository URL must be a non-empty string")
+	parsed = urlparse(value)
+	if parsed.scheme != "https" or not parsed.netloc:
+		raise ValueError("plugin repositories require an HTTPS URL")
+	return value
+
+
+def resolve_index_url(repository_url: str) -> str:
+	"""Resolve a repository or direct index URL to ``extera-plugins.json``."""
+	url = _https_url(repository_url).rstrip("/")
+	parsed = urlparse(url)
+	parts = [part for part in parsed.path.split("/") if part]
+	if parsed.netloc.casefold() == "github.com" and len(parts) >= 2:
+		owner, repo = parts[:2]
+		if len(parts) == 2:
+			return f"https://raw.githubusercontent.com/{owner}/{repo}/HEAD/extera-plugins.json"
+		if len(parts) >= 4 and parts[2] == "tree":
+			ref = parts[3]
+			if "/" in ref:
+				raise ValueError("GitHub repository refs containing '/' need a direct raw URL")
+			directory = "/".join(parts[4:])
+			name = f"{directory}/extera-plugins.json" if directory else "extera-plugins.json"
+			return f"https://raw.githubusercontent.com/{owner}/{repo}/{ref}/{name}"
+	if parsed.path.casefold().endswith(".json"):
+		return url
+	return urljoin(url + "/", "extera-plugins.json")
+
+
+def _read_https(url: str, limit: int) -> bytes:
+	request = Request(_https_url(url), headers={"User-Agent": "AyuGramDesktop-plugin-catalog/1"})
+	with urlopen(request, timeout=20) as response:
+		length = response.headers.get("Content-Length")
+		if length is not None and int(length) > limit:
+			raise ValueError("remote plugin resource exceeds its size limit")
+		data = response.read(limit + 1)
+	if len(data) > limit:
+		raise ValueError("remote plugin resource exceeds its size limit")
+	return data
+
+
+def version_key(version: str) -> tuple[int, ...]:
+	if not isinstance(version, str) or not version:
+		raise ValueError("plugin version must be a non-empty string")
+	parts = tuple(int(item) for item in _VERSION.findall(version))
+	return parts or (0,)
+
+
+@dataclass(frozen=True)
+class RepositoryPlugin:
+	data: dict
+
+	@property
+	def plugin_id(self): return self.data["id"]
+	@property
+	def version(self): return self.data["version"]
+
+
+class RepositoryIndex:
+	def __init__(self, source_url: str, data: dict):
+		self.source_url = resolve_index_url(source_url)
+		if not isinstance(data, dict) or data.get("schema") != SUPPORTED_SCHEMA:
+			raise ValueError("unsupported exteraGram repository schema")
+		if not isinstance(data.get("name"), str) or not data["name"]:
+			raise ValueError("repository name is required")
+		plugins = data.get("plugins")
+		if not isinstance(plugins, list):
+			raise ValueError("repository plugins must be a list")
+		seen = set()
+		validated = []
+		for item in plugins:
+			if not isinstance(item, dict):
+				raise ValueError("repository plugin entry must be an object")
+			for key in ("id", "name", "version", "file", "sha256", "size"):
+				if key not in item:
+					raise ValueError(f"repository plugin entry lacks {key}")
+			plugin_id = item["id"]
+			if not isinstance(plugin_id, str) or not re.fullmatch(
+				 r"[A-Za-z0-9][A-Za-z0-9._-]{1,127}", plugin_id):
+				raise ValueError("repository plugin ID is invalid")
+			if plugin_id in seen:
+				raise ValueError(f"duplicate repository plugin ID: {plugin_id}")
+			seen.add(plugin_id)
+			if not isinstance(item["file"], str) or not item["file"]:
+				raise ValueError("repository plugin file is invalid")
+			if not isinstance(item["size"], int) or isinstance(item["size"], bool) \
+				or not 0 < item["size"] <= MAX_PLUGIN_BYTES:
+				raise ValueError("repository plugin size is invalid")
+			if not isinstance(item["sha256"], str) or not _HEX.fullmatch(item["sha256"]):
+				raise ValueError("repository plugin SHA-256 is invalid")
+			version_key(item["version"])
+			validated.append(RepositoryPlugin(dict(item)))
+		self.data = dict(data)
+		self.plugins = tuple(validated)
+
+	@classmethod
+	def load(cls, repository_url: str) -> "RepositoryIndex":
+		index_url = resolve_index_url(repository_url)
+		data = json.loads(_read_https(index_url, MAX_INDEX_BYTES).decode("utf-8"))
+		return cls(index_url, data)
+
+	def plugin(self, plugin_id: str) -> RepositoryPlugin | None:
+		return next((item for item in self.plugins if item.plugin_id == plugin_id), None)
+
+	def plugin_url(self, plugin: RepositoryPlugin) -> str:
+		return _https_url(urljoin(self.source_url, plugin.data["file"]))
+
+	def download_verified(self, plugin: RepositoryPlugin) -> bytes:
+		data = _read_https(self.plugin_url(plugin), plugin.data["size"])
+		if len(data) != plugin.data["size"]:
+			raise ValueError("downloaded plugin size does not match repository index")
+		if hashlib.sha256(data).hexdigest() != plugin.data["sha256"]:
+			raise ValueError("downloaded plugin SHA-256 does not match repository index")
+		with tempfile.NamedTemporaryFile(suffix=".plugin") as temporary:
+			temporary.write(data); temporary.flush()
+			inspection = inspect_source(Path(temporary.name))
+		if inspection.metadata.get("id") != plugin.plugin_id \
+			or inspection.metadata.get("version") != plugin.version:
+			raise ValueError("downloaded plugin metadata does not match repository index")
+		return data
