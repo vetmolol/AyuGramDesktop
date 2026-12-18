@@ -35,6 +35,7 @@ SUPPORTED_ANDROID_SYMBOLS = {
 	"android.net": {"ConnectivityManager", "Network", "NetworkCapabilities", "NetworkInfo"},
 	"android.provider": {"DocumentsContract", "Settings"},
 	"android.content.res": {"AssetManager", "ColorStateList", "Configuration", "Resources"},
+	"android.content.pm": {"ActivityInfo", "ApplicationInfo", "PackageInfo", "PackageManager", "ResolveInfo"},
 	"android.graphics": {"Bitmap", "BitmapFactory", "Canvas", "Color", "Matrix", "Paint", "Path", "Point", "Rect", "RectF", "PorterDuff", "Typeface"},
 	"android.graphics.drawable": {"BitmapDrawable", "ColorDrawable", "Drawable", "GradientDrawable", "InsetDrawable", "LayerDrawable", "PaintDrawable", "RippleDrawable", "StateListDrawable"},
 	"android.text": {"Editable", "Html", "InputType", "SpannableString", "SpannableStringBuilder", "Spanned", "TextUtils", "TextWatcher"},

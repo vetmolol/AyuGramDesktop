@@ -4999,13 +4999,38 @@ class _DesktopFile:
 		return self.getAbsolutePath()
 
 
+class _DesktopApplicationInfo:
+	def __init__(self, packageName="org.telegram.messenger", sourceDir=None):
+		self.packageName = packageName
+		self.sourceDir = sourceDir
+		self.dataDir = os.path.expanduser("~/.ayugram")
+
+
+class _DesktopActivityInfo:
+	def __init__(self, packageName="org.telegram.messenger", name="DesktopActivity"):
+		self.packageName = packageName
+		self.name = name
+
+
+class _DesktopResolveInfo:
+	def __init__(self, activityInfo=None):
+		self.activityInfo = activityInfo or _DesktopActivityInfo()
+
+
+class _DesktopPackageInfo:
+	def __init__(self, packageName):
+		self.packageName = str(packageName)
+		self.requestedPermissions = []
+		self.applicationInfo = _DesktopApplicationInfo(self.packageName)
+
+
 class _DesktopPackageManager:
 	PERMISSION_GRANTED = 0
 	PERMISSION_DENIED = -1
 	GET_PERMISSIONS = 0x00001000
 	@staticmethod
 	def checkPermission(_permission, _package_name): return _DesktopPackageManager.PERMISSION_DENIED
-	def getPackageInfo(self, package_name, *_args): return SimpleNamespace(packageName=str(package_name), requestedPermissions=[])
+	def getPackageInfo(self, package_name, *_args): return _DesktopPackageInfo(package_name)
 	def hasSystemFeature(self, _feature): return False
 	def resolveActivity(self, intent, *_args):
 		if not isinstance(intent, _DesktopIntent):
@@ -5013,8 +5038,8 @@ class _DesktopPackageManager:
 		action = intent.getAction()
 		if action in {_DesktopIntent.ACTION_SEND, _DesktopIntent.ACTION_SEND_MULTIPLE,
 				_DesktopIntent.ACTION_SENDTO, _DesktopIntent.ACTION_CHOOSER}:
-			return SimpleNamespace(activityInfo=SimpleNamespace(
-				packageName="org.telegram.messenger", name="DesktopActivity"))
+			return _DesktopResolveInfo(_DesktopActivityInfo(
+				"org.telegram.messenger", "DesktopActivity"))
 		if action == _DesktopIntent.ACTION_VIEW:
 			url = intent.getDataString()
 			if not isinstance(url, str) or not url:
@@ -5024,13 +5049,13 @@ class _DesktopPackageManager:
 			except ValueError:
 				return None
 			if parsed.scheme.lower() in {"http", "https", "tg"} and parsed.netloc:
-				return SimpleNamespace(activityInfo=SimpleNamespace(
-					packageName="org.telegram.messenger", name="DesktopActivity"))
+				return _DesktopResolveInfo(_DesktopActivityInfo(
+					"org.telegram.messenger", "DesktopActivity"))
 			if parsed.scheme.lower() == "file" and parsed.netloc in ("", "localhost"):
 				path = urllib.request.url2pathname(urllib.parse.unquote(parsed.path))
 				if path and os.path.isfile(path):
-					return SimpleNamespace(activityInfo=SimpleNamespace(
-						packageName="org.telegram.messenger", name="DesktopActivity"))
+					return _DesktopResolveInfo(_DesktopActivityInfo(
+						"org.telegram.messenger", "DesktopActivity"))
 		return None
 
 
@@ -13982,7 +14007,10 @@ def install_modules():
 	android_content = android.content
 	android_content.pm = android_pm
 	android_pm.PackageManager = _DesktopPackageManager
-	android_pm.ApplicationInfo = SimpleNamespace
+	android_pm.ApplicationInfo = _DesktopApplicationInfo
+	android_pm.ActivityInfo = _DesktopActivityInfo
+	android_pm.ResolveInfo = _DesktopResolveInfo
+	android_pm.PackageInfo = _DesktopPackageInfo
 	android_content.ClipDescription = _DesktopClipDescription
 	android_content.IntentFilter = _DesktopIntentFilter
 	android_content.ComponentName = _DesktopComponentName
