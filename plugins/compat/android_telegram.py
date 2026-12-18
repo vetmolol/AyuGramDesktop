@@ -5190,6 +5190,19 @@ class _AndroidContext:
 			if not isinstance(target, _DesktopIntent):
 				raise ValueError("ACTION_CHOOSER requires EXTRA_INTENT")
 			return self.startActivity(target, options)
+		if intent.getAction() == _DesktopIntent.ACTION_SEND_MULTIPLE:
+			streams = intent.getParcelableArrayListExtra(_DesktopIntent.EXTRA_STREAM)
+			if not isinstance(streams, list) or not streams:
+				raise ValueError("ACTION_SEND_MULTIPLE requires EXTRA_STREAM files")
+			text = intent.getCharSequenceExtra(_DesktopIntent.EXTRA_TEXT)
+			for stream in streams:
+				child = _DesktopIntent(_DesktopIntent.ACTION_SEND)
+				child.setType(intent.getType()).putExtra(
+					_DesktopIntent.EXTRA_STREAM, stream)
+				if isinstance(text, str):
+					child.putExtra(_DesktopIntent.EXTRA_TEXT, text)
+				self.startActivity(child, options)
+			return None
 		if intent.getAction() == _DesktopIntent.ACTION_SEND:
 			text = intent.getCharSequenceExtra(_DesktopIntent.EXTRA_TEXT)
 			from desktop_effects import emit_effect
@@ -11704,6 +11717,7 @@ class _DesktopClipboard:
 class _DesktopIntent:
 	ACTION_VIEW = "android.intent.action.VIEW"
 	ACTION_SEND = "android.intent.action.SEND"
+	ACTION_SEND_MULTIPLE = "android.intent.action.SEND_MULTIPLE"
 	ACTION_SENDTO = "android.intent.action.SENDTO"
 	ACTION_CHOOSER = "android.intent.action.CHOOSER"
 	FLAG_ACTIVITY_NEW_TASK = 0x10000000
@@ -11871,6 +11885,10 @@ class _DesktopIntent:
 
 	def getParcelableExtra(self, key, *_args):
 		return self.extras.get(key)
+
+	def getParcelableArrayListExtra(self, key, *_args):
+		value = self.extras.get(key)
+		return list(value) if isinstance(value, (list, tuple)) else None
 
 	def hasExtra(self, key):
 		return self.extras.containsKey(key)
