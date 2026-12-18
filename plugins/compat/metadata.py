@@ -30,12 +30,12 @@ ALIASES = {f"__{name}__": name for name in FIELDS}
 SUPPORTED_IMPORTS = ("com.exteragram.messenger.plugins",)
 SUPPORTED_ANDROID_SYMBOLS = {
 	"android.app": {"Activity", "Application", "Dialog", "Service", "Notification", "NotificationChannel", "NotificationManager", "PendingIntent", "Fragment", "FragmentManager", "FragmentTransaction"},
-	"android.media": {"MediaCodecList", "MediaCodec", "MediaFormat", "MediaCodecInfo", "MediaPlayer", "MediaMetadataRetriever"},
-	"android.content": {"BroadcastReceiver", "ClipData", "ClipDescription", "Context", "Intent", "IntentFilter", "ServiceConnection"},
+	"android.media": {"AudioManager", "MediaCodecList", "MediaCodec", "MediaFormat", "MediaCodecInfo", "MediaPlayer", "MediaMetadataRetriever"},
+	"android.content": {"BroadcastReceiver", "ClipboardManager", "ClipData", "ClipDescription", "Context", "Intent", "IntentFilter", "ServiceConnection"},
 	"android.net": {"ConnectivityManager", "Network", "NetworkCapabilities", "NetworkInfo"},
 	"android.content.res": {"ColorStateList"},
 	"androidx.core.content": {"FileProvider"},
-	"android.view": {"View", "Gravity", "MotionEvent"},
+	"android.view": {"View", "Gravity", "MotionEvent", "WindowManager"},
 	"android.widget": {"AdapterView", "ArrayAdapter", "Button", "CheckBox", "CompoundButton", "EditText", "FrameLayout", "HorizontalScrollView", "ImageButton", "ImageView", "LinearLayout", "ListView", "ProgressBar", "RadioButton", "ScrollView", "SeekBar", "Space", "Spinner", "Switch", "TextView", "Toast", "VideoView"},
 	"androidx.core.widget": {"NestedScrollView"},
 	"com.exteragram.messenger.api.dto": {"BadgeDTO"},
@@ -50,8 +50,11 @@ SUPPORTED_PACKAGE_FAMILIES = {
 SUPPORTED_ANDROID_CLASSES = {
 	"org.telegram.ui.Adapters.MentionsAdapter",
 	"android.os.Bundle",
+	"android.os.Binder",
 	"android.os.Handler",
+	"android.os.Parcelable",
 	"android.os.ParcelFileDescriptor",
+	"android.os.Process",
 	"android.os.Message",
 	"android.os.Looper",
 	"android.os.SystemClock",
