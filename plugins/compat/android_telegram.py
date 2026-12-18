@@ -29,6 +29,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from windows_dns_sd import WindowsDnsSd
+from xposed import MethodReference
 
 from client_utils import (get_account_context, get_hook_account,
 	get_peer_context, get_selected_account)
@@ -12865,6 +12866,19 @@ class _DesktopFileInputStream(_DesktopHttpInputStream):
 		super().__init__(open(os.fspath(path), "rb"))
 
 
+class _DesktopByteArrayInputStream(_DesktopHttpInputStream):
+	def __init__(self, data, offset=0, length=None):
+		value = bytes(data)
+		if offset < 0 or offset > len(value):
+			raise ValueError("ByteArrayInputStream offset is out of bounds")
+		if length is None:
+			length = len(value) - offset
+		if length < 0 or offset + length > len(value):
+			raise ValueError("ByteArrayInputStream length is out of bounds")
+		import io as _io
+		super().__init__(_io.BytesIO(value[offset:offset + length]))
+
+
 class _DesktopByteArrayOutputStream:
 	"""In-memory java.io.ByteArrayOutputStream used by export plugins."""
 
@@ -14157,7 +14171,17 @@ def install_modules():
 	java_io.File = _DesktopFile
 	java_io.FileInputStream = _DesktopFileInputStream
 	java_io.FileOutputStream = _DesktopFileOutputStream
+	java_io.ByteArrayInputStream = _DesktopByteArrayInputStream
 	java_io.ByteArrayOutputStream = _DesktopByteArrayOutputStream
+	java_reflect.Member = MethodReference
+	java_reflect.Method = MethodReference
+	java_lang_ref = package("java.lang.ref")
+	java_lang.ref = java_lang_ref
+	class _DesktopWeakReference:
+		def __init__(self, value): self._reference = weakref.ref(value)
+		def get(self): return self._reference()
+		def clear(self): self._reference = lambda: None
+	java_lang_ref.WeakReference = _DesktopWeakReference
 	java_net = package("java.net")
 	java.net = java_net
 	java_net.URL = _DesktopUrl
@@ -14606,7 +14630,7 @@ def install_modules():
 	return ("org", "org.telegram", "org.telegram.messenger", "org.telegram.tgnet",
 		"org.telegram.ui", "org.telegram.ui.Adapters", "org.telegram.ui.Stories",
 		"org.telegram.ui.Stories.recorder", "org.telegram.ui.ActionBar", "java", "java.lang",
-		"java.util", "java.io", "java.net",
+		"java.lang.ref", "java.lang.reflect", "java.util", "java.io", "java.net",
 		"java.chaquopy", "java.chaquopy.dynamic_proxy", "java.nio",
 		"android", "android.app", "android.content.pm", "android.graphics", "android.graphics.drawable",
 		"android.media", "android.os",
