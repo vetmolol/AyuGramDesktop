@@ -5308,6 +5308,7 @@ class _AndroidContext:
 	CLIPBOARD_SERVICE = "clipboard"
 	NSD_SERVICE = "servicediscovery"
 	WINDOW_SERVICE = "window"
+	INPUT_METHOD_SERVICE = "input_method"
 	NOTIFICATION_SERVICE = "notification"
 	AUDIO_SERVICE = "audio"
 	LOCATION_SERVICE = "location"
@@ -5638,6 +5639,8 @@ class _AndroidContext:
 			return NsdManager.getInstance()
 		if name == self.WINDOW_SERVICE:
 			return _DesktopWindowManager()
+		if name == self.INPUT_METHOD_SERVICE:
+			return _DesktopInputMethodManager()
 		if name == self.AUDIO_SERVICE:
 			return _DesktopAudioManager()
 		if name == self.NOTIFICATION_SERVICE:
