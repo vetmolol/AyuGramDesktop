@@ -7553,6 +7553,9 @@ class _DesktopClassProxy:
 			def proxy(self, *call_args, _name=name, _original=original):
 				if callable(handler):
 					return handler(self, _name, list(call_args))
+				run = getattr(handler, "run", None)
+				if callable(run):
+					return run(self, _name, list(call_args))
 				method = getattr(handler, "invoke", None)
 				if callable(method):
 					return method(self, _name, list(call_args))
