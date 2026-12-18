@@ -472,6 +472,9 @@ class NotificationCenterDelegate:
 	"""Python callback base matching Telegram's notification delegate."""
 
 	def didReceivedNotification(self, id, account, args):
+		return self.didReceiveNotification(id, account, args)
+
+	def didReceiveNotification(self, id, account, args):
 		pass
 
 

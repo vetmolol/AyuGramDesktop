@@ -39,6 +39,9 @@ class NotificationCenterDelegate:
 	def didReceivedNotification(self, id, account, args):
 		pass
 
+	def didReceiveNotification(self, id, account, args):
+		return self.didReceivedNotification(id, account, args)
+
 
 @contextmanager
 def account_scope(account):
