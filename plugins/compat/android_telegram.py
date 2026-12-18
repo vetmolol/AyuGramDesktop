@@ -7896,6 +7896,11 @@ class _DesktopBottomSheet:
 class _DesktopShareAlert(_DesktopBottomSheet):
 	"""ShareAlert constructor and delegate surface used by export plugins."""
 
+	class ShareAlertDelegate:
+		@classmethod
+		def getClass(cls):
+			return _JavaClassReflection(cls)
+
 	def __init__(self, context=None, *args):
 		super().__init__(context, *args)
 		self._delegate = None
@@ -7903,6 +7908,51 @@ class _DesktopShareAlert(_DesktopBottomSheet):
 	def setDelegate(self, delegate):
 		self._delegate = delegate
 		return self
+
+
+class _DesktopDialogsActivity(DesktopFragment):
+	class DialogsActivityDelegate:
+		@classmethod
+		def getClass(cls):
+			return _JavaClassReflection(cls)
+
+	def __init__(self, bundle=None, account=0):
+		super().__init__(account)
+		self.bundle = bundle
+		self._delegate = None
+
+	def setDelegate(self, delegate):
+		self._delegate = delegate
+		return self
+
+	def getParentActivity(self):
+		return _AndroidContext()
+
+
+class _DesktopActionBarMenuItem:
+	class Item:
+		@classmethod
+		def getClass(cls):
+			return _JavaClassReflection(cls)
+
+		@staticmethod
+		def asSubItem(item_id, icon_id, drawable, title, enabled=True, with_divider=False):
+			return SimpleNamespace(id=int(item_id), icon=int(icon_id), title=str(title),
+				enabled=bool(enabled), withDivider=bool(with_divider))
+
+
+class _DesktopBaseCell:
+	pass
+
+
+class _DesktopChatActivityEnterView(View):
+	def setText(self, text, _parse=True):
+		self.text = str(text)
+		return self
+
+
+class _DesktopEditTextCaption(EditText):
+	pass
 
 
 class _DesktopGiftSheet:
@@ -14494,15 +14544,19 @@ def install_modules():
 	telegram.ui = ui
 	ui.Adapters = adapters
 	adapters.MentionsAdapter = _DesktopMentionsAdapter
+	ui.DialogsActivity = _DesktopDialogsActivity
 	ui.Stories = stories
 	stories.recorder = stories_recorder
 	stories_recorder.ButtonWithCounterView = _DesktopButtonWithCounterView
 	ui.ActionBar = actionbar
+	actionbar.ActionBarMenuItem = _DesktopActionBarMenuItem
 	ui.Cells = cells
 	cells.DialogCell = _DesktopDialogCell
 	cells.ChatMessageCell = _DesktopChatMessageCell
 	cells.TextCheckCell = TextCheckCell
 	cells.TextSettingsCell = TextSettingsCell
+	cells.BaseCell = _DesktopBaseCell
+	cells.BaseCell.RippleDrawableSafe = _AndroidDrawable.RippleDrawable
 	ui.Components = components
 	components.RecyclerListView = _DesktopRecyclerListView
 	components.Premium = premium
@@ -14520,6 +14574,8 @@ def install_modules():
 	components.EditTextBoldCursor = EditText
 	components.RLottieImageView = _DesktopRlottieImageView
 	components.ShareAlert = _DesktopShareAlert
+	components.ChatActivityEnterView = _DesktopChatActivityEnterView
+	components.EditTextCaption = _DesktopEditTextCaption
 	premium.StarParticlesView = _DesktopStarParticlesView
 	gifts.GiftSheet = _DesktopGiftSheet
 	messenger.ChatObject = ChatObject
