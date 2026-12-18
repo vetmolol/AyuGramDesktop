@@ -9711,13 +9711,29 @@ class _DesktopNotificationManager:
 class _DesktopPendingIntent:
 	FLAG_UPDATE_CURRENT = 0x08000000
 	FLAG_IMMUTABLE = 0x04000000
+	FLAG_CANCEL_CURRENT = 0x10000000
+	FLAG_ONE_SHOT = 0x40000000
+	def __init__(self, context=None, intent=None, kind="activity"):
+		self.context = context
+		self.intent = intent
+		self.kind = kind
 	@classmethod
-	def getActivity(cls, *_args): return cls()
+	def getActivity(cls, context, _request_code, intent, _flags=0):
+		return cls(context, intent, "activity")
 	@classmethod
-	def getService(cls, *_args): return cls()
+	def getService(cls, context, _request_code, intent, _flags=0):
+		return cls(context, intent, "service")
 	@classmethod
-	def getBroadcast(cls, *_args): return cls()
-	def send(self): return None
+	def getBroadcast(cls, context, _request_code, intent, _flags=0):
+		return cls(context, intent, "broadcast")
+	def send(self):
+		if self.context is None or self.intent is None:
+			return None
+		if self.kind == "broadcast":
+			return self.context.sendBroadcast(self.intent)
+		if self.kind == "service":
+			return self.context.startService(self.intent)
+		return self.context.startActivity(self.intent)
 
 
 class _DesktopRecyclerListView:
