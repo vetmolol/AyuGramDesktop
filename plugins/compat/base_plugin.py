@@ -85,6 +85,11 @@ class IntentHookType(Enum):
 class XposedHook(ABC):
 	"""Marker type matching exteraGram's Android method-hook API."""
 
+	@classmethod
+	def getClass(cls):
+		from android_telegram import _JavaClassReflection
+		return _JavaClassReflection(cls)
+
 
 class MethodHook(XposedHook):
 	def before_hooked_method(self, param):
