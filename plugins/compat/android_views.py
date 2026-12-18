@@ -395,6 +395,14 @@ class View:
 					("gravities", drawable.gravities)):
 				if values:
 					result[key] = {str(index): value for index, value in values.items()}
+		elif drawable.__class__.__name__ == "InsetDrawable":
+			result["insets"] = list(drawable.insets)
+			result["content"] = View._drawable_descriptor(drawable.drawable)
+		elif drawable.__class__.__name__ == "StateListDrawable":
+			result["states"] = [
+				{"state_set": list(state_set),
+				 "drawable": View._drawable_descriptor(content)}
+				for state_set, content in drawable.states]
 		return result
 
 	def onMeasure(self, width_measure_spec, height_measure_spec):
