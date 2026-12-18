@@ -2979,8 +2979,9 @@ class _ReplyInlineMarkup:
 
 
 class _SendMessageAction:
-	def __init__(self, kind):
+	def __init__(self, kind, progress=0):
 		self.kind = kind
+		self.progress = int(progress)
 
 
 class _SendMessage(TLRequest):
@@ -11650,6 +11651,19 @@ def install_modules():
 		TL_messages_sendMessage=_SendMessage,
 		TL_sendMessageTypingAction=lambda: _SendMessageAction("typing"),
 		TL_sendMessageCancelAction=lambda: _SendMessageAction("cancel"),
+		TL_sendMessageRecordVideoAction=lambda: _SendMessageAction("record_video"),
+		TL_sendMessageUploadVideoAction=lambda progress=0: _SendMessageAction("upload_video", progress),
+		TL_sendMessageRecordAudioAction=lambda: _SendMessageAction("record_audio"),
+		TL_sendMessageUploadAudioAction=lambda progress=0: _SendMessageAction("upload_audio", progress),
+		TL_sendMessageUploadPhotoAction=lambda progress=0: _SendMessageAction("upload_photo", progress),
+		TL_sendMessageUploadDocumentAction=lambda progress=0: _SendMessageAction("upload_document", progress),
+		TL_sendMessageGeoLocationAction=lambda: _SendMessageAction("geo_location"),
+		TL_sendMessageChooseContactAction=lambda: _SendMessageAction("choose_contact"),
+		TL_sendMessageGamePlayAction=lambda: _SendMessageAction("game_play"),
+		TL_sendMessageRecordRoundAction=lambda: _SendMessageAction("record_round"),
+		TL_sendMessageUploadRoundAction=lambda progress=0: _SendMessageAction("upload_round", progress),
+		TL_sendMessageHistoryImportAction=lambda progress=0: _SendMessageAction("history_import", progress),
+		TL_sendMessageChooseStickerAction=lambda: _SendMessageAction("choose_sticker"),
 		TL_messages_sendMedia=_SendMedia,
 		TL_messages_sendMultiMedia=_SendMultiMedia,
 		TL_inputPhoto=_InputPhoto,

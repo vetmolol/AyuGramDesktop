@@ -2568,17 +2568,35 @@ void ApplyRpcRequestEffect(Worker *worker, const QJsonObject &effect) {
 		const auto accessHash = peer.value(QStringLiteral("access_hash"))
 			.toString().toLongLong(&hashValid);
 		const auto actionKind = params.value(QStringLiteral("action")).toString();
+		const auto progressValue = params.value(QStringLiteral("progress"));
+		const auto progress = progressValue.isUndefined()
+			? std::optional<qint64>(0)
+			: SafeJsonInteger(progressValue);
 		const auto topicValue = params.value(QStringLiteral("top_msg_id"));
 		const auto topicId = topicValue.isUndefined()
 			? std::optional<qint64>(0)
 			: SafeJsonInteger(topicValue);
-		if (!peerId || *peerId <= 0 || !hashValid || !topicId
+		if (!peerId || *peerId <= 0 || !hashValid || !topicId || !progress
 			|| *topicId < 0 || *topicId > INT_MAX
+			|| *progress < 0 || *progress > 100
 			|| (kind != QStringLiteral("user")
 				&& kind != QStringLiteral("chat")
 				&& kind != QStringLiteral("channel"))
 			|| (actionKind != QStringLiteral("typing")
-				&& actionKind != QStringLiteral("cancel"))) {
+				&& actionKind != QStringLiteral("cancel")
+				&& actionKind != QStringLiteral("record_video")
+				&& actionKind != QStringLiteral("upload_video")
+				&& actionKind != QStringLiteral("record_audio")
+				&& actionKind != QStringLiteral("upload_audio")
+				&& actionKind != QStringLiteral("upload_photo")
+				&& actionKind != QStringLiteral("upload_document")
+				&& actionKind != QStringLiteral("geo_location")
+				&& actionKind != QStringLiteral("choose_contact")
+				&& actionKind != QStringLiteral("game_play")
+				&& actionKind != QStringLiteral("record_round")
+				&& actionKind != QStringLiteral("upload_round")
+				&& actionKind != QStringLiteral("history_import")
+				&& actionKind != QStringLiteral("choose_sticker"))) {
 			complete({}, QStringLiteral("SET_TYPING_PARAMS_INVALID"));
 			return;
 		}
@@ -2591,9 +2609,39 @@ void ApplyRpcRequestEffect(Worker *worker, const QJsonObject &effect) {
 		if (*topicId) {
 			flags |= MTPmessages_SetTyping::Flag::f_top_msg_id;
 		}
-		const auto action = actionKind == QStringLiteral("cancel")
-			? MTP_sendMessageCancelAction()
-			: MTP_sendMessageTypingAction();
+		const auto progressValueMtp = MTP_int(int(*progress));
+		const auto action = [&]() -> MTPsendMessageAction {
+			if (actionKind == QStringLiteral("typing")) {
+				return MTP_sendMessageTypingAction();
+			} else if (actionKind == QStringLiteral("cancel")) {
+				return MTP_sendMessageCancelAction();
+			} else if (actionKind == QStringLiteral("record_video")) {
+				return MTP_sendMessageRecordVideoAction();
+			} else if (actionKind == QStringLiteral("upload_video")) {
+				return MTP_sendMessageUploadVideoAction(progressValueMtp);
+			} else if (actionKind == QStringLiteral("record_audio")) {
+				return MTP_sendMessageRecordAudioAction();
+			} else if (actionKind == QStringLiteral("upload_audio")) {
+				return MTP_sendMessageUploadAudioAction(progressValueMtp);
+			} else if (actionKind == QStringLiteral("upload_photo")) {
+				return MTP_sendMessageUploadPhotoAction(progressValueMtp);
+			} else if (actionKind == QStringLiteral("upload_document")) {
+				return MTP_sendMessageUploadDocumentAction(progressValueMtp);
+			} else if (actionKind == QStringLiteral("geo_location")) {
+				return MTP_sendMessageGeoLocationAction();
+			} else if (actionKind == QStringLiteral("choose_contact")) {
+				return MTP_sendMessageChooseContactAction();
+			} else if (actionKind == QStringLiteral("game_play")) {
+				return MTP_sendMessageGamePlayAction();
+			} else if (actionKind == QStringLiteral("record_round")) {
+				return MTP_sendMessageRecordRoundAction();
+			} else if (actionKind == QStringLiteral("upload_round")) {
+				return MTP_sendMessageUploadRoundAction(progressValueMtp);
+			} else if (actionKind == QStringLiteral("history_import")) {
+				return MTP_sendMessageHistoryImportAction(progressValueMtp);
+			}
+			return MTP_sendMessageChooseStickerAction();
+		}();
 		session->api().request(MTPmessages_SetTyping(
 			MTP_flags(flags), peerInput, MTP_int(int(*topicId)), action
 		)).done([complete](const MTPBool &result) {

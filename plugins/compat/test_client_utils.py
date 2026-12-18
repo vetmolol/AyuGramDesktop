@@ -34,6 +34,70 @@ class ClientUtilsTests(unittest.TestCase):
                     "access_hash": "123456"},
                 "action": action_name, "top_msg_id": 45})
 
+    def test_set_typing_request_serializes_all_supported_progress_actions(self):
+        from android_telegram import install_modules
+        from client_utils import send_request
+        from unittest.mock import patch
+        install_modules()
+        from org.telegram.tgnet import TLRPC
+
+        factories = (
+            (TLRPC.TL_sendMessageUploadVideoAction, "upload_video"),
+            (TLRPC.TL_sendMessageUploadAudioAction, "upload_audio"),
+            (TLRPC.TL_sendMessageUploadPhotoAction, "upload_photo"),
+            (TLRPC.TL_sendMessageUploadDocumentAction, "upload_document"),
+            (TLRPC.TL_sendMessageUploadRoundAction, "upload_round"),
+            (TLRPC.TL_sendMessageHistoryImportAction, "history_import"),
+        )
+        for action_factory, action_name in factories:
+            request = TLRPC.TL_messages_setTyping()
+            request.peer = TLRPC.TL_inputPeerUser(55, 987654)
+            request.action = action_factory(63)
+            with patch("plugin_settings._plugin", return_value=None):
+                with collect_effects() as effects:
+                    send_request(request, lambda _response, _error: None,
+                        account=2)
+            self.assertEqual(effects[0]["params"]["action"], action_name)
+            self.assertEqual(effects[0]["params"]["progress"], 63)
+
+    def test_set_typing_request_serializes_other_standard_actions(self):
+        from android_telegram import install_modules
+        from client_utils import send_request
+        from unittest.mock import patch
+        install_modules()
+        from org.telegram.tgnet import TLRPC
+
+        factories = (
+            (TLRPC.TL_sendMessageRecordVideoAction, "record_video"),
+            (TLRPC.TL_sendMessageRecordAudioAction, "record_audio"),
+            (TLRPC.TL_sendMessageGeoLocationAction, "geo_location"),
+            (TLRPC.TL_sendMessageChooseContactAction, "choose_contact"),
+            (TLRPC.TL_sendMessageGamePlayAction, "game_play"),
+            (TLRPC.TL_sendMessageRecordRoundAction, "record_round"),
+            (TLRPC.TL_sendMessageChooseStickerAction, "choose_sticker"),
+        )
+        for action_factory, action_name in factories:
+            request = TLRPC.TL_messages_setTyping()
+            request.peer = TLRPC.TL_inputPeerUser(55, 987654)
+            request.action = action_factory()
+            with patch("plugin_settings._plugin", return_value=None):
+                with collect_effects() as effects:
+                    send_request(request, lambda _response, _error: None,
+                        account=2)
+            self.assertEqual(effects[0]["params"]["action"], action_name)
+            self.assertNotIn("progress", effects[0]["params"])
+
+    def test_set_typing_request_rejects_invalid_progress(self):
+        from android_telegram import install_modules
+        from client_utils import send_request
+        install_modules()
+        from org.telegram.tgnet import TLRPC
+        request = TLRPC.TL_messages_setTyping()
+        request.peer = TLRPC.TL_inputPeerUser(55, 987654)
+        request.action = TLRPC.TL_sendMessageUploadPhotoAction(101)
+        with self.assertRaisesRegex(ValueError, "progress"):
+            send_request(request, lambda _response, _error: None, account=2)
+
     def test_edit_message_request_serializes_peer_text_and_entities(self):
         from android_telegram import install_modules
         from client_utils import send_request

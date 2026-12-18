@@ -753,13 +753,24 @@ def send_request(request, callback, *, account=None):
 			"messages.setTyping")
 		action = getattr(request, "action", None)
 		action_kind = getattr(action, "kind", None)
-		if action_kind not in {"typing", "cancel"}:
-			raise ValueError("messages.setTyping supports typing and cancel actions")
+		progress_actions = {"upload_video", "upload_audio", "upload_photo",
+			"upload_document", "upload_round", "history_import"}
+		plain_actions = {"typing", "cancel", "record_video", "record_audio",
+			"geo_location", "choose_contact", "game_play", "record_round",
+			"choose_sticker"}
+		if action_kind not in progress_actions | plain_actions:
+			raise ValueError("messages.setTyping action is unsupported")
+		progress = getattr(action, "progress", 0)
+		if (isinstance(progress, bool) or not isinstance(progress, int)
+				or not 0 <= progress <= 100):
+			raise ValueError("messages.setTyping progress must be between 0 and 100")
 		top_msg_id = getattr(request, "top_msg_id", 0)
 		if (isinstance(top_msg_id, bool) or not isinstance(top_msg_id, int)
 				or not 0 <= top_msg_id <= 2147483647):
 			raise ValueError("messages.setTyping top_msg_id is invalid")
 		params = {"peer": peer, "action": action_kind}
+		if action_kind in progress_actions:
+			params["progress"] = progress
 		if top_msg_id:
 			params["top_msg_id"] = top_msg_id
 	elif request.method == "channels.getMessages":
