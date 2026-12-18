@@ -62,6 +62,7 @@ SUPPORTED_ANDROID_CLASSES = {
 	"android.os.Looper",
 	"android.os.SystemClock",
 	"android.os.Build",
+	"android.os.Environment",
 	"android.media.MediaMetadataRetriever",
 	"android.util.Log",
 	"android.util.Base64",
@@ -71,6 +72,7 @@ SUPPORTED_ANDROID_CLASSES = {
 	"android.util.DisplayMetrics",
 	"android.util.SparseArray",
 	"android.util.LongSparseArray",
+	"android.provider.DocumentsContract",
 }
 SUPPORTED_HOOK_TARGETS = {
 	"org.telegram.messenger.LocaleController",
