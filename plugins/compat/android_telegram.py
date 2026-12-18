@@ -15080,7 +15080,18 @@ def install_modules():
 	exteragram_plugins.PluginsController = _DesktopPluginsController
 	exteragram_plugins.PythonPluginsEngine = _DesktopPythonPluginsEngine
 	exteragram_plugins.PluginsConstants = SimpleNamespace(
-		PYTHON="python", Settings=SimpleNamespace(TYPE_HEADER="header"))
+		PYTHON="python",
+		Settings=SimpleNamespace(TYPE_HEADER="header"),
+		HookFilterTypes=SimpleNamespace(
+			RESULT_IS_NULL="result_is_null", RESULT_IS_TRUE="result_is_true",
+			RESULT_IS_FALSE="result_is_false", RESULT_NOT_NULL="result_not_null",
+			RESULT_IS_INSTANCE_OF="result_is_instance_of", RESULT_EQUAL="result_equal",
+			RESULT_NOT_EQUAL="result_not_equal", ARGUMENT_IS_NULL="argument_is_null",
+			ARGUMENT_IS_TRUE="argument_is_true", ARGUMENT_IS_FALSE="argument_is_false",
+			ARGUMENT_NOT_NULL="argument_not_null",
+			ARGUMENT_IS_INSTANCE_OF="argument_is_instance_of",
+			ARGUMENT_EQUAL="argument_equal", ARGUMENT_NOT_EQUAL="argument_not_equal",
+			CONDITION="condition", OR="or"))
 	exteragram_models.CustomSetting = SimpleNamespace(
 	Factory=_DesktopCustomSettingFactory)
 	exteragram_models.HeaderSetting = _DesktopHeaderSetting
