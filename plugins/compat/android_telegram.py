@@ -2661,6 +2661,12 @@ class LaunchActivity:
 
 
 class _DesktopTheme:
+	class ResourcesProvider:
+		@classmethod
+		def getClass(cls):
+			return _JavaClassReflection(cls)
+
+
 	_colors = {
 		"key_windowBackgroundWhite": 0xFFFFFFFF,
 		"key_windowBackgroundWhiteBlackText": 0xFF202124,
@@ -14395,6 +14401,10 @@ def install_modules():
 	)
 	class _DesktopMessageObject(DesktopMessage):
 		"""Message proxy accepting Desktop data and Android's common ctor."""
+
+		@classmethod
+		def getClass(cls):
+			return _JavaClassReflection(cls)
 
 		def __init__(self, *args):
 			if len(args) == 1:
