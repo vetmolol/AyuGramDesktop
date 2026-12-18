@@ -12002,6 +12002,7 @@ class _DesktopIntent:
 		self.package = None
 		self.component = None
 		self.clip_data = None
+		self.selector = None
 		self.extras = _AndroidBundle()
 
 	def setData(self, uri):
@@ -12069,6 +12070,15 @@ class _DesktopIntent:
 	def getComponent(self):
 		return self.component
 
+	def setSelector(self, selector):
+		if selector is not None and not isinstance(selector, _DesktopIntent):
+			raise TypeError("Intent selector must be an Intent or None")
+		self.selector = selector
+		return self
+
+	def getSelector(self):
+		return self.selector
+
 	def resolveActivity(self, package_manager):
 		if package_manager is None or not callable(getattr(package_manager, "resolveActivity", None)):
 			return None
@@ -12108,6 +12118,19 @@ class _DesktopIntent:
 		self.extras.put(key, value)
 		return self
 
+	def putExtras(self, extras):
+		if extras is None:
+			return self
+		if not hasattr(extras, "items"):
+			raise TypeError("Intent extras must be a Bundle")
+		for key, value in extras.items():
+			self.extras.put(key, value)
+		return self
+
+	def replaceExtras(self, extras):
+		self.extras = _AndroidBundle()
+		return self.putExtras(extras)
+
 	def getStringExtra(self, key):
 		value = self.extras.get(key)
 		return value if isinstance(value, str) else None
@@ -12145,6 +12168,15 @@ class _DesktopIntent:
 		value = self.extras.get(key)
 		return list(value) if isinstance(value, (list, tuple)) else None
 
+	def getStringArrayListExtra(self, key):
+		value = self.extras.get(key)
+		if not isinstance(value, (list, tuple)) or not all(isinstance(item, str) for item in value):
+			return None
+		return list(value)
+
+	def getSerializableExtra(self, key, *_args):
+		return self.extras.get(key)
+
 	def hasExtra(self, key):
 		return self.extras.containsKey(key)
 
@@ -12154,6 +12186,25 @@ class _DesktopIntent:
 
 	def getExtras(self):
 		return self.extras if self.extras else None
+
+	def clone(self):
+		copy = _DesktopIntent(self.action, self.data)
+		copy.type = self.type
+		copy.flags = self.flags
+		copy.categories = set(self.categories)
+		copy.package = self.package
+		copy.component = self.component
+		copy.clip_data = self.clip_data
+		copy.selector = self.selector
+		copy.extras = _AndroidBundle(self.extras)
+		return copy
+
+	def filterEquals(self, other):
+		return isinstance(other, _DesktopIntent) and (
+			self.action, self.data, self.type, self.categories,
+			self.package, self.component) == (
+			other.action, other.data, other.type, other.categories,
+			other.package, other.component)
 
 	def putExtras(self, extras):
 		if not isinstance(extras, dict):
