@@ -44,7 +44,7 @@ class LogUtilsTests(unittest.TestCase):
 				self.reads += 1
 				raise AssertionError("must not run")
 		sample = Sample()
-		text = dump(sample)
+		text = dump(obj=sample)
 		self.assertIn("value = 7", text)
 		self.assertNotIn("dangerous", text)
 		self.assertEqual(sample.reads, 0)
@@ -72,6 +72,16 @@ class LogUtilsTests(unittest.TestCase):
 		self.assertEqual(logger.effective_level, LogLevel.VERBOSE)
 		with self.assertRaises(ValueError):
 			logger.level = "not-a-level"
+
+	def test_sdk_show_location_option_and_stacklevel(self):
+		root = Logger("plugin.test_no_location", show_location=False)
+		child = root.child("child")
+		records = []
+		child.add_handler(records.append)
+		child.info("message", stacklevel=4)
+		self.assertEqual(len(records), 1)
+		self.assertIsNone(records[0].location)
+		self.assertEqual(records[0].text, "INFO plugin.test_no_location.child: message")
 
 	def test_sdk_numeric_levels_keep_their_order_at_the_logging_boundary(self):
 		logger = Logger("plugin.test_sdk_numeric_levels")

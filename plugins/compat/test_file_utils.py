@@ -35,17 +35,17 @@ class FileUtilsTests(unittest.TestCase):
 			Path(self.temp.name) / "plugins")
 		self.assertEqual(Path(file_utils.get_cache_dir()),
 			Path(self.temp.name) / "cache")
-		self.assertTrue(file_utils.ensure_dir_exists(file_utils.get_plugins_dir()))
+		self.assertTrue(file_utils.ensure_dir_exists(dir_path=file_utils.get_plugins_dir()))
 		self.assertTrue(Path(file_utils.get_plugins_dir()).is_dir())
 
 	def test_text_and_binary_file_round_trips_and_delete(self):
 		text_path = Path(file_utils.get_plugins_dir()) / "sample" / "state.txt"
 		binary_path = text_path.with_suffix(".bin")
-		self.assertTrue(file_utils.write_file(text_path, "Привет"))
-		self.assertEqual(file_utils.read_file(text_path), "Привет")
-		self.assertTrue(file_utils.write_file_bytes(binary_path, b"\x00\xff"))
-		self.assertEqual(file_utils.read_file_bytes(binary_path), b"\x00\xff")
-		self.assertTrue(file_utils.delete_file(text_path))
+		self.assertTrue(file_utils.write_file(file_path=text_path, content="Привет"))
+		self.assertEqual(file_utils.read_file(file_path=text_path), "Привет")
+		self.assertTrue(file_utils.write_file_bytes(file_path=binary_path, content=b"\x00\xff"))
+		self.assertEqual(file_utils.read_file_bytes(file_path=binary_path), b"\x00\xff")
+		self.assertTrue(file_utils.delete_file(file_path=text_path))
 		self.assertFalse(file_utils.delete_file(text_path))
 
 	def test_list_dir_filters_suffix_and_recursive_entries(self):

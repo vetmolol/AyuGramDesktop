@@ -121,19 +121,20 @@ def _safe_dump(value, depth, max_items, seen):
 		seen.discard(identity)
 
 
-def dump(value, depth=2, max_items=20):
+def dump(obj, depth=2, max_items=20):
 	if isinstance(depth, bool) or not isinstance(depth, int) or depth < 0:
 		raise ValueError("depth must be a non-negative integer")
 	if isinstance(max_items, bool) or not isinstance(max_items, int) or max_items < 0:
 		raise ValueError("max_items must be a non-negative integer")
-	return _safe_dump(value, depth, max_items, set())
+	return _safe_dump(obj, depth, max_items, set())
 
 
 class Logger:
-	def __init__(self, tag, *, parent=None):
+	def __init__(self, tag, *, show_location=True, parent=None):
 		if not isinstance(tag, str) or not tag:
 			raise ValueError("Logger tag must be a non-empty string")
 		self.tag = tag
+		self._show_location = bool(show_location)
 		self._parent = parent
 		self._level = None
 		self._handlers = []
@@ -186,10 +187,13 @@ class Logger:
 				trace = "".join(traceback_module.format_exception(*exc_info))
 			else:
 				trace = traceback_module.format_exc()
-		frame = sys._getframe(max(1, stacklevel) + 1)
-		location = f"{frame.f_code.co_filename}:{frame.f_code.co_name}:{frame.f_lineno}"
+		if self._show_location:
+			frame = sys._getframe(max(1, stacklevel) + 1)
+			location = f"{frame.f_code.co_filename}:{frame.f_code.co_name}:{frame.f_lineno}"
+		else:
+			location = None
 		label = getattr(level, "name", logging.getLevelName(level))
-		text = f"{label} {self.tag}: [{location}] {message}"
+		text = f"{label} {self.tag}: " + (f"[{location}] " if location else "") + message
 		if trace:
 			text += "\n" + trace.rstrip()
 		record = LogRecord(level, self.tag, message, location, trace, time.time(), text)
@@ -214,37 +218,43 @@ class Logger:
 		result.extend(self._handlers)
 		return tuple(dict.fromkeys(result))
 
-	def verbose(self, msg, *args, **kwargs):
-		return self.log(LogLevel.VERBOSE, msg, *args, **kwargs)
+	def verbose(self, msg, *args, exc_info=None, stacklevel=1):
+		return self.log(LogLevel.VERBOSE, msg, *args,
+			exc_info=exc_info, stacklevel=stacklevel)
 
-	def debug(self, msg, *args, **kwargs):
-		return self.log(LogLevel.DEBUG, msg, *args, **kwargs)
+	def debug(self, msg, *args, exc_info=None, stacklevel=1):
+		return self.log(LogLevel.DEBUG, msg, *args,
+			exc_info=exc_info, stacklevel=stacklevel)
 
-	def info(self, msg, *args, **kwargs):
-		return self.log(LogLevel.INFO, msg, *args, **kwargs)
+	def info(self, msg, *args, exc_info=None, stacklevel=1):
+		return self.log(LogLevel.INFO, msg, *args,
+			exc_info=exc_info, stacklevel=stacklevel)
 
-	def warning(self, msg, *args, **kwargs):
-		return self.log(LogLevel.WARNING, msg, *args, **kwargs)
+	def warning(self, msg, *args, exc_info=None, stacklevel=1):
+		return self.log(LogLevel.WARNING, msg, *args,
+			exc_info=exc_info, stacklevel=stacklevel)
 
 	warn = warning
 
-	def error(self, msg, *args, **kwargs):
-		return self.log(LogLevel.ERROR, msg, *args, **kwargs)
+	def error(self, msg, *args, exc_info=None, stacklevel=1):
+		return self.log(LogLevel.ERROR, msg, *args,
+			exc_info=exc_info, stacklevel=stacklevel)
 
-	def exception(self, msg, *args, **kwargs):
-		kwargs.setdefault("exc_info", True)
-		return self.error(msg, *args, **kwargs)
+	def exception(self, msg, *args, stacklevel=1):
+		return self.log(LogLevel.ERROR, msg, *args, exc_info=True,
+			stacklevel=stacklevel)
 
-	def dump(self, value, label=None, *, level=LogLevel.DEBUG, depth=2,
+	def dump(self, obj, label=None, *, level=LogLevel.DEBUG, depth=2,
 			max_items=20, stacklevel=1):
-		text = dump(value, depth, max_items)
+		text = dump(obj, depth, max_items)
 		return self.log(level, "%s%s", f"{label}: " if label else "", text,
 			stacklevel=stacklevel + 1)
 
 	def child(self, name):
 		if not isinstance(name, str) or not name:
 			raise ValueError("Child logger name must be a non-empty string")
-		return Logger(self.tag + "." + name.strip("."), parent=self)
+		return Logger(self.tag + "." + name.strip("."),
+			show_location=self._show_location, parent=self)
 
 	def add_handler(self, handler):
 		if not callable(handler):

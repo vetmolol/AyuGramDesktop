@@ -56,12 +56,12 @@ def get_documents_dir():
 	return str(_data_root / "documents")
 
 
-def ensure_dir_exists(path):
+def ensure_dir_exists(dir_path):
 	try:
-		Path(path).expanduser().mkdir(parents=True, exist_ok=True)
+		Path(dir_path).expanduser().mkdir(parents=True, exist_ok=True)
 		return True
 	except (OSError, TypeError, ValueError) as error:
-		_logger.exception("Could not create directory %r: %s", path, error)
+		_logger.exception("Could not create directory %r: %s", dir_path, error)
 		return False
 
 
@@ -90,56 +90,56 @@ def list_dir(path, recursive=False, include_files=True, include_dirs=False,
 		return []
 
 
-def write_file(path, content):
+def write_file(file_path, content):
 	if not isinstance(content, str):
 		raise TypeError("File content must be text")
 	try:
-		target = Path(path).expanduser()
+		target = Path(file_path).expanduser()
 		target.parent.mkdir(parents=True, exist_ok=True)
 		target.write_text(content, encoding="utf-8")
 		return True
 	except (OSError, TypeError, ValueError) as error:
-		_logger.exception("Could not write file %r: %s", path, error)
+		_logger.exception("Could not write file %r: %s", file_path, error)
 		return False
 
 
-def read_file(path):
+def read_file(file_path):
 	try:
-		return Path(path).expanduser().read_text(encoding="utf-8")
+		return Path(file_path).expanduser().read_text(encoding="utf-8")
 	except (OSError, UnicodeError, TypeError, ValueError) as error:
-		_logger.exception("Could not read file %r: %s", path, error)
+		_logger.exception("Could not read file %r: %s", file_path, error)
 		return None
 
 
-def write_file_bytes(path, content):
+def write_file_bytes(file_path, content):
 	if not isinstance(content, bytes):
 		raise TypeError("File content must be bytes")
 	try:
-		target = Path(path).expanduser()
+		target = Path(file_path).expanduser()
 		target.parent.mkdir(parents=True, exist_ok=True)
 		target.write_bytes(content)
 		return True
 	except (OSError, TypeError, ValueError) as error:
-		_logger.exception("Could not write binary file %r: %s", path, error)
+		_logger.exception("Could not write binary file %r: %s", file_path, error)
 		return False
 
 
-def read_file_bytes(path):
+def read_file_bytes(file_path):
 	try:
-		return Path(path).expanduser().read_bytes()
+		return Path(file_path).expanduser().read_bytes()
 	except (OSError, TypeError, ValueError) as error:
-		_logger.exception("Could not read binary file %r: %s", path, error)
+		_logger.exception("Could not read binary file %r: %s", file_path, error)
 		return None
 
 
-def delete_file(path):
+def delete_file(file_path):
 	try:
-		Path(path).expanduser().unlink()
+		Path(file_path).expanduser().unlink()
 		return True
 	except FileNotFoundError:
 		return False
 	except (OSError, TypeError, ValueError) as error:
-		_logger.exception("Could not delete file %r: %s", path, error)
+		_logger.exception("Could not delete file %r: %s", file_path, error)
 		return False
 
 
