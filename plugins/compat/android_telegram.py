@@ -4405,6 +4405,30 @@ class _AndroidContext:
 	def getPackageName(self):
 		return "org.telegram.messenger"
 
+	def startActivity(self, intent, options=None):
+		if not callable(getattr(intent, "getAction", None)) \
+				or not callable(getattr(intent, "getDataString", None)):
+			raise TypeError("Context.startActivity expects an Intent")
+		if options is not None and not isinstance(options, _AndroidBundle):
+			raise TypeError("Context.startActivity options must be a Bundle or None")
+		if intent.getAction() != _DesktopIntent.ACTION_VIEW:
+			raise NotImplementedError(
+				"Desktop Context.startActivity supports ACTION_VIEW only")
+		url = intent.getDataString()
+		if not isinstance(url, str) or not url or len(url) > 8192 \
+				or any(ord(character) < 0x20 for character in url):
+			raise ValueError("ACTION_VIEW requires a valid URL")
+		try:
+			parsed = urllib.parse.urlsplit(url)
+		except ValueError as error:
+			raise ValueError("ACTION_VIEW requires a valid URL") from error
+		if parsed.scheme.lower() not in {"http", "https", "tg"} \
+				or not parsed.netloc:
+			raise ValueError("ACTION_VIEW URL must use http, https, or tg")
+		from desktop_effects import emit_effect
+		emit_effect({"type": "open_url", "url": url})
+		return None
+
 	def getPackageManager(self): return _DesktopPackageManager()
 	def getContentResolver(self): return self
 	def checkSelfPermission(self, permission): return _DesktopPackageManager.checkPermission(permission, self.getPackageName())

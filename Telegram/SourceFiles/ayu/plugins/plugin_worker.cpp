@@ -12,6 +12,7 @@
 #include "chat_helpers/message_field.h"
 #include "core/application.h"
 #include "core/core_settings_proxy.h"
+#include "core/file_utilities.h"
 #include "data/data_peer_id.h"
 #include "data/data_channel.h"
 #include "data/data_chat.h"
@@ -743,6 +744,7 @@ void CheckFileLoaderCompletion(
 	});
 }
 void ApplyOpenUsernameEffect(const QJsonObject &effect);
+void ApplyOpenUrlEffect(const QJsonObject &effect);
 void ApplyProxySettingsEffect(const QJsonObject &effect);
 void ApplyProfileBadgeSetEffect(const QJsonObject &effect);
 void ApplyProfileBadgeRemoveEffect(const QJsonObject &effect);
@@ -852,6 +854,8 @@ void ApplyEffects(Worker *worker, const QJsonObject &response) {
 			ApplyFileLoaderEffect(effect);
 		} else if (type == QStringLiteral("open_username")) {
 			ApplyOpenUsernameEffect(effect);
+		} else if (type == QStringLiteral("open_url")) {
+			ApplyOpenUrlEffect(effect);
 		} else if (type == QStringLiteral("open_plugin_settings")) {
 			const auto pluginId = effect.value(QStringLiteral("plugin_id")).toString();
 			if (!ShowPluginSettings(pluginId)) {
@@ -4489,6 +4493,23 @@ void ApplyOpenUsernameEffect(const QJsonObject &effect) {
 			: username,
 		.resolveType = resolveType,
 	});
+}
+
+void ApplyOpenUrlEffect(const QJsonObject &effect) {
+	const auto value = effect.value(QStringLiteral("url"));
+	if (!value.isString() || value.toString().isEmpty()
+		|| value.toString().size() > 8192) {
+		return;
+	}
+	const auto url = QUrl(value.toString(), QUrl::StrictMode);
+	const auto scheme = url.scheme().toLower();
+	if (!url.isValid() || url.host().isEmpty()
+		|| (scheme != QStringLiteral("http")
+			&& scheme != QStringLiteral("https")
+			&& scheme != QStringLiteral("tg"))) {
+		return;
+	}
+	File::OpenUrl(value.toString());
 }
 
 void ApplyProxySettingsEffect(const QJsonObject &effect) {

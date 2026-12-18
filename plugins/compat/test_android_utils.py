@@ -527,6 +527,27 @@ class AndroidUtilsTests(unittest.TestCase):
         self.assertIsNotNone(audio)
         manager.cancel(7); self.assertEqual(manager.getActiveNotifications(), [])
 
+    def test_android_context_start_activity_opens_view_urls_through_host(self):
+        from android_telegram import install_modules
+        install_modules()
+        from android.content import Context, Intent
+        from android.net import Uri
+
+        context = Context()
+        for url in ("https://example.test/path", "tg://resolve?domain=example"):
+            with self.subTest(url=url), collect_effects() as effects:
+                self.assertIsNone(context.startActivity(
+                    Intent(Intent.ACTION_VIEW, Uri.parse(url))))
+            self.assertEqual(effects, [{"type": "open_url", "url": url}])
+        with collect_effects() as effects:
+            with self.assertRaises(NotImplementedError):
+                context.startActivity(Intent(Intent.ACTION_SEND, Uri.parse(
+                    "https://example.test/path")))
+        self.assertEqual(effects, [])
+        with self.assertRaisesRegex(ValueError, "must use http, https, or tg"):
+            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(
+                "file:///private.txt")))
+
     def test_android_fragment_transaction_lifecycle(self):
         from android_telegram import install_modules
         install_modules()
