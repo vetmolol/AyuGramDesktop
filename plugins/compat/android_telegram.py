@@ -12077,6 +12077,27 @@ class _DesktopFileInputStream(_DesktopHttpInputStream):
 
 
 class _DesktopParcelFileDescriptor:
+	class AutoCloseInputStream(_DesktopHttpInputStream):
+		def __init__(self, descriptor):
+			if not isinstance(descriptor, _DesktopParcelFileDescriptor):
+				raise TypeError("AutoCloseInputStream expects a ParcelFileDescriptor")
+			super().__init__(descriptor._stream)
+
+	class AutoCloseOutputStream:
+		def __init__(self, descriptor):
+			if not isinstance(descriptor, _DesktopParcelFileDescriptor):
+				raise TypeError("AutoCloseOutputStream expects a ParcelFileDescriptor")
+			self._stream = descriptor._stream
+
+		def write(self, data):
+			return self._stream.write(data)
+
+		def flush(self):
+			return self._stream.flush()
+
+		def close(self):
+			return self._stream.close()
+
 	def __init__(self, path, mode):
 		if mode in {"r", "rb"}:
 			file_mode = "rb"
