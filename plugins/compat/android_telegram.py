@@ -12237,10 +12237,21 @@ class _DesktopClipboard:
 
 	class Manager:
 		def setPrimaryClip(self, clip):
-			_DesktopClipboard._text = str(clip.getItemAt(0).getText())
+			item = clip.getItemAt(0)
+			value = item.getText()
+			_DesktopClipboard._text = "" if value is None else str(value)
 
 		def getPrimaryClip(self):
 			return _DesktopClipboard._Clip(_DesktopClipboard._text)
+
+		def hasPrimaryClip(self):
+			return bool(_DesktopClipboard._text)
+
+		def clearPrimaryClip(self):
+			_DesktopClipboard._text = ""
+
+		def getText(self):
+			return _DesktopClipboard._text
 
 
 class _DesktopClipDescription:
