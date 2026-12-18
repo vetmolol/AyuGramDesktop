@@ -1686,6 +1686,30 @@ def send_request(request, callback, *, account=None):
 			raise ValueError("channels.getMessages requires 1 to 100 positive message ids")
 		params = {"channel_id": channel_id,
 			"access_hash": str(access_hash), "id": ids}
+	elif request.method == "messages.sendVote":
+		peer = _rpc_input_peer(getattr(request, "peer", None),
+			"messages.sendVote")
+		msg_id = getattr(request, "msg_id", None)
+		if (isinstance(msg_id, bool) or not isinstance(msg_id, int)
+				or not 0 < msg_id <= 2147483647):
+			raise ValueError("messages.sendVote msg_id must be positive")
+		options = list(getattr(request, "options", ()))
+		if not options or len(options) > 10:
+			raise ValueError("messages.sendVote requires 1 to 10 poll options")
+		encoded_options = []
+		for option in options:
+			if isinstance(option, (bytes, bytearray, memoryview)):
+				value = bytes(option)
+			elif isinstance(option, (list, tuple)) and all(
+					isinstance(byte, int) and not isinstance(byte, bool)
+					and 0 <= byte <= 255 for byte in option):
+				value = bytes(option)
+			else:
+				raise ValueError("messages.sendVote options must be byte strings")
+			if not value or len(value) > 64:
+				raise ValueError("messages.sendVote option identifiers must contain 1 to 64 bytes")
+			encoded_options.append(b64encode(value).decode("ascii"))
+		params = {"peer": peer, "msg_id": msg_id, "options": encoded_options}
 	elif request.method == "messages.getPollResults":
 		peer = _rpc_input_peer(getattr(request, "peer", None),
 			"messages.getPollResults")

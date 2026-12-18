@@ -4890,6 +4890,61 @@ void ApplyRpcRequestEffect(Worker *worker, const QJsonObject &effect) {
 		}).fail([complete](const MTP::Error &error) {
 			complete({}, error.type());
 		}).send();
+	} else if (method == QStringLiteral("messages.sendVote")) {
+		const auto peer = params.value(QStringLiteral("peer")).toObject();
+		const auto peerId = SafeJsonInteger(peer.value(QStringLiteral("id")));
+		const auto kind = peer.value(QStringLiteral("kind")).toString();
+		bool peerHashValid = false;
+		const auto peerHash = peer.value(QStringLiteral("access_hash"))
+			.toString().toLongLong(&peerHashValid);
+		const auto messageId = SafeJsonInteger(params.value(QStringLiteral("msg_id")));
+		const auto values = params.value(QStringLiteral("options")).toArray();
+		if (!peerId || *peerId <= 0 || !peerHashValid || !messageId
+			|| *messageId <= 0 || *messageId > INT_MAX
+			|| values.isEmpty() || values.size() > 10
+			|| (kind != QStringLiteral("user")
+				&& kind != QStringLiteral("chat")
+				&& kind != QStringLiteral("channel"))) {
+			complete({}, QStringLiteral("SEND_VOTE_PARAMS_INVALID"));
+			return;
+		}
+		const auto inputPeer = (kind == QStringLiteral("user"))
+			? MTPInputPeer(MTP_inputPeerUser(MTP_long(*peerId), MTP_long(peerHash)))
+			: (kind == QStringLiteral("chat"))
+			? MTPInputPeer(MTP_inputPeerChat(MTP_long(*peerId)))
+			: MTPInputPeer(MTP_inputPeerChannel(MTP_long(*peerId), MTP_long(peerHash)));
+		auto options = QVector<MTPbytes>();
+		options.reserve(values.size());
+		for (const auto &item : values) {
+			if (!item.isString()) {
+				complete({}, QStringLiteral("SEND_VOTE_OPTIONS_INVALID"));
+				return;
+			}
+			const auto encoded = item.toString().toLatin1();
+			const auto decoded = QByteArray::fromBase64(encoded);
+			if (decoded.isEmpty() || decoded.size() > 64 || decoded.toBase64() != encoded) {
+				complete({}, QStringLiteral("SEND_VOTE_OPTIONS_INVALID"));
+				return;
+			}
+			options.push_back(MTP_bytes(decoded));
+		}
+		session->api().request(MTPmessages_SendVote(
+			inputPeer,
+			MTP_int(int(*messageId)),
+			MTP_vector<MTPbytes>(std::move(options))
+		)).done([complete](const MTPUpdates &result) {
+			mtpBuffer serialized;
+			result.write(serialized);
+			if (serialized.isEmpty()) {
+				complete({}, QStringLiteral("EMPTY_RESPONSE"));
+				return;
+			}
+			const auto *from = serialized.constData();
+			complete(QJsonObject{{QStringLiteral("__tl_dump__"),
+				MTP::details::DumpToText(from, from + serialized.size())}});
+		}).fail([complete](const MTP::Error &error) {
+			complete({}, error.type());
+		}).send();
 	} else if (method == QStringLiteral("channels.getMessages")) {
 		const auto channelId = SafeJsonInteger(
 			params.value(QStringLiteral("channel_id")));

@@ -2444,6 +2444,41 @@ class Plugin(BasePlugin):
             .get_setting("result"), ("channelMessages", 42,
                 "hello from channel", None))
 
+    def test_send_vote_request_serializes_poll_options_and_dispatches_updates(self):
+        from desktop_effects import collect_effects
+        from worker import dispatch
+        path = self.plugin("send_vote", '''
+from base_plugin import BasePlugin, HookResult
+from client_utils import send_request
+from org.telegram.tgnet import TLRPC
+class Plugin(BasePlugin):
+    def on_plugin_load(self): self.add_on_send_message_hook()
+    def on_send_message_hook(self, account, params):
+        request = TLRPC.TL_messages_sendVote()
+        request.peer = TLRPC.TL_inputPeerChannel(321, 987654)
+        request.msg_id = 72
+        request.options.add(b"option1")
+        request.options.add([0, 255])
+        send_request(request, self.on_result)
+        return HookResult()
+    def on_result(self, response, error):
+        self.set_setting("result", len(response.updates))
+''')
+        self.runtime.load(path)
+        with collect_effects() as effects:
+            self.runtime.send_message(5, "vote", {})
+        self.assertEqual(effects[0]["method"], "messages.sendVote")
+        self.assertEqual(effects[0]["params"], {
+            "peer": {"kind": "channel", "id": 321,
+                "access_hash": "987654"},
+            "msg_id": 72, "options": ["b3B0aW9uMQ==", "AP8="]})
+        with collect_effects():
+            dispatch(self.runtime, {"op": "request_result",
+                "request_id": effects[0]["request_id"],
+                "response": {"updates": []}})
+        self.assertEqual(self.runtime._plugins["send_vote"][0]
+            .get_setting("result"), 0)
+
     def test_get_poll_results_request_uses_peer_and_poll_hash(self):
         from desktop_effects import collect_effects
         from worker import dispatch
