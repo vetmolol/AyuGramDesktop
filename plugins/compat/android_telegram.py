@@ -11838,23 +11838,38 @@ class _DesktopClipboard:
 	_text = ""
 
 	class _Clip:
-		def __init__(self, text=None, uri=None):
+		def __init__(self, text=None, uri=None, html_text=None):
 			self._text = None if text is None else str(text)
 			self._uri = uri
+			self._html_text = None if html_text is None else str(html_text)
+			self._items = [self]
 
 		def getItemAt(self, index):
-			if index != 0:
+			if not isinstance(index, int) or isinstance(index, bool) \
+					or index < 0 or index >= len(self._items):
 				raise IndexError(index)
-			return self
+			return self._items[index]
 
 		def getItemCount(self):
-			return 1
+			return len(self._items)
+
+		def addItem(self, item):
+			if not hasattr(item, "getText") or not hasattr(item, "getUri"):
+				raise TypeError("ClipData item must expose getText and getUri")
+			self._items.append(item)
+			return self
+
+		def getDescription(self):
+			return _DesktopClipDescription(self)
 
 		def getText(self):
 			return self._text
 
 		def getUri(self):
 			return self._uri
+
+		def getHtmlText(self):
+			return self._html_text
 
 		def coerceToText(self, _context=None):
 			return self._text if self._text is not None else str(self._uri)
@@ -11871,12 +11886,46 @@ class _DesktopClipboard:
 	def newRawUri(cls, _label, uri):
 		return cls._Clip(uri=uri)
 
+	@classmethod
+	def newHtmlText(cls, _label, text, html_text):
+		return cls._Clip(text=text, html_text=html_text)
+
+	@classmethod
+	def newIntent(cls, _label, intent):
+		return cls._Clip(text=str(intent))
+
 	class Manager:
 		def setPrimaryClip(self, clip):
 			_DesktopClipboard._text = str(clip.getItemAt(0).getText())
 
 		def getPrimaryClip(self):
 			return _DesktopClipboard._Clip(_DesktopClipboard._text)
+
+
+class _DesktopClipDescription:
+	MIMETYPE_TEXT_PLAIN = "text/plain"
+	MIMETYPE_TEXT_HTML = "text/html"
+
+	def __init__(self, clip):
+		self._clip = clip
+
+	def getLabel(self):
+		return None
+
+	def getMimeTypeCount(self):
+		return 2 if self._clip.getItemAt(0).getHtmlText() is not None else 1
+
+	def getMimeType(self, index):
+		mime_types = [self.MIMETYPE_TEXT_PLAIN]
+		if self._clip.getItemAt(0).getHtmlText() is not None:
+			mime_types.append(self.MIMETYPE_TEXT_HTML)
+		return mime_types[index]
+
+	def hasMimeType(self, mime_type):
+		if not isinstance(mime_type, str):
+			return False
+		return any(mime_type == "*/*" or mime_type.casefold() == self.getMimeType(index).casefold()
+			for index in range(self.getMimeTypeCount()))
 
 
 class _DesktopIntent:
@@ -13387,6 +13436,7 @@ def install_modules():
 	android_content.pm = android_pm
 	android_pm.PackageManager = _DesktopPackageManager
 	android_pm.ApplicationInfo = SimpleNamespace
+	android_content.ClipDescription = _DesktopClipDescription
 	android.app = android_app
 	android_app.Activity = _DesktopActivity
 	android_app.Fragment = _DesktopFragment
