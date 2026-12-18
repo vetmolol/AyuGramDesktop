@@ -7572,6 +7572,13 @@ class _DesktopJavaList(list):
 class _DesktopPipController:
 	"""Per-plugin dependency installer using isolated desktop target folders."""
 
+	class InstallerDelegate:
+		def onProgress(self, _text):
+			return None
+
+		def isCancelled(self):
+			return False
+
 	INSTANCE = None
 
 	def __init__(self):
@@ -7582,6 +7589,12 @@ class _DesktopPipController:
 		requirements = [str(item).strip() for item in requirements or [] if str(item).strip()]
 		if not requirements:
 			return _DesktopJavaList()
+		if delegate is not None and callable(getattr(delegate, "isCancelled", None)) \
+				and delegate.isCancelled():
+			raise RuntimeError("Installation cancelled")
+		progress = getattr(delegate, "onProgress", None)
+		if callable(progress):
+			progress(f"Installing {len(requirements)} dependencies")
 		target = self._root / re.sub(r"[^A-Za-z0-9_.-]+", "_", str(plugin_id))
 		target.mkdir(parents=True, exist_ok=True)
 		command = [os.fspath(Path(os.sys.executable)), "-m", "pip", "install",
@@ -7591,9 +7604,8 @@ class _DesktopPipController:
 			stderr=subprocess.PIPE, text=True, check=False)
 		if result.returncode:
 			raise RuntimeError(result.stderr.strip() or "pip dependency installation failed")
-		callback = getattr(delegate, "onInstalled", None)
-		if callable(callback):
-			callback()
+		if callable(progress):
+			progress("Dependencies installed")
 		return _DesktopJavaList([str(target)])
 
 	def uninstallDependencies(self, plugin_id):
