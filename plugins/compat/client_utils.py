@@ -1688,6 +1688,13 @@ def send_request(request, fn, *, account=None):
 		if isinstance(chat_id, bool) or not isinstance(chat_id, int) or chat_id <= 0:
 			raise ValueError("messages.getFullChat requires a positive chat_id")
 		params = {"chat_id": chat_id}
+	elif request.method == "messages.getMessages":
+		ids = list(getattr(request, "id", ()))
+		if (not ids or len(ids) > 100 or any(
+				isinstance(value, bool) or not isinstance(value, int)
+				or not 0 < value <= 2147483647 for value in ids)):
+			raise ValueError("messages.getMessages requires 1 to 100 positive message ids")
+		params = {"id": ids}
 	elif request.method == "messages.checkChatInvite":
 		invite_hash = getattr(request, "hash", None)
 		if isinstance(invite_hash, str) and invite_hash.startswith("+"):
