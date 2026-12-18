@@ -73,6 +73,35 @@ class RuntimeTests(unittest.TestCase):
         self.assertTrue(any(effect.get("type") == "edit_message"
             for effect in follow_up), follow_up)
 
+    @unittest.skipUnless(os.environ.get("AYUGRAM_REAL_COMMANDS_PLUGIN"),
+        "Set AYUGRAM_REAL_COMMANDS_PLUGIN to the real command-suggestions plugin")
+    def test_real_exteragram_command_plugin_hooks_mentions_adapter(self):
+        from desktop_effects import collect_effects
+
+        source = Path(os.environ["AYUGRAM_REAL_COMMANDS_PLUGIN"])
+        with collect_effects():
+            inspection = self.runtime.load(source, dependency_requirements=[])
+        plugin = self.runtime._plugins[inspection.metadata["id"]][0]
+        plugin.set_setting("custom_commands", ".ping:Ping command")
+        plugin.handler._command_cache = {"items": []}
+        plugin.handler._dir_signature = None
+        plugin.handler._enabled_signature = None
+        from android_utils import dispatch_ui_callback
+        from java.lang import String
+        from java.util import ArrayList
+        from org.telegram.ui.Adapters import MentionsAdapter
+        adapter = MentionsAdapter()
+        with collect_effects() as scheduled:
+            adapter.searchUsernameOrHashtag(String(".pi"), 0,
+                ArrayList(), False, True)
+        for effect in scheduled:
+            if effect.get("type") == "schedule_ui_callback":
+                with collect_effects():
+                    dispatch_ui_callback(effect["callback_id"])
+        self.assertEqual(list(adapter.searchResultCommands), [".ping"])
+        self.assertEqual(list(adapter.searchResultCommandsHelp), ["Ping command"])
+        self.assertTrue(adapter.delegate.panelVisible)
+
     def test_desktop_message_exposes_tl_peer_objects(self):
         from org.telegram.tgnet import TLRPC
         from runtime import DesktopMessage
