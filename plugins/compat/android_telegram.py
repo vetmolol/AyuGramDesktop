@@ -9517,6 +9517,7 @@ class AndroidUtilities:
 	def addToClipboard(text):
 		if not isinstance(text, str):
 			raise TypeError("Clipboard text must be a string")
+		_DesktopClipboard._text = text
 		from desktop_effects import emit_effect
 		emit_effect({"type": "clipboard", "text": text})
 		return True
@@ -11109,6 +11110,9 @@ class _DesktopClipboard:
 			if index != 0:
 				raise IndexError(index)
 			return self
+
+		def getItemCount(self):
+			return 1
 
 		def getText(self):
 			return self._text

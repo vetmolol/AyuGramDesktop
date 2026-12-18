@@ -59,6 +59,23 @@ class RuntimeTests(unittest.TestCase):
             for effect in preset_effects), preset_effects)
         self.assertTrue(any(effect.get("text") == "Preset link copied"
             for effect in preset_effects), preset_effects)
+        from android_telegram import _DesktopClipboard
+        copied_link = _DesktopClipboard._text
+        self.assertTrue(copied_link.startswith("tg://cutemessages_import?"))
+        from client_utils import set_default_account
+        set_default_account(0)
+        with collect_effects() as scheduled:
+            self.runtime.invoke_setting_action("cutemessagesenhanced", 4,
+                settings_path=[10])
+        import_effects = []
+        for effect in scheduled:
+            if effect.get("type") == "schedule_ui_callback":
+                with collect_effects() as callback_effects:
+                    dispatch_ui_callback(effect["callback_id"])
+                import_effects.extend(callback_effects)
+        self.assertTrue(any(effect.get("text") == "Preset applied"
+            for effect in import_effects), import_effects)
+        self.assertEqual(plugin.get_setting("emoji_frequency"), 3)
         plugin.set_setting("enabled", True)
         with collect_effects():
             result = self.runtime.send_message(0, "hello world")
