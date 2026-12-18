@@ -88,6 +88,16 @@ class _PillViewObserver:
             pass
 
 
+class _HookTlrpcObject(types.SimpleNamespace):
+    """TL hook value with the Java class identity ExteraGram plugins inspect."""
+
+    def getClass(self):
+        from android_telegram import _JavaClassReflection
+        tl_type = getattr(self, "__tl_type__", type(self).__name__)
+        name = "org.telegram.tgnet.TLRPC$TL_" + str(tl_type)
+        return _JavaClassReflection(type(self), name)
+
+
 def _hook_object(value):
     if isinstance(value, dict):
         fields = {}
@@ -98,6 +108,8 @@ def _hook_object(value):
                 except ValueError:
                     pass
             fields[key] = _hook_object(item)
+        if isinstance(fields.get("__tl_type__"), str):
+            return _HookTlrpcObject(**fields)
         return types.SimpleNamespace(**fields)
     if isinstance(value, list):
         return [_hook_object(item) for item in value]

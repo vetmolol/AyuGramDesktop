@@ -37,6 +37,24 @@ class RuntimeTests(unittest.TestCase):
         self.assertFalse(result["cancelled"])
         self.assertNotEqual(result["message"], "hello world")
         self.assertIn("hello", result["message"])
+        dump = '''{ updates
+  updates: [ vector<0x00000000> (1)
+    { updateNewMessage
+      message: { message
+        id: 901 [INT],
+        peer_id: { peerUser user_id: 5 [LONG] },
+        message: "sent cute message" [STRING]
+      },
+      pts: 902 [INT], pts_count: 1 [INT]
+    },
+  ],
+  users: [ vector<0x00000000> (0) ],
+  chats: [ vector<0x00000000> (0) ], date: 903 [INT], seq: 904 [INT]
+}'''
+        hook = self.runtime.dispatch_event_hook("post_request",
+            "TL_messages_sendMessage", 0, {"__tl_dump__": dump})
+        self.assertEqual(hook["plugins"], ["cutemessagesenhanced"])
+        self.assertIn((5, 901), plugin._undo_cache)
 
     def test_desktop_message_exposes_tl_peer_objects(self):
         from org.telegram.tgnet import TLRPC
@@ -3883,6 +3901,7 @@ class Plugin(BasePlugin):
     def on_update_hook(self, name, account, update):
         self.set_setting("seen", (name, account, update.__tl_dump__,
             update.message.id, update.message.message))
+        self.set_setting("class_name", update.getClass().getName())
         return HookResult()
 ''')
         self.runtime.load(path)
@@ -3899,6 +3918,9 @@ class Plugin(BasePlugin):
             ("TL_updateNewMessage", 2,
                 dump,
                 42, "hello"))
+        self.assertEqual(self.runtime._plugins["update_dump"][0]
+            .get_setting("class_name"),
+            "org.telegram.tgnet.TLRPC$TL_updateNewMessage")
 
     def test_updates_hook_decodes_nested_tl_vectors(self):
         path = self.plugin("updates_dump", '''
