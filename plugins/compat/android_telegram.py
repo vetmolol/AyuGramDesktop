@@ -6942,6 +6942,9 @@ class _AndroidProcess:
 
 
 class _AndroidEnvironment:
+	MEDIA_MOUNTED = "mounted"
+	MEDIA_MOUNTED_READ_ONLY = "mounted_ro"
+	MEDIA_UNMOUNTED = "unmounted"
 	DIRECTORY_DOWNLOADS = "Downloads"
 	DIRECTORY_PICTURES = "Pictures"
 	DIRECTORY_MOVIES = "Movies"
@@ -6952,6 +6955,18 @@ class _AndroidEnvironment:
 	@staticmethod
 	def getExternalStorageDirectory():
 		return _DesktopFile(os.path.expanduser("~"))
+
+	@staticmethod
+	def getExternalStorageState(_path=None):
+		return _AndroidEnvironment.MEDIA_MOUNTED
+
+	@staticmethod
+	def isExternalStorageManager():
+		return True
+
+	@staticmethod
+	def isExternalStorageEmulated(_path=None):
+		return True
 
 	@staticmethod
 	def getExternalStoragePublicDirectory(directory_type):
