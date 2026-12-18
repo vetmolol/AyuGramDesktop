@@ -9,6 +9,27 @@ from text_formatting import parse_text
 
 
 class ClientUtilsTests(unittest.TestCase):
+    def test_edit_message_request_serializes_peer_text_and_entities(self):
+        from android_telegram import install_modules
+        from client_utils import send_request
+        install_modules()
+        from org.telegram.tgnet import TLRPC
+        request = TLRPC.TL_messages_editMessage()
+        request.peer = TLRPC.TL_inputPeerChannel(77, 123456)
+        request.id = 42
+        request.message = "edited"
+        request.entities.add(TLRPC.TL_messageEntityBold(0, 6))
+        from unittest.mock import patch
+        with patch("plugin_settings._plugin", return_value=None):
+            with collect_effects() as effects:
+                send_request(request, lambda _response, _error: None, account=3)
+        self.assertEqual(effects[0], {
+            "type": "rpc_request", "request_id": effects[0]["request_id"],
+            "account": 3, "method": "messages.editMessage",
+            "params": {"peer": {"kind": "channel", "id": 77,
+                "access_hash": "123456"}, "id": 42, "message": "edited",
+                "entities": [{"type": "bold", "offset": 0, "length": 6}]}})
+
     def test_account_client_identity(self):
         first = get_client(6)
         same = get_client(6)

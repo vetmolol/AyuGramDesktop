@@ -732,6 +732,19 @@ def send_request(request, callback, *, account=None):
 				or not 0 < message_id <= 2147483647):
 			raise ValueError("messages.getMessageEditData id must be positive")
 		params = {"peer": peer, "id": message_id}
+	elif request.method == "messages.editMessage":
+		peer = _rpc_input_peer(getattr(request, "peer", None),
+			"messages.editMessage")
+		message_id = getattr(request, "id", None)
+		message = getattr(request, "message", None)
+		if (isinstance(message_id, bool) or not isinstance(message_id, int)
+				or not 0 < message_id <= 2147483647):
+			raise ValueError("messages.editMessage id must be positive")
+		if not isinstance(message, str):
+			raise ValueError("messages.editMessage message must be a string")
+		entities = _rpc_entities(getattr(request, "entities", ()))
+		params = {"peer": peer, "id": message_id, "message": message,
+			"entities": entities}
 	elif request.method == "channels.getMessages":
 		channel = getattr(request, "channel", None)
 		channel_id = getattr(channel, "channel_id", None)
