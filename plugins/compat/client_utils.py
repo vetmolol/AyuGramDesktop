@@ -2899,6 +2899,8 @@ class AccountClient:
 
 def get_client(account=None):
 	if account is None:
+		account = get_hook_account()
+	if account is None:
 		account = get_selected_account()
 	return AccountClient(_validate_account(account))
 
