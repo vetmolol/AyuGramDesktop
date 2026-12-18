@@ -1999,7 +1999,20 @@ class MessagesController:
 	def getMessage(self, message_id):
 		if isinstance(message_id, bool) or not isinstance(message_id, int):
 			return None
-		return self._messages.get(message_id)
+		message = self._messages.get(message_id)
+		if message is not None:
+			return message
+		context_message = _peer_context_for_account(self.account).get("message")
+		if isinstance(context_message, dict) and context_message.get("id") == message_id:
+			from runtime import DesktopMessage
+			message = DesktopMessage(context_message)
+			self._messages[message_id] = message
+			return message
+		return None
+
+	def getMessages(self, message_ids):
+		return [message for message_id in message_ids or ()
+			if (message := self.getMessage(message_id)) is not None]
 
 	def putMessages(self, messages, fromCache=False):
 		if type(fromCache) is not bool:
