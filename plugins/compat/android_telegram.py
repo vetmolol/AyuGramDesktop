@@ -3047,6 +3047,13 @@ class _PageBlock:
 		self.cover = None
 		self.photo_id = 0
 		self.video_id = 0
+		self.audio_id = 0
+		self.document_id = 0
+		self.latitude = 0.0
+		self.longitude = 0.0
+		self.zoom = 0
+		self.width = 0
+		self.height = 0
 		self.spoiler = False
 		self.autoplay = False
 		self.loop = False
@@ -11844,6 +11851,9 @@ def install_modules():
 		TL_pageBlockBlockquoteBlocks=lambda: _PageBlock("blockquote_blocks"),
 		TL_pageBlockCollage=lambda: _PageBlock("collage"),
 		TL_pageBlockSlideshow=lambda: _PageBlock("slideshow"),
+		TL_inputPageBlockMap=lambda: _PageBlock("map"),
+		TL_pageBlockAudio=lambda: _PageBlock("audio"),
+		TL_pageBlockDocument=lambda: _PageBlock("document"),
 		TL_pageBlockList=lambda: _PageBlock("list"),
 		TL_pageBlockOrderedList=lambda: _PageBlock("ordered_list"),
 		TL_pageBlockTable=lambda: _PageBlock("table"),

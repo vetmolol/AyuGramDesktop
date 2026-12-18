@@ -437,6 +437,52 @@ class ClientUtilsTests(unittest.TestCase):
         self.assertTrue(blocks[2]["bordered"])
         self.assertEqual(blocks[2]["rows"][0][0]["colspan"], 2)
 
+    def test_rich_page_blocks_serialize_audio_document_and_map(self):
+        from android_telegram import install_modules
+        from client_utils import send_request
+        from unittest.mock import patch
+        install_modules()
+        from org.telegram.tgnet import TLRPC
+
+        request = TLRPC.TL_messages_sendMessage()
+        request.peer = TLRPC.TL_inputPeerUser(55, 987654)
+        request.message = ""
+        request.random_id = 123456
+        request.rich_message = TLRPC.TL_inputRichMessage()
+        document = TLRPC.TL_inputDocument()
+        document.id = 911
+        document.access_hash = 42
+        document.file_reference = b"media-ref"
+        request.rich_message.documents.add(document)
+
+        audio = TLRPC.TL_pageBlockAudio()
+        audio.audio_id = 911
+        request.rich_message.blocks.add(audio)
+        file_block = TLRPC.TL_pageBlockDocument()
+        file_block.document_id = 911
+        request.rich_message.blocks.add(file_block)
+        map_block = TLRPC.TL_inputPageBlockMap()
+        map_block.latitude = 55.75
+        map_block.longitude = 37.61
+        map_block.zoom = 13
+        map_block.width = 400
+        map_block.height = 200
+        request.rich_message.blocks.add(map_block)
+
+        with patch("plugin_settings._plugin", return_value=None):
+            with collect_effects() as effects:
+                send_request(request, lambda _response, _error: None,
+                    account=2)
+        rich = effects[0]["params"]["rich_message"]
+        self.assertEqual(rich["blocks"][0]["kind"], "audio")
+        self.assertEqual(rich["blocks"][0]["media_id"], "911")
+        self.assertEqual(rich["blocks"][1]["kind"], "document")
+        self.assertEqual(rich["blocks"][2], {
+            "kind": "map", "latitude": 55.75, "longitude": 37.61,
+            "zoom": 13, "width": 400, "height": 200,
+            "caption": {"text": {"kind": "empty"},
+                "credit": {"kind": "empty"}}})
+
     def test_set_typing_request_serializes_action_and_topic(self):
         from android_telegram import install_modules
         from client_utils import send_request

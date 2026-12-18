@@ -1042,6 +1042,57 @@ std::optional<MTPPageBlock> ParsePluginPageBlock(
 		return MTP_pageBlockTable(MTP_flags(flags), *title,
 			MTP_vector<MTPPageTableRow>(std::move(rows)));
 	}
+	if (kind == QStringLiteral("audio")
+		|| kind == QStringLiteral("document")) {
+		bool mediaIdValid = false;
+		const auto mediaId = value.value(QStringLiteral("media_id"))
+			.toString().toLongLong(&mediaIdValid);
+		const auto caption = value.value(QStringLiteral("caption"));
+		if (!mediaIdValid || mediaId <= 0 || !caption.isObject()) {
+			return std::nullopt;
+		}
+		const auto captionObject = caption.toObject();
+		const auto captionText = ParsePluginRichText(
+			captionObject.value(QStringLiteral("text")).toObject());
+		const auto captionCredit = ParsePluginRichText(
+			captionObject.value(QStringLiteral("credit")).toObject());
+		if (!captionText || !captionCredit) return std::nullopt;
+		const auto pageCaption = MTP_pageCaption(*captionText, *captionCredit);
+		return kind == QStringLiteral("audio")
+			? std::optional<MTPPageBlock>(MTP_pageBlockAudio(
+				MTP_long(mediaId), pageCaption))
+			: std::optional<MTPPageBlock>(MTP_pageBlockDocument(
+				MTP_long(mediaId), pageCaption));
+	}
+	if (kind == QStringLiteral("map")) {
+		const auto latitude = value.value(QStringLiteral("latitude"));
+		const auto longitude = value.value(QStringLiteral("longitude"));
+		const auto zoom = toInt32(value.value(QStringLiteral("zoom")));
+		const auto width = toInt32(value.value(QStringLiteral("width")));
+		const auto height = toInt32(value.value(QStringLiteral("height")));
+		const auto caption = value.value(QStringLiteral("caption"));
+		if (!latitude.isDouble() || !longitude.isDouble()
+			|| !zoom || *zoom <= 0 || !width || *width < 0
+			|| !height || *height < 0 || !caption.isObject()
+			|| !std::isfinite(latitude.toDouble())
+			|| !std::isfinite(longitude.toDouble())
+			|| latitude.toDouble() < -90 || latitude.toDouble() > 90
+			|| longitude.toDouble() < -180 || longitude.toDouble() > 180) {
+			return std::nullopt;
+		}
+		const auto captionObject = caption.toObject();
+		const auto captionText = ParsePluginRichText(
+			captionObject.value(QStringLiteral("text")).toObject());
+		const auto captionCredit = ParsePluginRichText(
+			captionObject.value(QStringLiteral("credit")).toObject());
+		if (!captionText || !captionCredit) return std::nullopt;
+		const auto point = MTP_inputGeoPoint(MTP_flags(0),
+			MTP_double(latitude.toDouble()), MTP_double(longitude.toDouble()), MTPint());
+		return MTP_inputPageBlockMap(point, MTP_int(*zoom),
+			MTP_int(*width > 0 ? *width : 400),
+			MTP_int(*height > 0 ? *height : 200),
+			MTP_pageCaption(*captionText, *captionCredit));
+	}
 	if (kind == QStringLiteral("blockquote")
 		|| kind == QStringLiteral("pullquote")) {
 		const auto richText = value.value(QStringLiteral("text"));

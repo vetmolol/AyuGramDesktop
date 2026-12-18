@@ -526,7 +526,7 @@ def _rpc_rich_message(rich):
 			"heading2", "heading3", "heading4", "heading5", "heading6",
 			"thinking", "unsupported", "divider", "anchor", "math",
 			"cover", "details", "blockquote_blocks", "collage", "slideshow",
-			"list", "ordered_list", "table"}
+			"list", "ordered_list", "table", "audio", "document", "map"}
 		block_count = [0]
 		def serialize_block(block, depth=0):
 			if depth > 32:
@@ -646,6 +646,33 @@ def _rpc_rich_message(rich):
 				return {"kind": "table", "title": serialize_text(block.title),
 					"bordered": block.bordered, "striped": block.striped,
 					"compact": block.compact, "rows": rows}
+			if block.kind in {"audio", "document"}:
+				media_id = block.audio_id if block.kind == "audio" else block.document_id
+				if (isinstance(media_id, bool) or not isinstance(media_id, int)
+						or media_id <= 0 or media_id not in document_ids):
+					raise ValueError("audio/document page block requires a referenced document")
+				return {"kind": block.kind, "media_id": str(media_id),
+					"caption": serialize_caption(block.caption)}
+			if block.kind == "map":
+				if (isinstance(block.latitude, bool)
+						or not isinstance(block.latitude, (int, float))
+						or not math.isfinite(block.latitude)
+						or not -90 <= block.latitude <= 90
+						or isinstance(block.longitude, bool)
+						or not isinstance(block.longitude, (int, float))
+						or not math.isfinite(block.longitude)
+						or not -180 <= block.longitude <= 180):
+					raise ValueError("map coordinates are invalid")
+				for size in (block.zoom, block.width, block.height):
+					if (isinstance(size, bool) or not isinstance(size, int)
+							or not 0 <= size <= 2147483647):
+						raise ValueError("map dimensions and zoom must be non-negative signed 32-bit values")
+				if block.zoom == 0:
+					raise ValueError("map zoom must be positive")
+				return {"kind": "map", "latitude": float(block.latitude),
+					"longitude": float(block.longitude), "zoom": block.zoom,
+					"width": block.width, "height": block.height,
+					"caption": serialize_caption(block.caption)}
 			if block.kind == "photo":
 				photo_id = block.photo_id
 				if (isinstance(photo_id, bool) or not isinstance(photo_id, int)
