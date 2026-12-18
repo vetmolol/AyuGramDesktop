@@ -7503,12 +7503,16 @@ class _DesktopClassProxy:
 
 	class ProxyMethodSpec:
 		def __init__(self, name, returnType=None, parameterTypes=None,
-				modifiers=0, overrideExisting=False):
+				modifiers=0, overrideExisting=False, implementation="python",
+				mvelCode=None, argumentNames=None):
 			self.name = name
 			self.returnType = returnType
 			self.parameterTypes = parameterTypes or []
 			self.modifiers = modifiers
 			self.overrideExisting = overrideExisting
+			self.implementation = implementation
+			self.mvelCode = mvelCode
+			self.argumentNames = argumentNames
 
 	class FieldMethodSpec:
 		def __init__(self, name, modifiers=0, getter=False):
@@ -7527,6 +7531,30 @@ class _DesktopClassProxy:
 		@staticmethod
 		def getClass():
 			return _DesktopClassProxy
+
+		@staticmethod
+		def box(value):
+			return value
+
+		@staticmethod
+		def unboxInt(value):
+			return int(value) if isinstance(value, (int, float)) and not isinstance(value, bool) else 0
+
+		@staticmethod
+		def unboxBool(value):
+			return value if isinstance(value, bool) else False
+
+		@staticmethod
+		def unboxLong(value):
+			return int(value) if isinstance(value, (int, float)) and not isinstance(value, bool) else 0
+
+		@staticmethod
+		def unboxDouble(value):
+			return float(value) if isinstance(value, (int, float)) and not isinstance(value, bool) else 0.0
+
+		@staticmethod
+		def unboxFloat(value):
+			return float(value) if isinstance(value, (int, float)) and not isinstance(value, bool) else 0.0
 
 	@staticmethod
 	def getClass():
