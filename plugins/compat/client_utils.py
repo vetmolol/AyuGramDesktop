@@ -133,21 +133,6 @@ def set_media_playback_context(account, playback):
 	stored = dict(_account_contexts.get(account, {}))
 	if playback:
 		stored["media_playback"] = dict(playback)
-	elif request.method == "messages.getFullChat":
-		chat_id = getattr(request, "chat_id", 0)
-		if (isinstance(chat_id, bool) or not isinstance(chat_id, int)
-				or chat_id <= 0):
-			raise ValueError("messages.getFullChat chat_id must be positive")
-		params = {"chat_id": chat_id}
-	elif request.method == "channels.getFullChannel":
-		channel = getattr(request, "channel", None)
-		channel_id = getattr(channel, "channel_id", getattr(channel, "id", None))
-		access_hash = getattr(channel, "access_hash", None)
-		if (isinstance(channel_id, bool) or not isinstance(channel_id, int)
-				or channel_id <= 0 or isinstance(access_hash, bool)
-				or not isinstance(access_hash, int)):
-			raise ValueError("channels.getFullChannel requires a valid InputChannel")
-		params = {"channel_id": channel_id, "access_hash": str(access_hash)}
 	else:
 		stored.pop("media_playback", None)
 	_account_contexts[account] = stored
