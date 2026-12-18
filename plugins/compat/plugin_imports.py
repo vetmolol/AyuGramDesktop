@@ -185,6 +185,11 @@ class PluginLocalImporter:
 			local_name = name[len(self.package_name):].lstrip(".")
 		else:
 			local_name = name
+			# An absolute import can name a plugin-local package. Prefer that
+			# package only when it exists in the plugin search roots, otherwise
+			# allow the host SDK import to resolve normally.
+			if local_name and self._local_path(local_name) is None:
+				return None
 		if not local_name and not fromlist:
 			return None
 		module = self._load(local_name)
