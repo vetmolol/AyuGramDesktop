@@ -11599,6 +11599,11 @@ class _DesktopIntent:
 	ACTION_VIEW = "android.intent.action.VIEW"
 	ACTION_SEND = "android.intent.action.SEND"
 	ACTION_SENDTO = "android.intent.action.SENDTO"
+	FLAG_ACTIVITY_NEW_TASK = 0x10000000
+	FLAG_ACTIVITY_CLEAR_TOP = 0x04000000
+	FLAG_ACTIVITY_SINGLE_TOP = 0x20000000
+	CATEGORY_DEFAULT = "android.intent.category.DEFAULT"
+	CATEGORY_BROWSABLE = "android.intent.category.BROWSABLE"
 	EXTRA_TEXT = "android.intent.extra.TEXT"
 	EXTRA_STREAM = "android.intent.extra.STREAM"
 	EXTRA_SUBJECT = "android.intent.extra.SUBJECT"
@@ -11607,6 +11612,8 @@ class _DesktopIntent:
 		self.action = action
 		self.data = uri
 		self.type = None
+		self.flags = 0
+		self.categories = set()
 		self.extras = _AndroidBundle()
 
 	def setData(self, uri):
@@ -11622,6 +11629,34 @@ class _DesktopIntent:
 	def setAction(self, action):
 		self.action = action
 		return self
+
+	def addFlags(self, flags):
+		if isinstance(flags, bool) or not isinstance(flags, int):
+			raise TypeError("Intent flags must be an integer")
+		self.flags |= flags
+		return self
+
+	def setFlags(self, flags):
+		if isinstance(flags, bool) or not isinstance(flags, int):
+			raise TypeError("Intent flags must be an integer")
+		self.flags = flags
+		return self
+
+	def getFlags(self):
+		return self.flags
+
+	def addCategory(self, category):
+		if not isinstance(category, str) or not category:
+			raise TypeError("Intent category must be a non-empty string")
+		self.categories.add(category)
+		return self
+
+	def removeCategory(self, category):
+		self.categories.discard(category)
+		return self
+
+	def getCategories(self):
+		return set(self.categories) if self.categories else None
 
 	def getDataString(self):
 		return None if self.data is None else str(self.data)
