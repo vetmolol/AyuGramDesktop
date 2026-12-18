@@ -9313,8 +9313,21 @@ class _DesktopDialog:
 class _DesktopService(_DesktopApplication):
 	START_STICKY = 1
 	START_NOT_STICKY = 2
+	START_REDELIVER_INTENT = 3
+	def __init__(self):
+		self._stopped = False
+		self._foreground = None
+	def onCreate(self): return None
 	def onStartCommand(self, *_args): return self.START_NOT_STICKY
-	def stopSelf(self): return None
+	def onBind(self, _intent): return None
+	def onUnbind(self, _intent): return False
+	def onDestroy(self): self._stopped = True
+	def stopSelf(self): self._stopped = True
+	def stopSelfResult(self, _start_id): self.stopSelf(); return True
+	def startForeground(self, notification_id, notification):
+		self._foreground = (int(notification_id), notification)
+	def stopForeground(self, _remove_notification=True): self._foreground = None
+	def getApplicationContext(self): return ApplicationLoader.applicationContext
 
 
 class _DesktopNotification:
@@ -9325,6 +9338,22 @@ class _DesktopNotification:
 		def setSmallIcon(self, value): self.values["icon"] = value; return self
 		def build(self): return _DesktopNotification(self.values)
 	def __init__(self, values=None): self.values = values or {}
+
+
+class _DesktopNotificationChannel:
+	def __init__(self, channel_id, name, importance):
+		self.id = str(channel_id)
+		self.name = str(name)
+		self.importance = int(importance)
+		self.description = None
+		self._show_badge = True
+	def getId(self): return self.id
+	def getName(self): return self.name
+	def getImportance(self): return self.importance
+	def setDescription(self, description): self.description = description
+	def getDescription(self): return self.description
+	def setShowBadge(self, show): self._show_badge = bool(show)
+	def canShowBadge(self): return self._show_badge
 
 
 class _DesktopNotificationManager:
@@ -9346,6 +9375,9 @@ class _DesktopPendingIntent:
 	def getActivity(cls, *_args): return cls()
 	@classmethod
 	def getService(cls, *_args): return cls()
+	@classmethod
+	def getBroadcast(cls, *_args): return cls()
+	def send(self): return None
 
 
 class _DesktopRecyclerListView:
@@ -13618,6 +13650,7 @@ def install_modules():
 	android_app.Dialog = _DesktopDialog
 	android_app.Service = _DesktopService
 	android_app.Notification = _DesktopNotification
+	android_app.NotificationChannel = _DesktopNotificationChannel
 	android_app.NotificationManager = _DesktopNotificationManager
 	android_app.PendingIntent = _DesktopPendingIntent
 	android_os = package("android.os")
