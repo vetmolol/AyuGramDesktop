@@ -11634,6 +11634,8 @@ class _DesktopIntent:
 		self.type = None
 		self.flags = 0
 		self.categories = set()
+		self.package = None
+		self.component = None
 		self.extras = _AndroidBundle()
 
 	def setData(self, uri):
@@ -11677,6 +11679,26 @@ class _DesktopIntent:
 
 	def getCategories(self):
 		return set(self.categories) if self.categories else None
+
+	def setPackage(self, package):
+		if package is not None and (not isinstance(package, str) or not package):
+			raise TypeError("Intent package must be a non-empty string or None")
+		self.package = package
+		return self
+
+	def getPackage(self):
+		return self.package
+
+	def setClassName(self, package, class_name):
+		if (not isinstance(package, str) or not package
+				or not isinstance(class_name, str) or not class_name):
+			raise TypeError("Intent class name must use non-empty strings")
+		self.package = package
+		self.component = f"{package}/{class_name}"
+		return self
+
+	def getComponent(self):
+		return self.component
 
 	def getDataString(self):
 		return None if self.data is None else str(self.data)
