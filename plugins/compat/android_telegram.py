@@ -2374,6 +2374,10 @@ class _DesktopMessagesStorage:
 class _DesktopPluginSettingsActivity:
 	"""Marker carrying a plugin ID to the native Desktop settings screen."""
 
+	@classmethod
+	def getClass(cls):
+		return _JavaClassReflection(cls)
+
 	def __init__(self, plugin):
 		plugin_id = getattr(plugin, "getId", None)
 		if callable(plugin_id):
@@ -10825,6 +10829,10 @@ class _DesktopPluginMetadata:
 
 
 class _DesktopPythonPluginsEngine:
+	@classmethod
+	def getClass(cls):
+		return _JavaClassReflection(cls)
+
 	def __init__(self, controller):
 		self._controller = controller
 
@@ -11062,6 +11070,10 @@ class _DesktopStarParticlesView(View):
 class _DesktopPluginsController:
 	_instance = None
 	pluginsQueue = _DesktopPluginQueue()
+
+	@classmethod
+	def getClass(cls):
+		return _JavaClassReflection(cls)
 
 	def __init__(self):
 		self.plugins = _DesktopPluginMap()

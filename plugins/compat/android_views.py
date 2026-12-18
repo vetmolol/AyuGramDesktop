@@ -1834,6 +1834,11 @@ class PopupWindow:
 
 class RecyclerView(ViewGroup):
 	class Adapter:
+		@classmethod
+		def getClass(cls):
+			from android_telegram import _JavaClassReflection
+			return _JavaClassReflection(cls)
+
 		def getItemCount(self): return 0
 		def notifyDataSetChanged(self): return None
 		def notifyItemChanged(self, _position): return None
