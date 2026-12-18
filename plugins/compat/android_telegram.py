@@ -5239,6 +5239,12 @@ class _AndroidContext:
 			return self.startActivity(target, options)
 		if intent.getAction() == _DesktopIntent.ACTION_SEND_MULTIPLE:
 			streams = intent.getParcelableArrayListExtra(_DesktopIntent.EXTRA_STREAM)
+			if streams is None:
+				clip_data = intent.getClipData()
+				if clip_data is not None:
+					streams = [clip_data.getItemAt(index).getUri()
+						for index in range(clip_data.getItemCount())]
+					streams = [stream for stream in streams if stream is not None]
 			if not isinstance(streams, list) or not streams:
 				raise ValueError("ACTION_SEND_MULTIPLE requires EXTRA_STREAM files")
 			text = intent.getCharSequenceExtra(_DesktopIntent.EXTRA_TEXT)
