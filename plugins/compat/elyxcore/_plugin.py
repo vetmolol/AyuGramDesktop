@@ -1,5 +1,236 @@
-"""Import-compatible facade for exteraGram's Elyx plugin module."""
+"""Portable metadata and archive API compatible with exteraGram ElyxPlugin."""
 
-from elyxcore import ElyxPlugin
+from __future__ import annotations
 
-__all__ = ("ElyxPlugin",)
+import json
+from pathlib import Path
+from types import SimpleNamespace
+from zipfile import ZipFile
+
+
+class ArchiveEncryptionError(Exception):
+	"""Raised when an Elyx archive cannot be read with the supplied password."""
+
+
+class SecurityError(Exception):
+	"""Raised for unsafe paths inside bundled Elyx assets or wheels."""
+
+
+class ValidationError(Exception):
+	"""Raised when an Elyx archive or project has an invalid structure."""
+
+
+class InvalidPluginError(Exception):
+	"""Raised when an Elyx plugin cannot be loaded."""
+
+	@classmethod
+	def plugin_class_not_found(cls, main_file_path):
+		return cls(f"Could not find a class inheriting from BasePlugin in {main_file_path}.")
+
+
+class RequiredPlugin(Exception):
+	def __init__(self, plugin_id, required_version=None, link_to_download=None,
+			current_version=None):
+		self.plugin_id = plugin_id
+		self.required_version = required_version
+		self.link_to_download = link_to_download
+		self.current_version = current_version
+		super().__init__(f"Plugin {plugin_id} is required.")
+
+
+class ElyxPlugin:
+	"""Read and validate the portable, non Android portion of an Elyx plugin."""
+
+	instances = {}
+	instances_by_id = {}
+
+	class Structure(SimpleNamespace):
+		pass
+
+	def __new__(cls, dir_path=None, plzip=None, pwd=None, raise_errors=True):
+		if not dir_path and not plzip:
+			raise ValueError("Either dir_path or plzip must be provided")
+		key = str(Path(dir_path).absolute()) if dir_path else str(
+			getattr(plzip, "filename", ""))
+		if not key:
+			return super().__new__(cls)
+		return cls.instances.setdefault(key, super().__new__(cls))
+
+	@classmethod
+	def from_archive(cls, plzip):
+		return cls(plzip=plzip)
+
+	@classmethod
+	def is_plugin_dir(cls, dir_path):
+		path = Path(dir_path)
+		return any((path / name).is_file() for name in (
+			"refmap.yaml", "refmap.yml", "refmap.json",
+			"metainfo.yaml", "metainfo.yml", "metainfo.json"))
+
+	@classmethod
+	def read_metainfo(cls, plzip):
+		plugin = cls(plzip=plzip, raise_errors=True)
+		return plugin.get_metainfo(with_defaults=False), plugin.get_strings()
+
+	def __init__(self, dir_path=None, plzip=None, pwd=None, raise_errors=True):
+		self.dir_path = str(dir_path) if dir_path else None
+		self.plzip = plzip
+		self.is_archive = plzip is not None
+		self.file_path = (str(Path(dir_path).resolve()) if dir_path else
+			getattr(plzip, "filename", None))
+		self.id = (Path(dir_path).name if dir_path else
+			Path(getattr(plzip, "filename", "elyx-plugin")).name)
+		self.raise_errors = bool(raise_errors)
+		self.instance = None
+		self.plugin_class = None
+		self.errors = []
+		self.__inspection = None
+		self.__refmap = None
+		self.__metainfo = None
+		self.__strings = None
+		self.__structure = None
+		if self.is_archive and pwd:
+			plzip.setpassword(pwd.encode() if isinstance(pwd, str) else pwd)
+		self.init()
+
+	def init(self):
+		from metadata import inspect_source
+		path = self.file_path
+		if not path:
+			raise ValueError("Elyx archive must have a filesystem path")
+		self.__inspection = inspect_source(Path(path))
+		self.__metainfo = dict(self.__inspection.metadata)
+		self.__refmap = self._read_refmap()
+		self.__strings = self._read_strings()
+		self.__structure = self.Structure(
+			refmap=dict(self.__refmap), metainfo=dict(self.__metainfo),
+			assets=self.__refmap.get("assets", ""), strings=self.__strings,
+			main_file_path=self.__inspection.main_file or "",
+			wheels_path=self.__refmap.get("wheels", ""),
+			validation_result=self.__inspection)
+		return self.__structure
+
+	@property
+	def structure(self):
+		return self.__structure
+
+	@property
+	def validation_result(self):
+		return self.__inspection
+
+	def get_refmap(self, files=None):
+		if self.__refmap is None:
+			self.__refmap = self._read_refmap()
+		return dict(self.__refmap)
+
+	def _read_refmap(self):
+		from metadata import _parse_elyx_data
+		candidates = ("refmap.yaml", "refmap.yml", "refmap.json")
+		if self.is_archive:
+			names = set(self.plzip.namelist())
+			for name in candidates:
+				if name in names:
+					return _parse_elyx_data(self.plzip.read(name), name)
+		else:
+			for name in candidates:
+				path = Path(self.dir_path) / name
+				if path.is_file():
+					return _parse_elyx_data(path.read_bytes(), name)
+		return {}
+
+	def get_metainfo(self, files=None, with_defaults=True):
+		if self.__metainfo is None:
+			self.init()
+		result = dict(self.__metainfo)
+		if with_defaults:
+			defaults = {"description": "Description not provided", "version": "1.0.0",
+				"icon": "", "author": "Unknown author", "min_version": "",
+				"app_version": "", "sdk_version": "", "requires": {},
+				"requirements": []}
+			defaults.update(result)
+			result = defaults
+		return result
+
+	def _read_strings(self):
+		from metadata import _parse_elyx_data, _safe_member
+		path = self.__refmap.get("strings") if self.__refmap else None
+		if not isinstance(path, str) or not path:
+			return {}
+		base = _safe_member(path).rstrip("/")
+		result = {}
+		if self.is_archive:
+			for name in self.plzip.namelist():
+				if not name.startswith(base + "/") or name.endswith("/"):
+					continue
+				filename = name.rsplit("/", 1)[-1]
+				if "." not in filename or filename.rsplit(".", 1)[1].lower() not in {"json", "yaml", "yml"}:
+					continue
+				locale = filename.rsplit(".", 1)[0].rsplit("_", 1)[-1]
+				if locale == filename.rsplit(".", 1)[0]:
+					locale = "en"
+				result.setdefault(locale, {}).update(_parse_elyx_data(
+					self.plzip.read(name), name))
+		else:
+			folder = Path(self.dir_path) / base
+			if folder.is_dir():
+				for item in folder.iterdir():
+					if item.is_file() and item.suffix.lower() in {".json", ".yaml", ".yml"}:
+						locale = item.stem.rsplit("_", 1)[-1] if "_" in item.stem else "en"
+						result.setdefault(locale, {}).update(_parse_elyx_data(item.read_bytes(), item.name))
+		return result
+
+	def get_strings(self, files=None):
+		if self.__strings is None:
+			self.__strings = self._read_strings()
+		return {locale: dict(values) for locale, values in self.__strings.items()}
+
+	def get_file_content(self, f=None, path=None):
+		name = path if path is not None else getattr(f, "filename", None)
+		if name is None and isinstance(f, (str, Path)):
+			name = str(f)
+		if not isinstance(name, str):
+			raise ValueError("A file path or archive entry is required")
+		from metadata import _safe_member
+		name = _safe_member(name)
+		try:
+			if self.is_archive:
+				return self.plzip.read(name).decode("utf-8")
+				return ""
+			return (Path(self.dir_path) / name).read_text(encoding="utf-8")
+		except KeyError as error:
+			raise ValueError(f"File {name} not found") from error
+
+	def get_environment_vars(self):
+		from elyxcore.settings import SettingsController
+		from elyxcore.localization import Strings
+		result = {"settings": SettingsController(self.id)}
+		if self.__refmap:
+			result["refmap"] = self.get_refmap()
+		if self.__metainfo:
+			result["metainfo"] = self.get_metainfo()
+		if self.__strings:
+			result["strings"] = Strings(self.__strings)
+		return result
+
+	def get_validation_result(self):
+		return self.validation_result
+
+	def is_custom_icon(self):
+		return bool(self.get_metainfo().get("icon"))
+
+	def get_icon_path(self):
+		icon = self.get_metainfo().get("icon")
+		if not icon or self.is_archive:
+			return None
+		from metadata import _safe_member
+		path = Path(self.dir_path) / _safe_member(icon)
+		return str(path) if path.is_file() else None
+
+
+def dlog(message):
+	from elyxcore.localization import dlog as log
+	return log(message)
+
+
+__all__ = ("ArchiveEncryptionError", "SecurityError", "ValidationError",
+	"InvalidPluginError", "RequiredPlugin", "ElyxPlugin", "dlog")

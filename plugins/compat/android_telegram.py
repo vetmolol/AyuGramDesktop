@@ -9221,17 +9221,6 @@ class _DesktopPythonPluginsEngine:
 		return result
 
 
-class _DesktopElyxPlugin:
-	def __init__(self, plzip=None, raise_errors=True, **_kwargs):
-		self.plzip = plzip
-		self.raise_errors = bool(raise_errors)
-		self.file_path = getattr(plzip, "filename", None)
-		if not isinstance(self.file_path, str) or not self.file_path:
-			raise ValueError("ElyxPlugin requires a ZIP archive file")
-		from metadata import inspect_source
-		self.inspection = inspect_source(Path(self.file_path))
-
-
 class _DesktopElyxEngine:
 	def __init__(self, controller):
 		self._controller = controller
@@ -11868,6 +11857,7 @@ _JavaCharacter.MIN_VALUE = "\0"
 
 def install_modules():
 	"""Install the import names used by common Telegram-only SDK plugins."""
+	import importlib.util
 	import sys
 	import types
 
@@ -12656,7 +12646,14 @@ def install_modules():
 	exteragram_models = package("com.exteragram.messenger.plugins.models")
 	elyxcore = package("elyxcore")
 	elyxcore.__path__ = [str(Path(__file__).resolve().parent / "elyxcore")]
-	elyx_plugin_module = package("elyxcore._plugin")
+	plugin_spec = importlib.util.spec_from_file_location(
+		"elyxcore._plugin", Path(__file__).resolve().parent
+		/ "elyxcore" / "_plugin.py")
+	if plugin_spec is None or plugin_spec.loader is None:
+		raise ImportError("AyuGram Elyx compatibility module is unavailable")
+	elyx_plugin_module = importlib.util.module_from_spec(plugin_spec)
+	sys.modules["elyxcore._plugin"] = elyx_plugin_module
+	plugin_spec.loader.exec_module(elyx_plugin_module)
 	elyx_engine_module = package("elyxcore._plugin_engine")
 	com.exteragram = exteragram
 	exteragram.messenger = exteragram_messenger
@@ -12690,9 +12687,10 @@ def install_modules():
 	install_badge_modules(package)
 	elyxcore._plugin = elyx_plugin_module
 	elyxcore._plugin_engine = elyx_engine_module
-	elyxcore.ElyxPlugin = _DesktopElyxPlugin
+	elyxcore.ElyxPlugin = elyx_plugin_module.ElyxPlugin
+	for _name in elyx_plugin_module.__all__:
+		setattr(elyxcore, _name, getattr(elyx_plugin_module, _name))
 	elyxcore.ElyxEngine = _DesktopElyxEngine
-	elyx_plugin_module.ElyxPlugin = _DesktopElyxPlugin
 	elyx_engine_module.ElyxEngine = _DesktopElyxEngine
 	_DesktopElyxEngine.instance = _DesktopElyxEngine(
 		_DesktopPluginsController.getInstance())

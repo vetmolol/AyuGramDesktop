@@ -51,6 +51,31 @@ class Probe(BasePlugin):
             for name, value in files.items():
                 output.writestr(name, value)
 
+    def test_elyx_plugin_public_archive_metadata_api(self):
+        path = self.write_archive({
+            "refmap.yaml": json.dumps({
+                "metainfo": "metainfo.yaml", "main": "src/main.py",
+                "strings": "strings"}),
+            "strings/strings_en.json": json.dumps({"welcome": "Hello"}),
+            "strings/strings_ru.json": json.dumps({"welcome": "Привет"}),
+        })
+        from android_telegram import install_modules
+        install_modules()
+        from elyxcore._plugin import ElyxPlugin
+        with zipfile.ZipFile(self.archive) as archive:
+            plugin = ElyxPlugin.from_archive(archive)
+            self.assertEqual(plugin.structure.main_file_path, "src/main.py")
+            self.assertEqual(plugin.get_refmap()["strings"], "strings")
+            self.assertEqual(plugin.get_metainfo()["id"], "elyx_probe")
+            self.assertEqual(plugin.get_file_content(path="src/main.py").count("BasePlugin"), 2)
+            self.assertEqual(plugin.get_strings(), {
+                "en": {"welcome": "Hello"},
+                "ru": {"welcome": "Привет"},
+            })
+            metadata, strings = ElyxPlugin.read_metainfo(archive)
+            self.assertEqual(metadata["name"], "Elyx Probe")
+            self.assertEqual(strings["ru"]["welcome"], "Привет")
+
     def test_metadata_is_read_without_executing_main(self):
         marker = self.root / "executed"
         self.write_archive({
