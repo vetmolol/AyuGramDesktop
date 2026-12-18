@@ -3106,6 +3106,21 @@ def send_message(params, parse_mode=None, *, account=None):
 	if unsupported:
 		option = sorted(unsupported)[0]
 		raise NotImplementedError(f"client_utils.send_message option {option!r} is not supported yet")
+	# Android's SendMessageParams carries a nested ``params`` map in a few
+	# exteraGram call paths.  Accept the portable dictionary form and use it as
+	# defaults, while keeping explicit top-level values authoritative.
+	nested = params.get("params")
+	if nested is not None:
+		if not isinstance(nested, dict):
+			raise TypeError("params must be a dictionary when provided")
+		unknown_nested = set(nested) - (allowed - {"params"})
+		if unknown_nested:
+			option = sorted(unknown_nested)[0]
+			raise NotImplementedError(
+				f"client_utils.send_message nested option {option!r} is not supported yet")
+		merged = dict(nested)
+		merged.update({key: value for key, value in params.items() if key != "params"})
+		params = merged
 	peer = params.get("peer")
 	if (isinstance(peer, bool) or not isinstance(peer, int) or peer == 0
 		or abs(peer) > 9007199254740991):
@@ -3120,8 +3135,6 @@ def send_message(params, parse_mode=None, *, account=None):
 	search_links = params.get("searchLinks", True)
 	if type(search_links) is not bool:
 		raise TypeError("searchLinks must be a boolean")
-	if params.get("params") is not None:
-		raise NotImplementedError("send_message params are not supported yet")
 	poll = params.get("poll")
 	if poll is not None:
 		if location is not None or photo or document or path is not None:
