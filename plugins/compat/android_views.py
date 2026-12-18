@@ -1755,6 +1755,34 @@ class ArrayAdapter:
 	def notifyDataSetChanged(self): return None
 
 
+class BaseAdapter:
+	def getCount(self): return 0
+	def getItem(self, position): raise IndexError(position)
+	def getItemId(self, position): return int(position)
+	def getView(self, position, convert_view=None, parent=None): raise NotImplementedError
+	def notifyDataSetChanged(self): return None
+	def notifyDataSetInvalidated(self): return None
+
+
+class PopupWindow:
+	INPUT_METHOD_NOT_NEEDED = 1
+	MATCH_PARENT = -1
+	WRAP_CONTENT = -2
+	def __init__(self, content_view=None, width=WRAP_CONTENT, height=WRAP_CONTENT, focusable=False):
+		self.content_view = content_view; self.width = int(width); self.height = int(height)
+		self.focusable = bool(focusable); self._showing = False; self._outside_touchable = False
+	def setContentView(self, view): self.content_view = view
+	def getContentView(self): return self.content_view
+	def setWidth(self, width): self.width = int(width)
+	def setHeight(self, height): self.height = int(height)
+	def setFocusable(self, focusable): self.focusable = bool(focusable)
+	def setOutsideTouchable(self, value): self._outside_touchable = bool(value)
+	def showAtLocation(self, *_args): self._showing = True
+	def showAsDropDown(self, *_args): self._showing = True
+	def dismiss(self): self._showing = False
+	def isShowing(self): return self._showing
+
+
 class ListView(AdapterView):
 	_view_type = "list_view"
 	CHOICE_MODE_NONE = 0
