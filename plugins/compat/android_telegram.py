@@ -2323,6 +2323,33 @@ class _DesktopMessagesStorage:
 	def getMessageById(self, message_id):
 		return self.getMessage(message_id)
 
+	def loadMessages(self, dialog_id, count=20, max_id=0, from_cache=False,
+			max_date=0, guid=0, load_type=0, **kwargs):
+		if type(from_cache) is not bool:
+			raise TypeError("from_cache must be a boolean")
+		if (isinstance(count, bool) or not isinstance(count, int)
+				or not 1 <= count <= 100):
+			raise ValueError("count must be between 1 and 100")
+		peer = self._messages.getInputPeer(dialog_id)
+		if peer is None:
+			raise ValueError("loadMessages requires a cached dialog peer")
+		from org.telegram.tgnet import TLRPC
+		from client_utils import send_request
+		request = TLRPC.TL_messages_getHistory()
+		request.peer = peer
+		request.offset_id = int(kwargs.get("offset_id", max_id or 0))
+		request.offset_date = int(max_date or 0)
+		request.add_offset = 0
+		request.limit = count
+		request.max_id = int(max_id or 0)
+		request.min_id = 0
+		request.hash = 0
+		callback = kwargs.get("callback")
+		if callback is None:
+			return send_request(request, lambda _response, _error: None,
+				account=self.account)
+		return send_request(request, callback, account=self.account)
+
 	def __getattr__(self, name):
 		if name.startswith("__"):
 			raise AttributeError(name)
