@@ -5260,6 +5260,22 @@ class _DesktopIntentFilter:
 		return self.categories.issubset(intent_categories)
 
 
+class _DesktopBroadcastReceiver:
+	def onReceive(self, _context, _intent):
+		raise NotImplementedError("BroadcastReceiver.onReceive must be implemented")
+
+	def goAsync(self):
+		return _DesktopBroadcastPendingResult()
+
+
+class _DesktopBroadcastPendingResult:
+	def __init__(self):
+		self.finished = False
+
+	def finish(self):
+		self.finished = True
+
+
 class _AndroidContext:
 	_receivers = []
 	CLIPBOARD_SERVICE = "clipboard"
@@ -5314,6 +5330,9 @@ class _AndroidContext:
 			callback = getattr(receiver, "onReceive", receiver)
 			callback(context, intent)
 		return None
+
+	def sendStickyBroadcast(self, intent):
+		return self.sendBroadcast(intent)
 
 	def startActivity(self, intent, options=None):
 		if not callable(getattr(intent, "getAction", None)) \
@@ -13589,6 +13608,7 @@ def install_modules():
 	android_pm.ApplicationInfo = SimpleNamespace
 	android_content.ClipDescription = _DesktopClipDescription
 	android_content.IntentFilter = _DesktopIntentFilter
+	android_content.BroadcastReceiver = _DesktopBroadcastReceiver
 	android.app = android_app
 	android_app.Activity = _DesktopActivity
 	android_app.Fragment = _DesktopFragment
