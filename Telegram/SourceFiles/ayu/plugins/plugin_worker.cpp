@@ -973,10 +973,13 @@ std::optional<MTPChat> ParsePluginChat(const QJsonObject &value) {
 		const auto usernamesValue = value.value(QStringLiteral("usernames"));
 		const auto date = toInt32(value.value(QStringLiteral("date")));
 		const auto participantsValue = value.value(QStringLiteral("participants_count"));
-		if (!flags2 || (*flags2 & ~(flags2BooleanMask | 1)) || !date
+		if (!flags2 || (*flags2 & ~(flags2BooleanMask | 1 | (1 << 4))) || !date
 			|| ((*flags2 & 1)
 				? !usernamesValue.isArray()
 				: !usernamesValue.isNull())
+			|| ((*flags2 & (1 << 4))
+				? !value.value(QStringLiteral("stories_max_id")).isObject()
+				: !value.value(QStringLiteral("stories_max_id")).isNull())
 			|| ((*flags & (1 << 6))
 				? !usernameValue.isString()
 				: !usernameValue.isNull())
@@ -1015,6 +1018,25 @@ std::optional<MTPChat> ParsePluginChat(const QJsonObject &value) {
 					MTP_string(username.toString())));
 			}
 		}
+		auto storiesMaxId = MTPRecentStory();
+		const auto storiesValue = value.value(QStringLiteral("stories_max_id"));
+		if (storiesValue.isObject()) {
+			const auto story = storiesValue.toObject();
+			const auto storyFlags = toInt32(story.value(QStringLiteral("flags")));
+			const auto storyMaxIdValue = story.value(QStringLiteral("max_id"));
+			if (!storyFlags || (*storyFlags & ~3)
+				|| ((*storyFlags & 2)
+					? !storyMaxIdValue.isDouble()
+					: !storyMaxIdValue.isNull())) {
+				return std::nullopt;
+			}
+			const auto storyMaxId = storyMaxIdValue.isDouble()
+				? toInt32(storyMaxIdValue) : std::optional<int>();
+			if (storyMaxIdValue.isDouble() && !storyMaxId) return std::nullopt;
+			storiesMaxId = MTP_recentStory(
+				MTP_flags(static_cast<MTPDrecentStory::Flag>(*storyFlags)),
+				storyMaxId ? MTP_int(*storyMaxId) : MTPint());
+		}
 		const auto combinedFlags = uint64(*flags)
 			| (uint64(*flags2) << 32);
 		return MTP_channel(MTP_flags(static_cast<MTPDchannel::Flag>(combinedFlags)),
@@ -1025,7 +1047,7 @@ std::optional<MTPChat> ParsePluginChat(const QJsonObject &value) {
 			photo, MTP_int(*date), MTP_vector<MTPRestrictionReason>(),
 			MTPChatAdminRights(), MTPChatBannedRights(), MTPChatBannedRights(),
 			participants ? MTP_int(*participants) : MTPint(),
-			MTP_vector<MTPUsername>(std::move(usernames)), MTPRecentStory(), MTPPeerColor(), MTPPeerColor(),
+			MTP_vector<MTPUsername>(std::move(usernames)), storiesMaxId, MTPPeerColor(), MTPPeerColor(),
 			MTPEmojiStatus(), MTPint(), MTPint(), MTPlong(), MTPlong(), MTPlong(),
 			MTPlong(), MTPint());
 	}

@@ -1934,6 +1934,7 @@ class _TLChat(_TLPeerEntity):
 	def __init__(self, **values):
 		defaults = dict(kind="chat", flags=0, flags2=0, id=0, access_hash=0,
 			title="", username=None, photo=_ChatPhoto("empty"),
+			usernames=[], stories_max_id=None,
 			participants_count=None, date=0, version=0, until_date=None)
 		defaults.update(values)
 		super().__init__(**defaults)
@@ -1943,6 +1944,7 @@ class _TLChannel(_TLPeerEntity):
 	def __init__(self, **values):
 		defaults = dict(kind="channel", flags=0, flags2=0, id=0, access_hash=0,
 			title="", username=None, photo=_ChatPhoto("empty"),
+			usernames=[], stories_max_id=None,
 			participants_count=None, date=0, version=0, until_date=None)
 		defaults.update(values)
 		super().__init__(**defaults)
@@ -3134,6 +3136,7 @@ class _ChatObject:
 		self.title = ""
 		self.username = None
 		self.usernames = []
+		self.stories_max_id = None
 		self.photo = _ChatPhoto("empty")
 		self.participants_count = None
 		self.date = 0
@@ -3154,6 +3157,13 @@ class _ChatUsername:
 	def __init__(self):
 		self.flags = 0
 		self.username = ""
+
+
+class _RecentStory:
+	def __init__(self):
+		self.flags = 0
+		self.live = False
+		self.max_id = None
 
 
 class _PageButton:
@@ -11993,6 +12003,7 @@ def install_modules():
 		TL_chatPhotoEmpty=lambda: _ChatPhoto("empty"),
 		TL_chatPhoto=lambda: _ChatPhoto("photo"),
 		TL_username=_ChatUsername,
+		TL_recentStory=_RecentStory,
 		TL_inputPeerSelf=_InputPeerSelf,
 		TL_inputUser=InputUser,
 		TL_inputUserSelf=_InputUserSelf,
