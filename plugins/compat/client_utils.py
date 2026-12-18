@@ -1841,6 +1841,14 @@ def send_request(request, fn, *, account=None):
 			params[field] = value
 		if not 1 <= params["limit"] <= 100:
 			raise ValueError("messages.getHistory limit must be between 1 and 100")
+	elif request.method == "messages.getScheduledHistory":
+		params = {"peer": _rpc_input_peer(request.peer,
+			"messages.getScheduledHistory")}
+		hash_value = getattr(request, "hash", 0)
+		if (isinstance(hash_value, bool) or not isinstance(hash_value, int)
+				or not -9223372036854775808 <= hash_value <= 9223372036854775807):
+			raise ValueError("messages.getScheduledHistory hash must be a signed 64-bit integer")
+		params["hash"] = str(hash_value)
 	elif request.method == "upload.getFile":
 		location = getattr(request, "location", None)
 		location_kind = getattr(location, "kind", None)
