@@ -5096,6 +5096,74 @@ void ApiWrap::sendMessage(
 		std::optional<MsgId> localMessageId,
 		Fn<void(bool)> finished,
 		bool commandOnly) {
+	sendMessage(std::move(message), localMessageId,
+		std::move(finished), commandOnly, false);
+}
+
+void ApiWrap::sendMessage(
+		MessageToSend &&message,
+		std::optional<MsgId> localMessageId,
+		Fn<void(bool)> finished,
+		bool commandOnly,
+		bool pluginHooksApplied) {
+	if (!pluginHooksApplied && !message.textWithTags.text.isEmpty()) {
+		auto pending = std::make_shared<MessageToSend>(std::move(message));
+		auto finishedHolder = std::make_shared<Fn<void(bool)>>(
+			std::move(finished));
+	const auto weakSession = base::weak_ptr<Main::Session>(_session);
+		const auto queued = Ayu::Plugins::DispatchOutgoingMessage(
+			*_session,
+			pending->action.history->peer,
+			pending->textWithTags.text,
+			[weakSession, pending, finishedHolder, localMessageId,
+				commandOnly](bool cancelled, QString text, qint64 dialogId) mutable {
+			const auto session = weakSession.get();
+			if (!session) return;
+			if (cancelled) {
+				if (*finishedHolder) {
+					auto callback = std::move(*finishedHolder);
+					callback(false);
+				}
+				return;
+			}
+			const auto originalDialogId = pending->action.history->peer->id.value;
+			if (dialogId != originalDialogId) {
+				if (!dialogId || dialogId == std::numeric_limits<qint64>::min()) {
+					session->api().sendMessage(std::move(*pending), localMessageId,
+						std::move(*finishedHolder), commandOnly, true);
+					return;
+				}
+				const auto magnitude = quint64(dialogId < 0 ? -dialogId : dialogId);
+				auto target = PeerId();
+				if (dialogId > 0) {
+					target = peerFromUser(UserId(magnitude));
+					if (!session->data().peerLoaded(target)) target = PeerId();
+				} else {
+					const auto chat = session->data().chatLoaded(ChatId(magnitude));
+					const auto channel = session->data().channelLoaded(ChannelId(magnitude));
+					if (bool(chat) != bool(channel)) {
+						target = chat
+							? peerFromChat(ChatId(magnitude))
+							: peerFromChannel(ChannelId(magnitude));
+					}
+				}
+				if (target) {
+					pending->action.history = session->data().history(target);
+					pending->action.replyTo = FullReplyTo();
+					localMessageId.reset();
+				}
+			}
+			if (text != pending->textWithTags.text) {
+				pending->textWithTags.text = std::move(text);
+				pending->textWithTags.tags.clear();
+			}
+			session->api().sendMessage(std::move(*pending), localMessageId,
+				std::move(*finishedHolder), commandOnly, true);
+		});
+		if (queued) return;
+		message = std::move(*pending);
+		finished = std::move(*finishedHolder);
+	}
 	applyGhostScheduling(message.action, message.textWithTags.text);
 	const auto clearReplyTo = prependPseudoReply(message);
 	const auto history = message.action.history;

@@ -87,6 +87,10 @@ QString DisplayShortNumber(int account, qint64 peerId, qint64 messageId,
 // Deliver observational update hooks without blocking Telegram's update loop.
 void DispatchHook(const QString &kind, int account, QString eventName,
 	QJsonValue payload);
+// Run exteraGram's outgoing text hook before a message enters the send pipeline.
+bool DispatchOutgoingMessage(Main::Session &session, PeerData *peer,
+	const QString &text,
+	std::function<void(bool, QString, qint64)> callback);
 bool QueryCommandSuggestions(Main::Session &session, const QString &text,
 	std::function<void(QJsonObject)> callback);
 [[nodiscard]] bool HasIntentHandlers();

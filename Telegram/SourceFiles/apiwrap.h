@@ -465,6 +465,12 @@ public:
 		std::optional<MsgId> localMessageId = std::nullopt,
 		Fn<void(bool)> finished = nullptr,
 		bool commandOnly = false);
+	void sendMessage(
+		MessageToSend &&message,
+		std::optional<MsgId> localMessageId,
+		Fn<void(bool)> finished,
+		bool commandOnly,
+		bool pluginHooksApplied);
 	void sendBotStart(
 		std::shared_ptr<Ui::Show> show,
 		not_null<UserData*> bot,

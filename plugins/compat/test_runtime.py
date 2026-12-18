@@ -873,11 +873,26 @@ class Hello(BasePlugin):
 ''')
         self.runtime.load(path, {"template": "Hi, {name}!"})
         self.assertEqual(self.runtime.send_message(0, ".hello Alice"),
-                         {"cancelled": False, "message": "Hi, Alice!"})
+				 {"cancelled": False, "message": "Hi, Alice!", "peer": 0})
         self.assertEqual(self.runtime.send_message(0, "ordinary"),
-                         {"cancelled": False, "message": "ordinary"})
+				 {"cancelled": False, "message": "ordinary", "peer": 0})
         self.runtime.unload("hello")
         self.assertEqual(self.runtime.send_message(0, ".hello Alice")["message"], ".hello Alice")
+
+    def test_send_message_hook_returns_modified_peer(self):
+        path = self.plugin("redirect_message", '''
+class RedirectMessage(BasePlugin):
+    def on_plugin_load(self): self.add_on_send_message_hook()
+    def on_send_message_hook(self, account, params):
+        params.peer = 987654
+        params.message += " redirected"
+        return HookResult(strategy=HookStrategy.MODIFY, params=params)
+''')
+        self.runtime.load(path)
+        self.assertEqual(self.runtime.send_message(0, "hello", {
+            "dialog_id": 42}), {
+                "cancelled": False, "message": "hello redirected",
+                "peer": 987654})
 
     def test_connections_manager_returns_account_server_time(self):
         from android_telegram import ConnectionsManager
@@ -3511,7 +3526,8 @@ class Plugin(BasePlugin):
         self.assertEqual(effects[0]["method"], "messages.search")
         self.assertEqual(effects[0]["params"], {
             "peer": {"kind": "chat", "id": 88, "access_hash": "0"},
-            "q": "needle", "min_date": 0, "max_date": 0,
+            "q": "needle", "filter": {"kind": "empty"},
+            "min_date": 0, "max_date": 0,
             "offset_id": 0, "add_offset": 0, "limit": 20,
             "max_id": 0, "min_id": 0, "hash": 0})
         dump = '''{ messages

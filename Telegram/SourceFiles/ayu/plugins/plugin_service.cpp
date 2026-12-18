@@ -58,6 +58,7 @@
 #include "rpl/producer.h"
 
 #include <memory>
+#include <cmath>
 #include <utility>
 #include <vector>
 
@@ -1492,6 +1493,50 @@ void DispatchHook(
 			qWarning() << "Plugin" << loggedKind << "hook" << loggedEventName
 				<< "failed:" << response.value(QStringLiteral("error")).toString();
 		}
+	});
+}
+
+bool DispatchOutgoingMessage(
+		Main::Session &session,
+		PeerData *peer,
+		const QString &text,
+		std::function<void(bool, QString, qint64)> callback) {
+	const auto manager = Instance();
+	if (!manager->active() || !callback
+		|| !manager->mayHaveHook(QStringLiteral("send_message"),
+			QStringLiteral("send_message"))) {
+		return false;
+	}
+	const auto account = [&] {
+		for (const auto &[index, candidate] : Core::App().domain().accounts()) {
+			if (candidate && candidate->maybeSession() == &session) return index;
+		}
+		return -1;
+	}();
+	if (account < 0) return false;
+	const auto peerContext = BuildPeerContext(session, peer);
+	const auto originalPeer = peerContext.value(
+		QStringLiteral("dialog_id")).toInteger();
+	return manager->sendMessage(account, peerContext, text,
+		[callback = std::move(callback), text, originalPeer](
+				QJsonObject response) mutable {
+		if (!response.value(QStringLiteral("ok")).toBool()) {
+			callback(false, text, originalPeer);
+			return;
+		}
+		const auto result = response.value(QStringLiteral("result")).toObject();
+		const auto cancelled = result.value(QStringLiteral("cancelled"));
+		const auto message = result.value(QStringLiteral("message"));
+		const auto peerValue = result.value(QStringLiteral("peer"));
+		const auto peerNumber = peerValue.toDouble(-1);
+		if (!cancelled.isBool() || !message.isString()
+			|| !peerValue.isDouble() || !std::isfinite(peerNumber)
+			|| std::trunc(peerNumber) != peerNumber
+			|| std::abs(peerNumber) > 9007199254740991.) {
+			callback(false, text, originalPeer);
+			return;
+		}
+		callback(cancelled.toBool(), message.toString(), qint64(peerNumber));
 	});
 }
 

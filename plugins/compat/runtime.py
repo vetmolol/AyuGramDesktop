@@ -1821,7 +1821,8 @@ class PluginRuntime:
             if not isinstance(result, HookResult) or not isinstance(result.strategy, HookStrategy):
                 raise TypeError(f"Plugin {plugin.id!r} returned an invalid hook result")
             if result.strategy is HookStrategy.CANCEL:
-                return {"cancelled": True, "message": params.message}
+                return {"cancelled": True, "message": params.message,
+                    "peer": params.peer}
             if result.strategy in (HookStrategy.MODIFY, HookStrategy.MODIFY_FINAL):
                 replacement = result.params
                 if replacement is None:
@@ -1833,7 +1834,8 @@ class PluginRuntime:
                     break
             else:
                 params = proposed
-        return {"cancelled": False, "message": params.message}
+        return {"cancelled": False, "message": params.message,
+            "peer": params.peer}
 
     def prepare_media_paths(self, paths, method="prepareSendingMedia", account=None):
         if not isinstance(paths, list) or any(not isinstance(path, str) for path in paths):
