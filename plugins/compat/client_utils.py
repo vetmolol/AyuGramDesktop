@@ -1722,6 +1722,14 @@ def send_request(request, callback, *, account=None):
 				or not -9223372036854775808 <= poll_hash <= 9223372036854775807):
 			raise ValueError("messages.getPollResults poll_hash must be a signed 64-bit integer")
 		params = {"peer": peer, "msg_id": msg_id, "poll_hash": str(poll_hash)}
+	elif request.method == "messages.getDiscussionMessage":
+		peer = _rpc_input_peer(getattr(request, "peer", None),
+			"messages.getDiscussionMessage")
+		msg_id = getattr(request, "msg_id", None)
+		if (isinstance(msg_id, bool) or not isinstance(msg_id, int)
+				or not 0 < msg_id <= 2147483647):
+			raise ValueError("messages.getDiscussionMessage msg_id must be positive")
+		params = {"peer": peer, "msg_id": msg_id}
 	elif request.method == "messages.getChats":
 		ids = list(request.id)
 		if not ids or len(ids) > 100 or any(isinstance(item, bool)
