@@ -8395,7 +8395,7 @@ class _DesktopMediaCodecUtil:
 			if str(mime_type).lower() in info.getSupportedTypes()]
 
 
-class _DesktopDefaultRenderersFactory:
+class _DesktopDefaultRenderersFactory(_JavaObject):
 	"""Constructor and mutable fallback flag exposed for renderer hooks."""
 	enableDecoderFallback: bool
 

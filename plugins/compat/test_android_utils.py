@@ -291,6 +291,24 @@ class AndroidUtilsTests(unittest.TestCase):
         fallback_field.setAccessible(True)
         fallback_field.set(factory, True)
         self.assertTrue(factory.enableDecoderFallback)
+        from base_plugin import BasePlugin, MethodHook
+        from xposed import hook_method, unhook_all
+        import logging
+        plugin = BasePlugin()
+        plugin.logger = logging.getLogger("test.renderer_factory")
+        class EnableDecoderFallback(MethodHook):
+            def after_hooked_method(self, param):
+                field = param.thisObject.getClass().getDeclaredField(
+                    "enableDecoderFallback")
+                field.setAccessible(True)
+                field.set(param.thisObject, True)
+        try:
+            hook_method(plugin, factory_class.getDeclaredConstructor(),
+                EnableDecoderFallback())
+            hooked_factory = DefaultRenderersFactory()
+            self.assertTrue(hooked_factory.enableDecoderFallback)
+        finally:
+            unhook_all(plugin)
         infos = MediaCodecUtil.getDecoderInfos("video/av01", False, False)
         self.assertTrue(infos)
         self.assertIsInstance(infos[0], MediaCodecInfo)
