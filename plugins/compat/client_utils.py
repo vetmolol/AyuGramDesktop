@@ -795,6 +795,7 @@ def send_request(request, callback, *, account=None):
 				raise ValueError("stop draft random_id must be a signed 64-bit integer")
 			params["random_id"] = str(random_id)
 		elif action_kind == "rich_draft":
+			from android_telegram import _InputRichFile
 			rich = getattr(action, "rich_message", None)
 			format_name = getattr(rich, "format", None)
 			rich_text = getattr(rich, "text", None)
@@ -812,9 +813,37 @@ def send_request(request, callback, *, account=None):
 			noautolink = getattr(rich, "noautolink", False)
 			if type(rtl) is not bool or type(noautolink) is not bool:
 				raise ValueError("rich draft options must be booleans")
+			files = []
+			for item in getattr(rich, "files", ()):
+				if not isinstance(item, _InputRichFile):
+					raise ValueError("rich draft files must be InputRichFilePhoto or Document")
+				placeholder = getattr(item, "id", None)
+				media = getattr(item, item.kind, None)
+				media_id = getattr(media, "id", None)
+				media_hash = getattr(media, "access_hash", None)
+				file_reference = getattr(media, "file_reference", b"")
+				if (item.kind not in ("photo", "document")
+						or not isinstance(placeholder, str) or not placeholder
+						or isinstance(media_id, bool) or not isinstance(media_id, int)
+						or media_id <= 0 or isinstance(media_hash, bool)
+						or not isinstance(media_hash, int)
+						or not -9223372036854775808 <= media_hash <= 9223372036854775807):
+					raise ValueError("rich draft file has an invalid placeholder or input media")
+				if isinstance(file_reference, (bytes, bytearray, memoryview)):
+					file_reference = bytes(file_reference)
+				elif isinstance(file_reference, (list, tuple)) and all(
+						isinstance(value, int) and not isinstance(value, bool)
+						and 0 <= value <= 255 for value in file_reference):
+					file_reference = bytes(file_reference)
+				else:
+					raise ValueError("rich draft file_reference must be bytes")
+				files.append({"kind": item.kind, "placeholder": placeholder,
+					"id": media_id, "access_hash": str(media_hash),
+					"file_reference": b64encode(file_reference).decode("ascii")})
 			params.update({"can_stop": can_stop, "keep_on_stop": keep_on_stop,
 				"random_id": str(random_id), "rich_format": format_name,
-				"rich_text": rich_text, "rtl": rtl, "noautolink": noautolink})
+				"rich_text": rich_text, "rtl": rtl, "noautolink": noautolink,
+				"files": files})
 		if top_msg_id:
 			params["top_msg_id"] = top_msg_id
 	elif request.method == "channels.getMessages":

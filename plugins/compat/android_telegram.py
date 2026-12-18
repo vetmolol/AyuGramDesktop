@@ -2997,6 +2997,15 @@ class _InputRichMessageText:
 		self.text = ""
 		self.rtl = False
 		self.noautolink = False
+		self.files = _MutableVector()
+
+
+class _InputRichFile:
+	def __init__(self, kind):
+		self.kind = kind
+		self.id = ""
+		self.photo = None
+		self.document = None
 
 
 class _TextWithEntities:
@@ -11691,6 +11700,8 @@ def install_modules():
 		TL_sendMessageStopDraftAction=lambda: _SendMessageAction("stop_draft"),
 		TL_inputRichMessageHTML=lambda: _InputRichMessageText("html"),
 		TL_inputRichMessageMarkdown=lambda: _InputRichMessageText("markdown"),
+		TL_inputRichFilePhoto=lambda: _InputRichFile("photo"),
+		TL_inputRichFileDocument=lambda: _InputRichFile("document"),
 		TL_textWithEntities=_TextWithEntities,
 		TL_messages_sendMedia=_SendMedia,
 		TL_messages_sendMultiMedia=_SendMultiMedia,

@@ -2678,6 +2678,7 @@ void ApplyRpcRequestEffect(Worker *worker, const QJsonObject &effect) {
 			} else if (actionKind == QStringLiteral("rich_draft")) {
 				const auto richText = params.value(QStringLiteral("rich_text"));
 				const auto format = params.value(QStringLiteral("rich_format"));
+			const auto fileValues = params.value(QStringLiteral("files"));
 				const auto rtl = params.value(QStringLiteral("rtl"));
 				const auto noautolink = params.value(QStringLiteral("noautolink"));
 				const auto canStop = params.value(QStringLiteral("can_stop"));
@@ -2685,7 +2686,7 @@ void ApplyRpcRequestEffect(Worker *worker, const QJsonObject &effect) {
 				bool randomIdValid = false;
 				const auto randomId = params.value(QStringLiteral("random_id"))
 					.toString().toLongLong(&randomIdValid);
-				if (!richText.isString() || !format.isString()
+				if (!richText.isString() || !format.isString() || !fileValues.isArray()
 					|| (format.toString() != QStringLiteral("html")
 						&& format.toString() != QStringLiteral("markdown"))
 					|| !rtl.isBool() || !noautolink.isBool()
@@ -2697,22 +2698,57 @@ void ApplyRpcRequestEffect(Worker *worker, const QJsonObject &effect) {
 			auto flags = MTPDinputSendMessageRichMessageDraftAction::Flags();
 			if (canStop.toBool()) flags |= DraftFlag::f_can_stop;
 			if (keepOnStop.toBool()) flags |= DraftFlag::f_keep_on_stop;
+			auto files = QVector<MTPInputRichFile>();
+			for (const auto &fileValue : fileValues.toArray()) {
+				const auto file = fileValue.toObject();
+				const auto kind = file.value(QStringLiteral("kind")).toString();
+				const auto placeholder = file.value(QStringLiteral("placeholder"));
+				const auto id = SafeJsonInteger(file.value(QStringLiteral("id")));
+				bool hashValid = false;
+				const auto accessHash = file.value(QStringLiteral("access_hash"))
+					.toString().toLongLong(&hashValid);
+				const auto referenceText = file.value(QStringLiteral("file_reference"));
+				if ((kind != QStringLiteral("photo")
+						&& kind != QStringLiteral("document"))
+					|| !placeholder.isString() || placeholder.toString().isEmpty()
+					|| !id || *id <= 0 || !hashValid || !referenceText.isString()) {
+					return std::nullopt;
+				}
+				const auto reference = QByteArray::fromBase64(
+					referenceText.toString().toLatin1(),
+					QByteArray::AbortOnBase64DecodingErrors);
+				if (reference.isNull() && !referenceText.toString().isEmpty()) {
+					return std::nullopt;
+				}
+				const auto inputPhoto = MTP_inputPhoto(
+					MTP_long(*id), MTP_long(accessHash), MTP_bytes(reference));
+				if (kind == QStringLiteral("photo")) {
+					files.push_back(MTP_inputRichFilePhoto(
+						MTP_string(placeholder.toString()), inputPhoto));
+				} else {
+					files.push_back(MTP_inputRichFileDocument(
+						MTP_string(placeholder.toString()), MTP_inputDocument(
+							MTP_long(*id), MTP_long(accessHash), MTP_bytes(reference))));
+				}
+			}
 			const auto richMessage = [&] {
-				const auto files = MTP_vector<MTPInputRichFile>();
+				const auto serializedFiles = MTP_vector<MTPInputRichFile>(files);
 				if (format.toString() == QStringLiteral("html")) {
 					using RichFlag = MTPDinputRichMessageHTML::Flag;
 					auto richFlags = MTPDinputRichMessageHTML::Flags();
 					if (rtl.toBool()) richFlags |= RichFlag::f_rtl;
 					if (noautolink.toBool()) richFlags |= RichFlag::f_noautolink;
+					if (!files.isEmpty()) richFlags |= RichFlag::f_files;
 					return MTPInputRichMessage(MTP_inputRichMessageHTML(
-						MTP_flags(richFlags), MTP_string(richText.toString()), files));
+						MTP_flags(richFlags), MTP_string(richText.toString()), serializedFiles));
 				}
 				using RichFlag = MTPDinputRichMessageMarkdown::Flag;
 				auto richFlags = MTPDinputRichMessageMarkdown::Flags();
 				if (rtl.toBool()) richFlags |= RichFlag::f_rtl;
 				if (noautolink.toBool()) richFlags |= RichFlag::f_noautolink;
+				if (!files.isEmpty()) richFlags |= RichFlag::f_files;
 				return MTPInputRichMessage(MTP_inputRichMessageMarkdown(
-					MTP_flags(richFlags), MTP_string(richText.toString()), files));
+					MTP_flags(richFlags), MTP_string(richText.toString()), serializedFiles));
 			}();
 			return MTP_inputSendMessageRichMessageDraftAction(
 				MTP_flags(flags), MTP_long(randomId), richMessage);

@@ -164,6 +164,13 @@ class ClientUtilsTests(unittest.TestCase):
         action.rich_message.text = "<b>draft</b>"
         action.rich_message.rtl = True
         action.rich_message.noautolink = False
+        rich_file = TLRPC.TL_inputRichFileDocument()
+        rich_file.id = "asset-1"
+        rich_file.document = TLRPC.TL_inputDocument()
+        rich_file.document.id = 2345
+        rich_file.document.access_hash = -6789
+        rich_file.document.file_reference = b"ref"
+        action.rich_message.files.add(rich_file)
         request.action = action
         with patch("plugin_settings._plugin", return_value=None):
             with collect_effects() as effects:
@@ -175,6 +182,9 @@ class ClientUtilsTests(unittest.TestCase):
         self.assertEqual(effects[0]["params"]["random_id"], "-900")
         self.assertTrue(effects[0]["params"]["rtl"])
         self.assertFalse(effects[0]["params"]["noautolink"])
+        self.assertEqual(effects[0]["params"]["files"], [{
+            "kind": "document", "placeholder": "asset-1", "id": 2345,
+            "access_hash": "-6789", "file_reference": "cmVm"}])
 
     def test_edit_message_request_serializes_peer_text_and_entities(self):
         from android_telegram import install_modules
