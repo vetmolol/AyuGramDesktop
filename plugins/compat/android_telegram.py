@@ -5003,6 +5003,31 @@ class _DesktopPackageManager:
 	def checkPermission(_permission, _package_name): return _DesktopPackageManager.PERMISSION_DENIED
 	def getPackageInfo(self, package_name, *_args): return SimpleNamespace(packageName=str(package_name), requestedPermissions=[])
 	def hasSystemFeature(self, _feature): return False
+	def resolveActivity(self, intent, *_args):
+		if not isinstance(intent, _DesktopIntent):
+			return None
+		action = intent.getAction()
+		if action in {_DesktopIntent.ACTION_SEND, _DesktopIntent.ACTION_SEND_MULTIPLE,
+				_DesktopIntent.ACTION_SENDTO, _DesktopIntent.ACTION_CHOOSER}:
+			return SimpleNamespace(activityInfo=SimpleNamespace(
+				packageName="org.telegram.messenger", name="DesktopActivity"))
+		if action == _DesktopIntent.ACTION_VIEW:
+			url = intent.getDataString()
+			if not isinstance(url, str) or not url:
+				return None
+			try:
+				parsed = urllib.parse.urlsplit(url)
+			except ValueError:
+				return None
+			if parsed.scheme.lower() in {"http", "https", "tg"} and parsed.netloc:
+				return SimpleNamespace(activityInfo=SimpleNamespace(
+					packageName="org.telegram.messenger", name="DesktopActivity"))
+			if parsed.scheme.lower() == "file" and parsed.netloc in ("", "localhost"):
+				path = urllib.request.url2pathname(urllib.parse.unquote(parsed.path))
+				if path and os.path.isfile(path):
+					return SimpleNamespace(activityInfo=SimpleNamespace(
+						packageName="org.telegram.messenger", name="DesktopActivity"))
+		return None
 
 
 class _DesktopManifest:
@@ -11958,6 +11983,11 @@ class _DesktopIntent:
 
 	def getComponent(self):
 		return self.component
+
+	def resolveActivity(self, package_manager):
+		if package_manager is None or not callable(getattr(package_manager, "resolveActivity", None)):
+			return None
+		return package_manager.resolveActivity(self)
 
 	def setClipData(self, clip_data):
 		if clip_data is not None and not hasattr(clip_data, "getItemAt"):
