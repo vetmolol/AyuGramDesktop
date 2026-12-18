@@ -6158,7 +6158,8 @@ void ApplyRpcRequestEffect(Worker *worker, const QJsonObject &effect) {
 		const auto parseMedia = [](const QJsonObject &media)
 			-> std::optional<MTPInputMedia> {
 			const auto kind = media.value(QStringLiteral("kind")).toString();
-			if (kind == QStringLiteral("geo")) {
+			if (kind == QStringLiteral("geo")
+				|| kind == QStringLiteral("venue")) {
 				const auto latitude = media.value(QStringLiteral("latitude"));
 				const auto longitude = media.value(QStringLiteral("longitude"));
 				if (!latitude.isDouble() || !longitude.isDouble()
@@ -6168,10 +6169,29 @@ void ApplyRpcRequestEffect(Worker *worker, const QJsonObject &effect) {
 						|| longitude.toDouble() < -180. || longitude.toDouble() > 180.) {
 					return std::nullopt;
 				}
-				return MTP_inputMediaGeoPoint(
-					MTP_inputGeoPoint(MTP_flags(0),
-						MTP_double(latitude.toDouble()),
-						MTP_double(longitude.toDouble()), MTPint()));
+				auto point = MTP_inputGeoPoint(
+					MTP_flags(0),
+					MTP_double(latitude.toDouble()),
+					MTP_double(longitude.toDouble()), MTPint());
+				if (kind == QStringLiteral("geo")) {
+					return MTP_inputMediaGeoPoint(point);
+				}
+				const auto title = media.value(QStringLiteral("title"));
+				const auto address = media.value(QStringLiteral("address"));
+				const auto provider = media.value(QStringLiteral("provider"));
+				const auto venueId = media.value(QStringLiteral("venue_id"));
+				const auto venueType = media.value(QStringLiteral("venue_type"));
+				if (!title.isString() || !address.isString()
+					|| !provider.isString() || !venueId.isString()
+					|| !venueType.isString()) {
+					return std::nullopt;
+				}
+				return MTP_inputMediaVenue(point,
+					MTP_string(title.toString()),
+					MTP_string(address.toString()),
+					MTP_string(provider.toString()),
+					MTP_string(venueId.toString()),
+					MTP_string(venueType.toString()));
 			}
 			const auto id = SafeJsonInteger(media.value(QStringLiteral("id")));
 			bool hashValid = false;

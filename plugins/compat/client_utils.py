@@ -369,9 +369,10 @@ def _rpc_input_peer(peer, field):
 
 def _rpc_media(media):
 	from android_telegram import (
-		_InputMediaDocument, _InputMediaGeoPoint, _InputMediaPhoto)
+		_InputMediaDocument, _InputMediaGeoPoint, _InputMediaPhoto,
+		_InputMediaVenue)
 	from base64 import b64encode
-	if isinstance(media, _InputMediaGeoPoint):
+	if isinstance(media, (_InputMediaGeoPoint, _InputMediaVenue)):
 		point = getattr(media, "geo_point", None)
 		latitude = getattr(point, "lat", None)
 		longitude = getattr(point, "_long", getattr(point, "longitude", None))
@@ -381,10 +382,18 @@ def _rpc_media(media):
 		if (isinstance(longitude, bool) or not isinstance(longitude, (int, float))
 				or not -180 <= longitude <= 180):
 			raise ValueError("InputMediaGeoPoint longitude must be between -180 and 180")
-		return {"kind": "geo", "latitude": float(latitude),
+		result = {"kind": "geo" if isinstance(media, _InputMediaGeoPoint)
+			else "venue", "latitude": float(latitude),
 			"longitude": float(longitude)}
+		if isinstance(media, _InputMediaVenue):
+			for key in ("title", "address", "provider", "venue_id", "venue_type"):
+				value = getattr(media, key, "")
+				if not isinstance(value, str):
+					raise ValueError(f"InputMediaVenue {key} must be a string")
+				result[key] = value
+		return result
 	if not isinstance(media, (_InputMediaPhoto, _InputMediaDocument)):
-		raise ValueError("sendMedia supports InputMediaPhoto, InputMediaDocument, and InputMediaGeoPoint")
+		raise ValueError("sendMedia supports photo, document, geo point, and venue media")
 	item = getattr(media, "id", None)
 	item_id = getattr(item, "id", None)
 	access_hash = getattr(item, "access_hash", None)

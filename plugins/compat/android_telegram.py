@@ -3377,6 +3377,16 @@ class _InputMediaGeoPoint:
 		self.geo_point = _InputGeoPoint()
 
 
+class _InputMediaVenue:
+	def __init__(self):
+		self.geo_point = _InputGeoPoint()
+		self.title = ""
+		self.address = ""
+		self.provider = ""
+		self.venue_id = ""
+		self.venue_type = ""
+
+
 class _InputSingleMedia:
 	def __init__(self):
 		self.media = None
@@ -12190,6 +12200,7 @@ def install_modules():
 		TL_inputMediaDocument=_InputMediaDocument,
 		TL_inputGeoPoint=_InputGeoPoint,
 		TL_inputMediaGeoPoint=_InputMediaGeoPoint,
+		TL_inputMediaVenue=_InputMediaVenue,
 		TL_inputSingleMedia=_InputSingleMedia,
 		TL_messageEntityBold=_entity_constructor("bold"),
 		TL_messageEntityItalic=_entity_constructor("italic"),
