@@ -21,6 +21,14 @@ _HEX = re.compile(r"^[0-9a-f]{64}$")
 _VERSION = re.compile(r"\d+")
 
 
+def _plugin_suffix(url: str) -> str:
+	path = urlparse(url).path.casefold()
+	for suffix in (".elyx.zip", ".eaf.zip", ".elyx", ".eaf", ".plugin"):
+		if path.endswith(suffix):
+			return suffix
+	return ".plugin"
+
+
 def _https_url(value: str) -> str:
 	if not isinstance(value, str) or not value:
 		raise TypeError("repository URL must be a non-empty string")
@@ -135,7 +143,7 @@ class RepositoryIndex:
 			raise ValueError("downloaded plugin size does not match repository index")
 		if hashlib.sha256(data).hexdigest() != plugin.data["sha256"]:
 			raise ValueError("downloaded plugin SHA-256 does not match repository index")
-		with tempfile.NamedTemporaryFile(suffix=".plugin") as temporary:
+		with tempfile.NamedTemporaryFile(suffix=_plugin_suffix(self.plugin_url(plugin))) as temporary:
 			temporary.write(data); temporary.flush()
 			inspection = inspect_source(Path(temporary.name))
 		if inspection.metadata.get("id") != plugin.plugin_id \
@@ -151,7 +159,7 @@ class RepositoryIndex:
 		from file_utils import get_plugins_dir
 		plugin_dir = Path(get_plugins_dir()).resolve()
 		plugin_dir.mkdir(parents=True, exist_ok=True)
-		target = plugin_dir / (plugin.plugin_id + ".plugin")
+		target = plugin_dir / (plugin.plugin_id + _plugin_suffix(self.plugin_url(plugin)))
 		descriptor, temporary_name = tempfile.mkstemp(
 			prefix="." + plugin.plugin_id + ".", suffix=".download",
 			dir=plugin_dir)
