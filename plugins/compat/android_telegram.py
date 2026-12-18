@@ -11406,6 +11406,16 @@ class _DesktopUri:
 	def getQueryParameterNames(self):
 		return set(urllib.parse.parse_qs(self._parsed.query, keep_blank_values=True))
 
+	def getBooleanQueryParameter(self, name, default):
+		value = self.getQueryParameter(name)
+		if value is None:
+			return bool(default)
+		return value.casefold() in {"1", "true", "yes", "on"}
+
+	def normalizeScheme(self):
+		return _DesktopUri(urllib.parse.urlunparse(
+			self._parsed._replace(scheme=self._parsed.scheme.casefold())))
+
 	def isHierarchical(self):
 		return not self._parsed.path.startswith("//")
 
