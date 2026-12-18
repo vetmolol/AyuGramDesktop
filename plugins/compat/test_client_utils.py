@@ -25,8 +25,8 @@ class ClientUtilsTests(unittest.TestCase):
         request.rich_message.noautolink = True
         with patch("plugin_settings._plugin", return_value=None):
             with collect_effects() as effects:
-                send_request(request, lambda _response, _error: None,
-                    account=2)
+                send_request(request=request,
+                    fn=lambda _response, _error: None, account=2)
         self.assertEqual(effects[0]["method"], "messages.sendMessage")
         self.assertEqual(effects[0]["params"]["message"], "")
         self.assertEqual(effects[0]["params"]["rich_message"], {
@@ -1417,7 +1417,8 @@ class ClientUtilsTests(unittest.TestCase):
 
     def test_edit_message_formats_text_and_uses_message_account(self):
         with collect_effects() as effects:
-            edit_message(self.MessageProxy(), "<b>edited</b>", None, False, "HTML")
+            edit_message(message_obj=self.MessageProxy(),
+                text="<b>edited</b>", parse_mode="HTML")
         self.assertEqual(effects[0], {
             "type": "edit_message", "account": 4, "peer": -42,
             "message_id": 91, "text": "edited",
@@ -1440,7 +1441,7 @@ class ClientUtilsTests(unittest.TestCase):
 
     def test_send_document_uses_native_file_effect(self):
         with collect_effects() as effects:
-            self.assertIsNone(send_document(-42, r"C:\\tmp\\file.bin",
+            self.assertIsNone(send_document(-42, file_path=r"C:\\tmp\\file.bin",
                 caption="file", account=2))
         self.assertEqual(effects, [{"type": "send_media", "media_type": "document",
             "account": 2, "peer": -42, "path": r"C:\\tmp\\file.bin",
@@ -1449,8 +1450,11 @@ class ClientUtilsTests(unittest.TestCase):
 
     def test_bound_client_sends_document_with_its_account(self):
         with collect_effects() as effects:
-            get_client(3).send_document(42, "/tmp/file", caption="x")
+            get_client(3).send_document(42, file_path="/tmp/file",
+                caption="<b>x</b>", parse_mode="HTML")
         self.assertEqual(effects[0]["account"], 3)
+        self.assertEqual(effects[0]["caption"], "x")
+        self.assertTrue(effects[0]["entities"])
 
     def test_send_photo_supports_html_high_quality_and_reply_options(self):
         with collect_effects() as effects:

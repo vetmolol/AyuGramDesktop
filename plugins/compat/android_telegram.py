@@ -470,7 +470,7 @@ _NOTIFICATION_NAMES = (
 class NotificationCenterDelegate:
 	"""Python callback base matching Telegram's notification delegate."""
 
-	def didReceivedNotification(self, notification_id, account, *args):
+	def didReceivedNotification(self, id, account, args):
 		pass
 
 

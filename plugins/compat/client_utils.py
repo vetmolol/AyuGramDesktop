@@ -36,7 +36,7 @@ _request_callbacks = {}
 class NotificationCenterDelegate:
 	"""Python base matching Telegram's NotificationCenter callback interface."""
 
-	def didReceivedNotification(self, notification_id, account, *args):
+	def didReceivedNotification(self, id, account, args):
 		pass
 
 
@@ -316,10 +316,11 @@ from tl_shims import RequestDelegate
 
 
 class RequestCallback(RequestDelegate):
-	def __init__(self, callback, account=None):
-		if not callable(callback):
+	def __init__(self, fn, account=None):
+		if not callable(fn):
 			raise TypeError("Request callback must be callable")
-		self.callback = callback
+		self.fn = fn
+		self.callback = fn
 		self.account = account
 		self._completed = False
 		self._cancelled = False
@@ -332,7 +333,7 @@ class RequestCallback(RequestDelegate):
 		from log_utils import get_logger
 		try:
 			with account_scope(self.account):
-				return self.callback(response, error)
+				return self.fn(response, error)
 		except Exception:
 			get_logger(__name__).exception("Error in request callback")
 
@@ -1397,13 +1398,13 @@ def _rpc_reply_to(request):
 	return {"message_id": message_id, "top_id": top_id}
 
 
-def send_request(request, callback, *, account=None):
+def send_request(request, fn, *, account=None):
 	"""Send supported MTProto requests through the selected desktop account."""
 	from android_telegram import TLRequest
 	if not isinstance(request, TLRequest):
 		raise TypeError("send_request expects a supported Telegram request object")
-	if not isinstance(callback, RequestCallback) and not callable(callback):
-		raise TypeError("callback must be callable or RequestCallback")
+	if not isinstance(fn, RequestCallback) and not callable(fn):
+		raise TypeError("fn must be callable or RequestCallback")
 	account = _resolve_account(account)
 	if isinstance(account, bool) or not isinstance(account, int) or account < 0:
 		raise ValueError("send_request requires a non-negative Telegram account index")
@@ -2290,19 +2291,19 @@ def send_request(request, callback, *, account=None):
 			params[field] = str(value) if field == "hash" else value
 	else:
 		raise NotImplementedError(f"MTProto request {request.method!r} is not supported yet")
-	if isinstance(callback, RequestCallback):
-		if callback.account is None:
-			callback.account = account
-		if callback._scheduled and not callback._cancelled and not callback._completed:
+	if isinstance(fn, RequestCallback):
+		if fn.account is None:
+			fn.account = account
+		if fn._scheduled and not fn._cancelled and not fn._completed:
 			raise ValueError("RequestCallback is already scheduled")
 	else:
-		callback = RequestCallback(callback, account)
+		fn = RequestCallback(fn, account)
 	from plugin_settings import _plugin
 	plugin = _plugin()
 	with _request_lock:
 		request_id = next(_request_ids)
-		callback._scheduled = True
-		_request_callbacks[request_id] = (plugin, callback, account,
+		fn._scheduled = True
+		_request_callbacks[request_id] = (plugin, fn, account,
 			get_peer_context())
 	try:
 		from desktop_effects import emit_effect
@@ -2312,7 +2313,7 @@ def send_request(request, callback, *, account=None):
 	except BaseException:
 		with _request_lock:
 			_request_callbacks.pop(request_id, None)
-		callback.cancel()
+		fn.cancel()
 		raise
 	return request_id
 
@@ -2449,8 +2450,8 @@ class AccountClient:
 	def get_notifications_controller(self):
 		return get_notifications_controller(self.account)
 
-	def send_request(self, request, callback):
-		return send_request(request, callback, account=self.account)
+	def send_request(self, request, fn):
+		return send_request(request, fn, account=self.account)
 
 	def send_text(self, peer, text, *, parse_mode=None, **kwargs):
 		return send_text(peer, text, account=self.account,
@@ -2459,25 +2460,30 @@ class AccountClient:
 	def send_message(self, params, parse_mode=None):
 		return send_message(params, parse_mode, account=self.account)
 
-	def send_document(self, peer, path, caption="", **kwargs):
-		return send_document(peer, path, caption=caption,
+	def send_document(self, peer, file_path, caption="", *, parse_mode=None, **kwargs):
+		return send_document(peer, file_path, caption=caption,
+			parse_mode=parse_mode,
 			account=self.account, **kwargs)
 
-	def send_photo(self, peer, path, caption="", high_quality=False, **kwargs):
-		return send_photo(peer, path, caption=caption,
-			high_quality=high_quality, account=self.account, **kwargs)
-
-	def send_video(self, peer, path, caption="", **kwargs):
-		return send_video(peer, path, caption=caption,
+	def send_photo(self, peer, file_path, caption="", high_quality=False,
+			*, parse_mode=None, **kwargs):
+		return send_photo(peer, file_path, caption=caption,
+			high_quality=high_quality, parse_mode=parse_mode,
 			account=self.account, **kwargs)
 
-	def send_audio(self, peer, path, caption="", **kwargs):
-		return send_audio(peer, path, caption=caption,
+	def send_video(self, peer, file_path, caption="", *, parse_mode=None, **kwargs):
+		return send_video(peer, file_path, caption=caption,
+			parse_mode=parse_mode,
 			account=self.account, **kwargs)
 
-	def edit_message(self, message, text=None, file_path=None,
-			with_spoiler=False, parse_mode=None):
-		return edit_message(message, text, file_path, with_spoiler,
+	def send_audio(self, peer, file_path, caption="", *, parse_mode=None, **kwargs):
+		return send_audio(peer, file_path, caption=caption,
+			parse_mode=parse_mode,
+			account=self.account, **kwargs)
+
+	def edit_message(self, message_obj, text=None, file_path=None,
+			with_spoiler=False, *, parse_mode=None):
+		return edit_message(message_obj, text, file_path, with_spoiler,
 			parse_mode, account=self.account)
 
 	def __getattr__(self, name):
@@ -2868,42 +2874,42 @@ def _send_file(media_type, peer, path, *, caption="", account=None,
 	return None
 
 
-def send_document(peer, path, caption="", *, account=None, parse_mode=None, **kwargs):
+def send_document(peer, file_path, caption="", *, account=None, parse_mode=None, **kwargs):
 	"""Send a local file as a document using Desktop's native upload pipeline."""
-	return _send_file("document", peer, path, caption=caption,
+	return _send_file("document", peer, file_path, caption=caption,
 		account=account, parse_mode=parse_mode, **kwargs)
 
 
-def send_photo(peer, path, caption="", high_quality=False,
+def send_photo(peer, file_path, caption="", high_quality=False,
 		*, account=None, parse_mode=None, **kwargs):
 	"""Send a local image as a Telegram photo."""
-	return _send_file("photo", peer, path, caption=caption,
+	return _send_file("photo", peer, file_path, caption=caption,
 		high_quality=high_quality, account=account, parse_mode=parse_mode, **kwargs)
 
 
-def send_video(peer, path, caption="", *, account=None, parse_mode=None, **kwargs):
+def send_video(peer, file_path, caption="", *, account=None, parse_mode=None, **kwargs):
 	"""Send a local video using Desktop's media preparation pipeline."""
-	return _send_file("video", peer, path, caption=caption,
+	return _send_file("video", peer, file_path, caption=caption,
 		account=account, parse_mode=parse_mode, **kwargs)
 
 
-def send_audio(peer, path, caption="", *, account=None, parse_mode=None, **kwargs):
+def send_audio(peer, file_path, caption="", *, account=None, parse_mode=None, **kwargs):
 	"""Send a local audio file using Desktop's media preparation pipeline."""
-	return _send_file("audio", peer, path, caption=caption,
+	return _send_file("audio", peer, file_path, caption=caption,
 		account=account, parse_mode=parse_mode, **kwargs)
 
 
-def edit_message(message, text=None, file_path=None, with_spoiler=False,
+def edit_message(message_obj, text=None, file_path=None, with_spoiler=False,
 		parse_mode=None, *, account=None):
 	"""Edit a message represented by the desktop's read-only menu proxy."""
 	if account is None:
 		account = get_hook_account()
-	data = getattr(message, "_data", None)
+	data = getattr(message_obj, "_data", None)
 	if not isinstance(data, dict):
 		raise TypeError("message must be a DesktopMessage context object")
 	try:
-		message_id = message.getId()
-		peer = message.getDialogId()
+		message_id = message_obj.getId()
+		peer = message_obj.getDialogId()
 	except (AttributeError, KeyError, TypeError) as error:
 		raise TypeError("message must expose getId() and getDialogId()") from error
 	if isinstance(message_id, bool) or not isinstance(message_id, int) or message_id <= 0:
