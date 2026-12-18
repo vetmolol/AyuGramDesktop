@@ -410,25 +410,30 @@ class BasePlugin:
         FilesController.unregister(ext, secret)
         return True
 
-    def add_intent_hook(self, hook_type, handler_info):
+    def add_intent_hook(self, info, type):
         from intents import IntentsManager
-        if not isinstance(hook_type, IntentHookType):
-            raise TypeError("hook_type must be an IntentHookType")
-        if hook_type is IntentHookType.BEFORE:
-            handle = IntentsManager.new_global_before_handler(handler_info)
+        if not isinstance(type, IntentHookType):
+            raise TypeError("type must be an IntentHookType")
+        if not isinstance(info, IntentsManager.HandlerInfo):
+            raise TypeError("info must be an IntentsManager.HandlerInfo")
+        if type is IntentHookType.BEFORE:
+            handle = IntentsManager.new_global_before_handler(info)
         else:
-            handle = IntentsManager.new_global_after_handler(handler_info)
+            handle = IntentsManager.new_global_after_handler(info)
         self._intent_hook_handles.append(handle)
         return handle
 
-    def remove_intent_hook(self, handle):
+    def remove_intent_hook(self, handler_id):
         from intents import IntentsManager
-        if not isinstance(handle, IntentsManager.HandlerHandle):
-            raise TypeError("handle must be an IntentsManager.HandlerHandle")
-        handle.unhandle()
-        if handle in self._intent_hook_handles:
-            self._intent_hook_handles.remove(handle)
-        return True
+        if isinstance(handler_id, IntentsManager.HandlerHandle):
+            handler_id = handler_id.handler_id
+        if not isinstance(handler_id, str) or not handler_id:
+            raise TypeError("handler_id must be a HandlerHandle or non-empty string")
+        removed = IntentsManager.unhandle(handler_id)
+        self._intent_hook_handles[:] = [handle
+            for handle in self._intent_hook_handles
+            if handle.handler_id != handler_id]
+        return removed
     def hook_method(self, method_or_constructor, xposed_hook=None, priority=None, *,
             before=None, after=None, before_filters=None, after_filters=None):
         from xposed import hook_method
@@ -451,9 +456,9 @@ class BasePlugin:
             before=before, after=after, before_filters=before_filters,
             after_filters=after_filters)
 
-    def unhook_method(self, handle):
+    def unhook_method(self, unhook):
         from xposed import unhook_method
-        return unhook_method(self, handle)
+        return unhook_method(self, unhook)
 
     def hook_return_value(self, in_method, callback, occurrence=-1, priority=0):
         from xposed import hook_return_value

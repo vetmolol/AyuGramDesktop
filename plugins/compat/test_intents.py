@@ -93,14 +93,20 @@ from intents import IntentsManager
 class Plugin(BasePlugin):
     def on_plugin_load(self):
         info = IntentsManager.HandlerInfo(callback=self.on_link, scheme="tg", host="legacy")
-        self.handle = self.add_intent_hook(IntentHookType.BEFORE, info)
+        self.handle = self.add_intent_hook(info=info, type=IntentHookType.BEFORE)
     def on_link(self, intent):
         self.set_setting("legacy_url", intent.getDataString())
         return True
 ''')
 		self.assertTrue(self.runtime.dispatch_intent("tg://legacy/open")["handled"])
 		self.assertEqual(plugin.get_setting("legacy_url"), "tg://legacy/open")
-		plugin.remove_intent_hook(plugin.handle)
+		plugin.remove_intent_hook(handler_id=plugin.handle.handler_id)
+		self.assertFalse(self.runtime.has_intent_handlers())
+		from base_plugin import IntentHookType
+		replacement = plugin.add_intent_hook(
+			info=IntentsManager.HandlerInfo(callback=plugin.on_link),
+			type=IntentHookType.AFTER)
+		self.assertTrue(plugin.remove_intent_hook(handler_id=replacement))
 		self.assertFalse(self.runtime.has_intent_handlers())
 
 	def test_xposed_launch_activity_deeplink_hook_uses_android_signature(self):
