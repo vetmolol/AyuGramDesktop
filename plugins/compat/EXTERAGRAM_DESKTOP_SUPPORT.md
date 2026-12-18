@@ -32,7 +32,7 @@ Compatibility inventory
 - 167 Android symbols are indexed by the source compatibility inspector across
   28 Android package namespaces.
 - The index also tracks 22 fully qualified Android or Telegram classes and four
-  AndroidX and Xposed package families.
+  AndroidX and Xposed package families.`r`n- The pinned official exteraGram SDK import audit resolves 129 Android, Java, Xposed, Telegram, and Chaquopy references with zero missing exports.
 
 The indexed count is intentionally larger than the runtime export count because
 it includes qualified classes and compatibility aliases used by plugin source
