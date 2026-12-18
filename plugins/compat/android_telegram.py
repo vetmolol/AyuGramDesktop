@@ -11560,6 +11560,7 @@ class _DesktopIntent:
 	def __init__(self, action=None, uri=None):
 		self.action = action
 		self.data = uri
+		self.type = None
 		self.extras = _AndroidBundle()
 
 	def setData(self, uri):
@@ -11578,6 +11579,15 @@ class _DesktopIntent:
 
 	def getDataString(self):
 		return None if self.data is None else str(self.data)
+
+	def setType(self, mime_type):
+		if mime_type is not None and not isinstance(mime_type, str):
+			raise TypeError("Intent MIME type must be a string or None")
+		self.type = mime_type
+		return self
+
+	def getType(self):
+		return self.type
 
 	def putExtra(self, key, value):
 		self.extras.put(key, value)
