@@ -7577,6 +7577,13 @@ class _DesktopClassProxy:
 		return _JavaClassReflection(_DesktopClassProxy)
 
 	@staticmethod
+	def runPythonRunnable(runnable):
+		if callable(runnable):
+			return runnable()
+		run = getattr(runnable, "run", None)
+		return run() if callable(run) else None
+
+	@staticmethod
 	def createProxyClass(baseClass, handler, *args, **kwargs):
 		if not isinstance(baseClass, type):
 			raise TypeError("ClassProxy baseClass must be a Python class")
