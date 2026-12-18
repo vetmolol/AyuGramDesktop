@@ -15213,8 +15213,10 @@ def install_modules():
 	exteragram_plugins_ui_components.PluginFileViewer = _DesktopPluginFileViewer
 	exteragram_plugins_ui_components.PluginRequirementsView = _DesktopPluginRequirementsView
 	exteragram_plugins_ui_components.RequiredPluginInfo = _DesktopRequiredPluginInfo
+	_bool_env = lambda key: os.environ.get(key, "").strip().lower() in {"1", "true", "yes", "on"}
 	exteragram_messenger.ExteraConfig = SimpleNamespace(
-		pluginsDevMode=False, pluginsSafeMode=False)
+		pluginsDevMode=_bool_env("AYUGRAM_PLUGINS_DEV_MODE"),
+		pluginsSafeMode=_bool_env("AYUGRAM_PLUGINS_SAFE_MODE"))
 	exteragram_utils.AppUtils = _DesktopAppUtils
 	exteragram_utils.IntentsController = _DesktopIntentsController
 	messenger.BuildVars = SimpleNamespace(DEBUG_VERSION=False, APP_VERSION="Desktop",
