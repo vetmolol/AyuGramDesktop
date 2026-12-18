@@ -34,7 +34,8 @@ from client_utils import (get_account_context, get_hook_account,
 	get_peer_context, get_selected_account)
 from android_views import (BackupImageView, Button, CheckBox, ColorStateList,
 	CompoundButton, EditText, FrameLayout, Gravity, HorizontalScrollView,
-	ImageButton, LinearLayout, RadioButton, ScrollView, Space, Switch,
+	AdapterView, ArrayAdapter, ImageButton, LinearLayout, ListView, RadioButton,
+	ScrollView, Space, Spinner, Switch,
 	ImageView, ProgressBar, TextCheckCell, TextSettingsCell, TextView, Toast,
 	SeekBar, VideoView, View, ViewGroup)
 
@@ -13849,6 +13850,8 @@ def install_modules():
 	androidx_core_content.ContextCompat = _DesktopContextCompat
 	androidx_core_content.FileProvider = _DesktopFileProvider
 	android_widget.Button = Button
+	android_widget.AdapterView = AdapterView
+	android_widget.ArrayAdapter = ArrayAdapter
 	android_widget.CheckBox = CheckBox
 	android_widget.CompoundButton = CompoundButton
 	android_widget.EditText = EditText
@@ -13856,12 +13859,14 @@ def install_modules():
 	android_widget.HorizontalScrollView = HorizontalScrollView
 	android_widget.ImageView = ImageView
 	android_widget.ImageButton = ImageButton
+	android_widget.ListView = ListView
 	android_widget.LinearLayout = LinearLayout
 	android_widget.ProgressBar = ProgressBar
 	android_widget.SeekBar = SeekBar
 	android_widget.RadioButton = RadioButton
 	android_widget.ScrollView = ScrollView
 	android_widget.Space = Space
+	android_widget.Spinner = Spinner
 	android_widget.Switch = Switch
 	android_widget.TextView = TextView
 	android_widget.Toast = Toast

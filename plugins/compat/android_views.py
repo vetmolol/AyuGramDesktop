@@ -1698,6 +1698,81 @@ class Button(TextView):
 		self.setFocusable(True)
 
 
+class AdapterView(ViewGroup):
+	class OnItemClickListener:
+		def onItemClick(self, parent, view, position, item_id):
+			raise NotImplementedError
+
+	def __init__(self, context=None):
+		super().__init__(context)
+		self.adapter = None
+		self.item_click_listener = None
+		self.selected_position = -1
+
+	def setAdapter(self, adapter):
+		self.adapter = adapter
+		self.children = []
+		return None
+
+	def getAdapter(self): return self.adapter
+
+	def setOnItemClickListener(self, listener):
+		self.item_click_listener = listener
+
+	def getSelectedItemPosition(self): return self.selected_position
+
+	def performItemClick(self, view=None, position=0, item_id=None):
+		if self.adapter is None or position < 0 or position >= self.adapter.getCount():
+			return False
+		self.selected_position = int(position)
+		if item_id is None: item_id = position
+		callback = getattr(self.item_click_listener, "onItemClick", None)
+		if callable(callback): callback(self, view, position, item_id)
+		return True
+
+
+class ArrayAdapter:
+	def __init__(self, context, resource=0, objects=None):
+		self.context = context
+		self.resource = resource
+		self.items = list(objects or [])
+
+	@classmethod
+	def createFromResource(cls, context, resource, text_view_resource_id):
+		return cls(context, resource, [])
+
+	def getCount(self): return len(self.items)
+	def getItem(self, position): return self.items[position]
+	def getItemId(self, position): return int(position)
+	def getView(self, position, convert_view=None, parent=None):
+		view = convert_view if isinstance(convert_view, TextView) else TextView(
+			getattr(parent, "context", self.context))
+		view.setText(self.getItem(position))
+		return view
+	def add(self, item): self.items.append(item)
+	def addAll(self, values): self.items.extend(values)
+	def clear(self): self.items.clear()
+	def notifyDataSetChanged(self): return None
+
+
+class ListView(AdapterView):
+	_view_type = "list_view"
+	CHOICE_MODE_NONE = 0
+	CHOICE_MODE_SINGLE = 1
+	CHOICE_MODE_MULTIPLE = 2
+	def setChoiceMode(self, mode): self.choice_mode = int(mode)
+	def setSelection(self, position): self.selected_position = int(position)
+
+
+class Spinner(AdapterView):
+	_view_type = "spinner"
+	MODE_DIALOG = 0
+	MODE_DROPDOWN = 1
+	def setSelection(self, position, animate=False):
+		self.selected_position = int(position)
+		return None
+
+
 class ColorStateList:
 	def __init__(self, states, colors):
 		if len(states) != len(colors):
