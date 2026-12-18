@@ -5276,8 +5276,16 @@ class _DesktopBroadcastPendingResult:
 		self.finished = True
 
 
+class _DesktopServiceConnection:
+	def onServiceConnected(self, _name, _service):
+		raise NotImplementedError("ServiceConnection.onServiceConnected must be implemented")
+	def onServiceDisconnected(self, _name):
+		raise NotImplementedError("ServiceConnection.onServiceDisconnected must be implemented")
+
+
 class _AndroidContext:
 	_receivers = []
+	_services = {}
 	CLIPBOARD_SERVICE = "clipboard"
 	NSD_SERVICE = "servicediscovery"
 	WINDOW_SERVICE = "window"
@@ -5333,6 +5341,49 @@ class _AndroidContext:
 
 	def sendStickyBroadcast(self, intent):
 		return self.sendBroadcast(intent)
+
+	def startService(self, intent):
+		if not isinstance(intent, _DesktopIntent):
+			raise TypeError("startService expects an Intent")
+		key = intent.getComponent() or intent.getPackage() or intent.getAction()
+		if not key:
+			raise ValueError("startService requires an explicit component, package, or action")
+		service = self._services.get(key)
+		if service is None:
+			service = _DesktopService()
+			service.onCreate()
+			self._services[key] = service
+		service.onStartCommand(intent, 0, len(self._services))
+		return key
+
+	def stopService(self, intent):
+		if not isinstance(intent, _DesktopIntent):
+			raise TypeError("stopService expects an Intent")
+		key = intent.getComponent() or intent.getPackage() or intent.getAction()
+		service = self._services.pop(key, None)
+		if service is None:
+			return False
+		service.onDestroy()
+		return True
+
+	def bindService(self, intent, connection, _flags=0):
+		if not isinstance(intent, _DesktopIntent) or connection is None:
+			raise TypeError("bindService expects an Intent and ServiceConnection")
+		key = intent.getComponent() or intent.getPackage() or intent.getAction()
+		if not key:
+			raise ValueError("bindService requires an explicit component, package, or action")
+		service = self._services.get(key)
+		if service is None:
+			service = _DesktopService(); service.onCreate(); self._services[key] = service
+		callback = getattr(connection, "onServiceConnected", None)
+		if callable(callback):
+			callback(SimpleNamespace(packageName=str(key)), service.onBind(intent))
+		return True
+
+	def unbindService(self, connection):
+		if connection is None:
+			raise TypeError("unbindService expects a ServiceConnection")
+		return None
 
 	def startActivity(self, intent, options=None):
 		if not callable(getattr(intent, "getAction", None)) \
@@ -13641,6 +13692,7 @@ def install_modules():
 	android_content.ClipDescription = _DesktopClipDescription
 	android_content.IntentFilter = _DesktopIntentFilter
 	android_content.BroadcastReceiver = _DesktopBroadcastReceiver
+	android_content.ServiceConnection = _DesktopServiceConnection
 	android.app = android_app
 	android_app.Activity = _DesktopActivity
 	android_app.Fragment = _DesktopFragment
