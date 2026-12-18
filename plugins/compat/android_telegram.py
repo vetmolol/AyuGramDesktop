@@ -1886,6 +1886,11 @@ class _InputPeerEmpty(InputPeer):
 		super().__init__("empty", 0)
 
 
+class _InputPeerDialog(InputPeer):
+	def __init__(self, dialog_id=0):
+		super().__init__("dialog", dialog_id)
+
+
 class InputUser:
 	def __init__(self, user_id=0, access_hash=0):
 		self.kind = "user"
@@ -3623,6 +3628,27 @@ class _Poll:
 		self.hash = 0
 
 
+class _PollAnswerVoters:
+	def __init__(self):
+		self.option = b""
+		self.voters = 0
+		self.chosen = False
+		self.correct = False
+
+
+class _PollResults:
+	def __init__(self):
+		self.results = _MutableVector()
+		self.solution = ""
+		self.solution_entities = _MutableVector()
+
+
+class _MessageMediaPoll:
+	def __init__(self):
+		self.poll = None
+		self.results = _PollResults()
+
+
 class _InputMediaPoll:
 	def __init__(self):
 		self.poll = None
@@ -3671,6 +3697,9 @@ class _SendMedia(TLRequest):
 		self.reply_markup = None
 		self.entities = _MutableVector()
 		self.flags = 0
+		self.notify = None
+		self.schedule_date = 0
+		self.schedule_repeat_period = 0
 
 
 class _SendMultiMedia(TLRequest):
@@ -12494,6 +12523,9 @@ def install_modules():
 		TL_inputMediaWebPage=_InputMediaWebPage,
 		TL_poll=_Poll,
 		TL_pollAnswer=_PollAnswer,
+		TL_pollAnswerVoters=_PollAnswerVoters,
+		TL_pollResults=_PollResults,
+		TL_messageMediaPoll=_MessageMediaPoll,
 		TL_inputMediaPoll=_InputMediaPoll,
 		TL_inputMediaDice=_InputMediaDice,
 		TL_inputMediaStory=_InputMediaStory,
@@ -12573,6 +12605,7 @@ def install_modules():
 		TL_inputPeerChat=_InputPeerChat,
 		TL_inputPeerChannel=_InputPeerChannel,
 		TL_inputPeerEmpty=_InputPeerEmpty,
+		TL_inputPeerDialog=_InputPeerDialog,
 		TL_peerUser=TL_peerUser,
 		TL_peerChat=TL_peerChat,
 		TL_peerChannel=TL_peerChannel,

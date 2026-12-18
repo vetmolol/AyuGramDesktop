@@ -1793,6 +1793,73 @@ class Plugin(BasePlugin):
                 "url": "https://example.test/map"}]]},
             "notify": False, "replyToMsg": 17, "replyToTopMsg": 12}])
 
+    def test_send_message_maps_exteragram_poll_to_native_send_media(self):
+        from android_telegram import install_modules
+        install_modules()
+        from org.telegram.tgnet import TLRPC
+
+        poll = TLRPC.TL_poll()
+        poll.quiz = True
+        poll.question.text = "Pick one"
+        first = TLRPC.TL_pollAnswer()
+        first.text.text = "A"
+        first.option = b"a"
+        second = TLRPC.TL_pollAnswer()
+        second.text.text = "B"
+        second.option = b"b"
+        poll.answers.add(first)
+        poll.answers.add(second)
+        media = TLRPC.TL_messageMediaPoll()
+        media.poll = poll
+        result = TLRPC.TL_pollAnswerVoters()
+        result.option = b"b"
+        result.correct = True
+        media.results.results.add(result)
+        media.results.solution = "Because B"
+        markup = TLRPC.TL_replyInlineMarkup()
+        row = TLRPC.TL_keyboardInlineButtonRow()
+        row.buttons.add(TLRPC.TL_keyboardInlineButton(
+            "Details", TLRPC.TL_inlineButtonTypeUrl("https://example.test")))
+        markup.rows.add(row)
+
+        from unittest.mock import patch
+        with patch("plugin_settings._plugin", return_value=None):
+            with collect_effects() as effects:
+                send_message({"peer": -42, "poll": media, "message": "Caption",
+                    "notify": False, "scheduleDate": 1800000000,
+                    "scheduleRepeatPeriod": 60, "replyToMsg": 17,
+                    "replyToTopMsg": 12, "replyMarkup": markup}, account=3)
+
+        self.assertEqual(len(effects), 1)
+        effect = effects[0]
+        self.assertEqual(effect["type"], "rpc_request")
+        self.assertEqual(effect["account"], 3)
+        self.assertEqual(effect["method"], "messages.sendMedia")
+        self.assertEqual(effect["params"]["peer"], {
+            "kind": "dialog", "id": -42, "access_hash": "0"})
+        poll_data = effect["params"]["media"]
+        self.assertEqual(poll_data["kind"], "poll")
+        self.assertTrue(poll_data["poll"]["flags"]["quiz"])
+        self.assertEqual(poll_data["poll"]["question"]["text"], "Pick one")
+        self.assertEqual(poll_data["correct_answers"], [1])
+        self.assertEqual(poll_data["solution"], "Because B")
+        self.assertEqual(effect["params"]["message"], "Caption")
+        self.assertEqual(effect["params"]["reply_to"], {
+            "message_id": 17, "top_id": 12})
+        self.assertEqual(effect["params"]["notify"], False)
+        self.assertEqual(effect["params"]["schedule_date"], 1800000000)
+        self.assertEqual(effect["params"]["schedule_repeat_period"], 60)
+        self.assertEqual(effect["params"]["reply_markup"]["kind"], "inline")
+
+    def test_send_message_rejects_poll_combined_with_other_media(self):
+        from android_telegram import install_modules
+        install_modules()
+        from org.telegram.tgnet import TLRPC
+
+        with self.assertRaisesRegex(ValueError, "combine poll"):
+            send_message({"peer": 42, "poll": TLRPC.TL_messageMediaPoll(),
+                "location": TLRPC.TL_messageMediaGeo()})
+
     def test_send_message_rejects_out_of_range_location(self):
         from android_telegram import install_modules
         install_modules()

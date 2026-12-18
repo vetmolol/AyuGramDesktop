@@ -348,7 +348,7 @@ class RequestCallback(RequestDelegate):
 		return True
 
 
-def _rpc_input_peer(peer, field):
+def _rpc_input_peer(peer, field, allow_dialog=False):
 	kind = getattr(peer, "kind", None)
 	peer_id = getattr(peer, "id", None)
 	if kind == "user":
@@ -357,6 +357,11 @@ def _rpc_input_peer(peer, field):
 		peer_id = getattr(peer, "chat_id", peer_id)
 	elif kind == "channel":
 		peer_id = getattr(peer, "channel_id", peer_id)
+	if kind == "dialog" and allow_dialog:
+		if (isinstance(peer_id, bool) or not isinstance(peer_id, int)
+				or peer_id == 0 or not -9223372036854775807 <= peer_id <= 9223372036854775807):
+			raise ValueError(f"{field} requires a non-zero signed dialog id")
+		return {"kind": "dialog", "id": peer_id, "access_hash": "0"}
 	if kind not in {"user", "chat", "channel"} or isinstance(peer_id, bool) \
 			or not isinstance(peer_id, int) or peer_id <= 0:
 		raise ValueError(f"{field} requires an InputPeer user, chat, or channel")
@@ -390,7 +395,8 @@ def _rpc_media(media):
 	from android_telegram import (
 		_InputMediaDocument, _InputMediaGeoPoint, _InputMediaPhoto,
 		_InputMediaVenue, _InputMediaContact, _InputMediaWebPage,
-		_InputMediaPoll, _InputMediaDice, _InputMediaStory, _InputMediaStakeDice)
+		_InputMediaPoll, _MessageMediaPoll, _InputMediaDice, _InputMediaStory,
+		_InputMediaStakeDice)
 	from base64 import b64encode
 	if isinstance(media, _InputMediaStakeDice):
 		game_hash = getattr(media, "game_hash", b"")
@@ -416,7 +422,7 @@ def _rpc_media(media):
 		if not isinstance(emoticon, str) or not emoticon:
 			raise ValueError("InputMediaDice emoticon must be a non-empty string")
 		return {"kind": "dice", "emoticon": emoticon}
-	if isinstance(media, _InputMediaPoll):
+	if isinstance(media, (_InputMediaPoll, _MessageMediaPoll)):
 		return _rpc_input_media_poll(media)
 	if isinstance(media, _InputMediaContact):
 		result = {"kind": "contact"}
@@ -496,7 +502,28 @@ def _rpc_poll_text(value, field):
 
 def _rpc_input_media_poll(media):
 	from base64 import b64encode
-	from android_telegram import _Poll, _PollAnswer
+	from android_telegram import (
+		_InputMediaPoll, _MessageMediaPoll, _Poll, _PollAnswer)
+	if isinstance(media, _MessageMediaPoll):
+		converted = _InputMediaPoll()
+		converted.poll = getattr(media, "poll", None)
+		results = getattr(media, "results", None)
+		correct_options = set()
+		for result in list(getattr(results, "results", ())):
+			if type(getattr(result, "correct", False)) is not bool:
+				raise ValueError("Poll answer correct flag must be a boolean")
+			if result.correct:
+				option = getattr(result, "option", b"")
+				if not isinstance(option, (bytes, bytearray, memoryview)):
+					raise ValueError("Poll answer option must be bytes")
+				correct_options.add(bytes(option))
+		answers = list(getattr(converted.poll, "answers", ()))
+		converted.correct_answers = [
+			index for index, answer in enumerate(answers)
+			if bytes(getattr(answer, "option", b"")) in correct_options]
+		converted.solution = getattr(results, "solution", "")
+		converted.solution_entities = getattr(results, "solution_entities", ())
+		media = converted
 	poll = getattr(media, "poll", None)
 	if not isinstance(poll, _Poll):
 		raise ValueError("InputMediaPoll poll must be a TLRPC.TL_poll")
@@ -1587,9 +1614,24 @@ def send_request(request, fn, *, account=None):
 		if not random_id:
 			import secrets
 			random_id = secrets.randbits(63) or 1
-		params = {"peer": _rpc_input_peer(request.peer, "messages.sendMedia"),
+		params = {"peer": _rpc_input_peer(request.peer, "messages.sendMedia",
+			allow_dialog=True),
 			"media": _rpc_media(request.media), "message": message,
 			"random_id": str(random_id)}
+		notify = getattr(request, "notify", None)
+		if notify is not None:
+			if type(notify) is not bool:
+				raise ValueError("messages.sendMedia notify must be a boolean")
+			params["notify"] = notify
+		for attribute, key in (("schedule_date", "schedule_date"),
+				("schedule_repeat_period", "schedule_repeat_period")):
+			value = getattr(request, attribute, 0)
+			if isinstance(value, bool) or not isinstance(value, int) or not 0 <= value <= 2147483647:
+				raise ValueError(f"messages.sendMedia {key} must be a non-negative 32-bit integer")
+			if value:
+				params[key] = value
+		if params.get("schedule_repeat_period") and not params.get("schedule_date"):
+			raise ValueError("schedule_repeat_period requires schedule_date")
 		reply_markup = getattr(request, "reply_markup", None)
 		if reply_markup is not None:
 			params["reply_markup"] = _rpc_reply_markup(reply_markup)
@@ -3033,7 +3075,7 @@ def send_message(params, parse_mode=None, *, account=None):
 	allowed = {"peer", "message", "caption", "entities", "replyToMsg",
 		"replyToTopMsg", "notify", "scheduleDate", "scheduleRepeatPeriod",
 		"effect_id", "searchLinks", "location", "photo", "document", "path",
-		"sendingHighQuality", "hasMediaSpoilers", "ttl", "replyMarkup", "params"}
+		"sendingHighQuality", "hasMediaSpoilers", "ttl", "replyMarkup", "params", "poll"}
 	allowed.update({"stars", "quick_reply_shortcut_id", "invert_media"})
 	unsupported = set(params) - allowed
 	if unsupported:
@@ -3055,6 +3097,65 @@ def send_message(params, parse_mode=None, *, account=None):
 		raise TypeError("searchLinks must be a boolean")
 	if params.get("params") is not None:
 		raise NotImplementedError("send_message params are not supported yet")
+	poll = params.get("poll")
+	if poll is not None:
+		if location is not None or photo or document or path is not None:
+			raise ValueError("send_message cannot combine poll with other media")
+		caption = params.get("message") or params.get("caption", "")
+		if not isinstance(caption, str):
+			raise TypeError("message or caption must be a string")
+		if parse_mode not in (None, "") and not isinstance(parse_mode, str):
+			raise TypeError("parse_mode must be a string or None")
+		if parse_mode:
+			from text_formatting import parse_text
+			formatted = parse_text(caption, parse_mode)
+		else:
+			formatted = {"message": caption, "entities": []}
+		entities = params.get("entities")
+		if entities is not None:
+			if not isinstance(entities, list) or any(not isinstance(item, dict) for item in entities):
+				raise TypeError("entities must be a list of entity dictionaries")
+			if not parse_mode:
+				from text_formatting import normalize_entities
+				formatted = {"message": caption, "entities": normalize_entities(entities)}
+		from android_telegram import (
+			install_modules, _InputReplyToMessage, _MessageEntity)
+		install_modules()
+		from org.telegram.tgnet import TLRPC
+		request = TLRPC.TL_messages_sendMedia()
+		request.peer = TLRPC.TL_inputPeerDialog(peer)
+		request.media = poll
+		request.message = formatted["message"]
+		request.entities = [_MessageEntity(item["type"], item["offset"],
+			item["length"], **{key: value for key, value in item.items()
+			if key not in {"type", "offset", "length"}})
+			for item in formatted["entities"]]
+		request.random_id = 0
+		if params.get("replyMarkup") is not None:
+			request.reply_markup = params["replyMarkup"]
+		reply_id = params.get("replyToMsg")
+		top_id = params.get("replyToTopMsg", 0)
+		for key, value in (("replyToMsg", reply_id), ("replyToTopMsg", top_id)):
+			if value is not None and (isinstance(value, bool) or not isinstance(value, int)
+					or not 1 <= value <= 2147483647):
+				raise ValueError(f"{key} must be a positive 32-bit message id")
+		if top_id and not reply_id:
+			raise ValueError("replyToTopMsg requires replyToMsg")
+		if reply_id is not None:
+			request.reply_to = _InputReplyToMessage(reply_id, top_id or 0)
+		request.notify = params.get("notify", True)
+		if type(request.notify) is not bool:
+			raise TypeError("notify must be a boolean")
+		for key, attribute in (("scheduleDate", "schedule_date"),
+				("scheduleRepeatPeriod", "schedule_repeat_period")):
+			value = params.get(key, 0)
+			if isinstance(value, bool) or not isinstance(value, int) or not 0 <= value <= 2147483647:
+				raise ValueError(f"{key} must be a non-negative 32-bit integer")
+			setattr(request, attribute, value)
+		if request.schedule_repeat_period and not request.schedule_date:
+			raise ValueError("scheduleRepeatPeriod requires a non-zero scheduleDate")
+		return send_request(request, RequestCallback(lambda _response, _error: None),
+			account=account)
 	if location is not None:
 		if photo or document or path is not None:
 			raise ValueError("send_message cannot combine location and file media")

@@ -6703,10 +6703,28 @@ void ApplyRpcRequestEffect(Worker *worker, const QJsonObject &effect) {
 		}).send();
 	} else if (method == QStringLiteral("messages.sendMedia")
 		|| method == QStringLiteral("messages.sendMultiMedia")) {
-		const auto parsePeer = [](const QJsonObject &peer)
+		const auto parsePeer = [session](const QJsonObject &peer)
 			-> std::optional<MTPInputPeer> {
 			const auto id = SafeJsonInteger(peer.value(QStringLiteral("id")));
 			const auto kind = peer.value(QStringLiteral("kind")).toString();
+			if (kind == QStringLiteral("dialog")) {
+				if (!id || !*id || *id == std::numeric_limits<qint64>::min()) {
+					return std::nullopt;
+				}
+			const auto magnitude = quint64(*id < 0 ? -*id : *id);
+			if (*id > 0) {
+				const auto user = peerFromUser(UserId(magnitude));
+				const auto loaded = session->data().peerLoaded(user);
+				return loaded ? std::optional<MTPInputPeer>(loaded->input()) : std::nullopt;
+			}
+			const auto chat = session->data().chatLoaded(ChatId(magnitude));
+			const auto channel = session->data().channelLoaded(ChannelId(magnitude));
+			if (bool(chat) == bool(channel)) return std::nullopt;
+			const auto loaded = session->data().peerLoaded(chat
+				? peerFromChat(ChatId(magnitude))
+				: peerFromChannel(ChannelId(magnitude)));
+			return loaded ? std::optional<MTPInputPeer>(loaded->input()) : std::nullopt;
+			}
 			bool hashValid = false;
 			const auto hash = peer.value(QStringLiteral("access_hash"))
 				.toString().toLongLong(&hashValid);
@@ -7073,6 +7091,27 @@ void ApplyRpcRequestEffect(Worker *worker, const QJsonObject &effect) {
 				complete({}, QStringLiteral("SEND_MEDIA_PARAMS_INVALID"));
 				return;
 			}
+			const auto notifyValue = params.value(QStringLiteral("notify"));
+			const auto scheduleDate = SafeJsonInteger(
+				params.value(QStringLiteral("schedule_date")));
+			const auto scheduleRepeat = SafeJsonInteger(
+				params.value(QStringLiteral("schedule_repeat_period")));
+			if ((!notifyValue.isUndefined() && !notifyValue.isBool())
+				|| (scheduleDate && (*scheduleDate < 0 || *scheduleDate > INT_MAX))
+				|| (scheduleRepeat && (*scheduleRepeat < 0 || *scheduleRepeat > INT_MAX))
+				|| (scheduleRepeat && *scheduleRepeat && (!scheduleDate || !*scheduleDate))) {
+				complete({}, QStringLiteral("SEND_MEDIA_PARAMS_INVALID"));
+				return;
+			}
+			if (!notifyValue.isUndefined() && !notifyValue.toBool()) {
+				sendFlags |= MTPmessages_sendMedia::Flag::f_silent;
+			}
+			if (scheduleDate && *scheduleDate) {
+				sendFlags |= MTPmessages_sendMedia::Flag::f_schedule_date;
+			}
+			if (scheduleRepeat && *scheduleRepeat) {
+				sendFlags |= MTPmessages_sendMedia::Flag::f_schedule_repeat_period;
+			}
 			if (!entities->v.isEmpty()) {
 				sendFlags |= MTPmessages_sendMedia::Flag::f_entities;
 			}
@@ -7088,7 +7127,8 @@ void ApplyRpcRequestEffect(Worker *worker, const QJsonObject &effect) {
 			session->api().request(MTPmessages_SendMedia(
 				MTP_flags(sendFlags), *peer, replyTo, *media,
 				MTP_string(message.toString()), MTP_long(randomId), *replyMarkup,
-				*entities, MTPint(), MTPint(), MTP_inputPeerEmpty(),
+				*entities, MTP_int(int(scheduleDate.value_or(0))),
+				MTP_int(int(scheduleRepeat.value_or(0))), MTP_inputPeerEmpty(),
 				MTPInputQuickReplyShortcut(), MTPlong(), MTPlong(), MTPSuggestedPost()
 			)).done(encodeResult).fail([complete](const MTP::Error &error) {
 				complete({}, error.type());
