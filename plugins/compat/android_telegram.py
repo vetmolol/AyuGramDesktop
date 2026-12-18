@@ -3436,6 +3436,15 @@ class _DeleteChannelMessages(TLRequest):
 		self.id = _MutableVector()
 
 
+class _DeleteScheduledMessages(TLRequest):
+	method = "messages.deleteScheduledMessages"
+
+	def __init__(self):
+		super().__init__()
+		self.peer = None
+		self.id = _MutableVector()
+
+
 class _GetChannelParticipant(TLRequest):
 	method = "channels.getParticipant"
 
@@ -12167,6 +12176,7 @@ def install_modules():
 		TL_inputReplyToMessage=_InputReplyToMessage,
 		TL_messages_deleteMessages=_DeleteMessages,
 		TL_channels_deleteMessages=_DeleteChannelMessages,
+		TL_messages_deleteScheduledMessages=_DeleteScheduledMessages,
 		TL_channels_getParticipant=_GetChannelParticipant,
 		TL_channels_getParticipants=_GetChannelParticipants,
 		TL_channels_joinChannel=_JoinChannel,

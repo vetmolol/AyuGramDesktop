@@ -2208,6 +2208,14 @@ def send_request(request, fn, *, account=None):
 			"top_msg_id": top_id,
 			"drop_author": request.drop_author,
 			"drop_media_captions": request.drop_media_captions}
+	elif request.method == "messages.deleteScheduledMessages":
+		peer = _rpc_input_peer(getattr(request, "peer", None), "peer")
+		ids = list(request.id)
+		if not ids or len(ids) > 100 or any(isinstance(item, bool)
+				or not isinstance(item, int) or item <= 0 or item > 2147483647
+				for item in ids):
+			raise ValueError("messages.deleteScheduledMessages requires 1 to 100 positive message ids")
+		params = {"peer": peer, "id": ids}
 	elif request.method in {"messages.deleteMessages", "channels.deleteMessages"}:
 		ids = list(request.id)
 		if not ids or len(ids) > 100 or any(isinstance(item, bool)
