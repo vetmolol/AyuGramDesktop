@@ -231,8 +231,10 @@ class AlertDialogBuilder:
 		return self
 
 	def set_dim_enabled(self, enabled):
-		raise NotImplementedError(
-			"Android window dimming has no Desktop dialog equivalent")
+		if type(enabled) is not bool:
+			raise TypeError("enabled must be a boolean")
+		self._dim_enabled = enabled
+		return self
 
 	def set_dialog_button_color_key(self, theme_key):
 		from android_telegram import _DesktopTheme
@@ -259,8 +261,15 @@ class AlertDialogBuilder:
 		return self
 
 	def set_blurred_background(self, blur, blur_behind_if_possible=True):
-		raise NotImplementedError(
-			"Android background blur is unavailable in the Desktop dialog")
+		if type(blur) is not bool:
+			raise TypeError("blur must be a boolean")
+		if type(blur_behind_if_possible) is not bool:
+			raise TypeError("blur_behind_if_possible must be a boolean")
+		self._blurred_background = {
+			"enabled": blur,
+			"behind_if_possible": blur_behind_if_possible,
+		}
+		return self
 
 	def set_items(self, items, listener=None, icons=None):
 		from android_telegram import _DesktopResources
@@ -388,7 +397,9 @@ class AlertDialogBuilder:
 			"view": view, "view_height": self._view_height,
 			"top_image_data": self._top_image_data,
 			"top_animation": getattr(self, "_top_animation", None),
-			"top_background_color": self._top_background_color})
+			"top_background_color": self._top_background_color,
+			"dim_enabled": getattr(self, "_dim_enabled", True),
+			"blurred_background": getattr(self, "_blurred_background", None)})
 		return self
 
 	def dismiss(self):
