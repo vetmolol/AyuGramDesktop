@@ -7593,6 +7593,11 @@ class _DesktopClassProxy:
 				methods.extend(value)
 		method_specs = kwargs.get("methodSpecs") or kwargs.get("method_specs") or []
 		methods.extend(method_specs)
+		field_methods = []
+		for spec in methods:
+			if isinstance(spec, _DesktopClassProxy.FieldSpec):
+				field_methods.extend(spec.methods or [])
+		methods.extend(field_methods)
 		namespace = {}
 		seen = set()
 		for spec in methods:
