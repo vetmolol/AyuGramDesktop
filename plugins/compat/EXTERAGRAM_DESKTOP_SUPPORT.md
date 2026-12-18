@@ -22,3 +22,15 @@ Desktop-specific behavior
 The runtime is packaged into the Release build by the AyuGram plugin runtime
 packaging step. Every source change to this compatibility package is committed
 on the `feature/exteragram-plugins` branch.
+
+Compatibility inventory
+
+- 159 public Android exports are installed by `install_modules()`.
+- 166 Android symbols are indexed by the source compatibility inspector across
+  28 Android package namespaces.
+- The index also tracks 22 fully qualified Android or Telegram classes and four
+  AndroidX package families.
+
+The indexed count is intentionally larger than the runtime export count because
+it includes qualified classes and compatibility aliases used by plugin source
+inspection.
