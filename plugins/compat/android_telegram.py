@@ -9697,7 +9697,17 @@ class _DesktopNotificationManager:
 	IMPORTANCE_HIGH = 4
 	_notifications = {}
 	_channels = {}
-	def notify(self, notification_id, notification): self._notifications[int(notification_id)] = notification
+	def notify(self, notification_id, notification):
+		self._notifications[int(notification_id)] = notification
+		values = getattr(notification, "values", {})
+		text = values.get("text", "")
+		title = values.get("title")
+		if title:
+			text = f"{title}\n{text}" if text else str(title)
+		if text:
+			from desktop_effects import emit_effect
+			emit_effect({"type": "bulletin", "text": str(text), "kind": "info",
+				"duration": 3500})
 	def cancel(self, notification_id): self._notifications.pop(int(notification_id), None)
 	def cancelAll(self): self._notifications.clear()
 	def getActiveNotifications(self): return list(self._notifications.items())
