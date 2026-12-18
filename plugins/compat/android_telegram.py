@@ -2474,8 +2474,9 @@ class _DesktopOutlineTextContainerView(FrameLayout):
 
 
 class _DesktopMediaActionDrawable:
-	def getClass(self):
-		return _JavaClassReflection(type(self))
+	@classmethod
+	def getClass(cls):
+		return _JavaClassReflection(cls)
 	@staticmethod
 	def getCustomIconDrawable(_icon):
 		return None
@@ -7287,6 +7288,10 @@ class _DesktopTLRPCMessage:
 
 class _DesktopChatMessageCell:
 	"""Bridge the Android time-layout method's read of Message.views."""
+
+	@classmethod
+	def getClass(cls):
+		return _JavaClassReflection(cls)
 
 	@staticmethod
 	def measureTime(message_object):
