@@ -5359,6 +5359,19 @@ class _AndroidContext:
 			raise FileNotFoundError(path)
 		return _DesktopFileInputStream(path)
 
+	def openOutputStream(self, uri, mode="w"):
+		uri_text = uri.toString() if callable(getattr(uri, "toString", None)) else str(uri)
+		parsed = urllib.parse.urlsplit(uri_text)
+		if parsed.scheme.lower() != "file" or parsed.netloc not in ("", "localhost"):
+			raise NotImplementedError(
+				"Desktop ContentResolver supports local file URIs only")
+		path = urllib.request.url2pathname(urllib.parse.unquote(parsed.path))
+		if not path or not os.path.isabs(path):
+			raise ValueError("ContentResolver output URI must be an absolute file")
+		if mode not in {"w", "wt", "wa"}:
+			raise ValueError("Unsupported ContentResolver output mode")
+		return _DesktopFileOutputStream(path, append=mode == "wa")
+
 	def getType(self, uri):
 		uri_text = uri.toString() if callable(getattr(uri, "toString", None)) else str(uri)
 		return mimetypes.guess_type(urllib.parse.urlsplit(uri_text).path, strict=False)[0]
