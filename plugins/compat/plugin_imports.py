@@ -151,6 +151,21 @@ class PluginLocalImporter:
 			self._detach(fullname)
 			sys.modules.pop(fullname, None)
 			raise
+		# Some Elyx plugins bundle their own package directory but intentionally
+		# leave its __init__.py empty while importing SDK types from that package
+		# (for example Packit: ``from ui.settings import Header``). Keep the
+		# plugin's package/submodules private, and fill only missing public names
+		# from the desktop SDK facade with the same import path.
+		if is_package and local_name == "ui.settings":
+			try:
+				host_module = self._original_import("ui.settings", {}, {},
+					("*",), 0)
+			except ImportError:
+				host_module = None
+			if host_module is not None:
+				for name, value in vars(host_module).items():
+					if not name.startswith("_") and not hasattr(module, name):
+						setattr(module, name, value)
 		return module
 
 	def _attach(self, fullname, module):
