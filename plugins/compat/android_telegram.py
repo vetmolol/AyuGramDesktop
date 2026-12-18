@@ -1977,6 +1977,7 @@ class MessagesController:
 		self.account = account
 		self._chats = {}
 		self._users = {}
+	self._messages = {}
 
 	@classmethod
 	def getInstance(cls, account=None):
@@ -1994,6 +1995,21 @@ class MessagesController:
 		if not isinstance(chat, dict) or chat.get("id") != chat_id:
 			return None
 		return (_TLChannel if chat.get("is_channel", False) else _TLChat)(**chat)
+
+	def getMessage(self, message_id):
+		if isinstance(message_id, bool) or not isinstance(message_id, int):
+			return None
+		return self._messages.get(message_id)
+
+	def putMessages(self, messages, fromCache=False):
+		if type(fromCache) is not bool:
+			raise TypeError("fromCache must be a boolean")
+		for message in messages or ():
+			message_id = getattr(message, "id", None)
+			if (isinstance(message_id, bool)
+					or not isinstance(message_id, int) or message_id <= 0):
+				raise ValueError("putMessages requires messages with positive ids")
+			self._messages[message_id] = message
 
 	def putChat(self, chat, withTransaction=False):
 		if type(withTransaction) is not bool:
@@ -2272,6 +2288,21 @@ class _DesktopMessagesStorage:
 
 	def loadChatInfo(self, chat_id, *args, **kwargs):
 		return self._messages.getChatFull(chat_id)
+
+	def getMessages(self, message_ids, *args, **kwargs):
+		"""Read messages already present in Desktop's account cache."""
+		ids = list(message_ids or ())
+		if len(ids) > 100 or any(isinstance(value, bool)
+				or not isinstance(value, int) or value <= 0 for value in ids):
+			raise ValueError("getMessages requires at most 100 positive message ids")
+		return [message for message_id in ids
+			if (message := self._messages.getMessage(message_id)) is not None]
+
+	def getMessagesSync(self, message_ids, *args, **kwargs):
+		return self.getMessages(message_ids, *args, **kwargs)
+
+	def getMessagesInternal(self, message_ids, *args, **kwargs):
+		return self.getMessages(message_ids, *args, **kwargs)
 
 	def __getattr__(self, name):
 		if name.startswith("__"):
