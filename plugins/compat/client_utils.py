@@ -522,7 +522,9 @@ def _rpc_rich_message(rich):
 			raise ValueError("rich message has too many blocks")
 		allowed_blocks = {"paragraph", "title", "subtitle", "header",
 			"subheader", "preformatted", "footer", "photo", "video",
-			"blockquote", "pullquote"}
+			"blockquote", "pullquote", "author_date", "kicker", "heading1",
+			"heading2", "heading3", "heading4", "heading5", "heading6",
+			"thinking"}
 		for block in rich.blocks:
 			if not isinstance(block, _PageBlock) or block.kind not in allowed_blocks:
 				raise ValueError("unsupported PageBlock constructor")
@@ -554,6 +556,15 @@ def _rpc_rich_message(rich):
 					if type(block.collapsed) is not bool:
 						raise ValueError("blockquote collapsed must be a boolean")
 					part["collapsed"] = block.collapsed
+			elif block.kind == "author_date":
+				published_date = block.published_date
+				if (isinstance(published_date, bool)
+						or not isinstance(published_date, int)
+						or not -2147483648 <= published_date <= 2147483647):
+					raise ValueError("author/date block timestamp must be signed 32-bit")
+				part = {"kind": "author_date",
+					"author": serialize_text(block.author),
+					"published_date": published_date}
 			else:
 				part = {"kind": block.kind, "text": serialize_text(block.text)}
 			if block.kind == "preformatted":

@@ -93,6 +93,8 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdint>
+#include <limits>
 #include <optional>
 #include <utility>
 
@@ -816,6 +818,21 @@ std::optional<MTPPageBlock> ParsePluginPageBlock(const QJsonObject &value) {
 			MTP_pageCaption(*captionText, *captionCredit), MTPstring(), MTPlong());
 	}
 	const auto richText = value.value(QStringLiteral("text"));
+	if (kind == QStringLiteral("author_date")) {
+		const auto authorValue = value.value(QStringLiteral("author"));
+		const auto dateValue = value.value(QStringLiteral("published_date"));
+		if (!authorValue.isObject() || !dateValue.isDouble()) {
+			return std::nullopt;
+		}
+		const auto author = ParsePluginRichText(authorValue.toObject());
+		const auto date = dateValue.toDouble();
+		if (!author || date < std::numeric_limits<std::int32_t>::min()
+			|| date > std::numeric_limits<std::int32_t>::max()
+			|| std::floor(date) != date) {
+			return std::nullopt;
+		}
+		return MTP_pageBlockAuthorDate(*author, MTP_int(std::int32_t(date)));
+	}
 	if (!richText.isObject()) return std::nullopt;
 	const auto text = ParsePluginRichText(richText.toObject());
 	if (!text) return std::nullopt;
@@ -825,6 +842,14 @@ std::optional<MTPPageBlock> ParsePluginPageBlock(const QJsonObject &value) {
 	if (kind == QStringLiteral("header")) return MTP_pageBlockHeader(*text);
 	if (kind == QStringLiteral("subheader")) return MTP_pageBlockSubheader(*text);
 	if (kind == QStringLiteral("footer")) return MTP_pageBlockFooter(*text);
+	if (kind == QStringLiteral("kicker")) return MTP_pageBlockKicker(*text);
+	if (kind == QStringLiteral("heading1")) return MTP_pageBlockHeading1(*text);
+	if (kind == QStringLiteral("heading2")) return MTP_pageBlockHeading2(*text);
+	if (kind == QStringLiteral("heading3")) return MTP_pageBlockHeading3(*text);
+	if (kind == QStringLiteral("heading4")) return MTP_pageBlockHeading4(*text);
+	if (kind == QStringLiteral("heading5")) return MTP_pageBlockHeading5(*text);
+	if (kind == QStringLiteral("heading6")) return MTP_pageBlockHeading6(*text);
+	if (kind == QStringLiteral("thinking")) return MTP_pageBlockThinking(*text);
 	if (kind == QStringLiteral("preformatted")) {
 		const auto language = value.value(QStringLiteral("language"));
 		if (!language.isString()) return std::nullopt;

@@ -3029,6 +3029,8 @@ class _PageBlock:
 		self.kind = kind
 		self.text = None
 		self.language = ""
+		self.published_date = 0
+		self.author = None
 		self.photo_id = 0
 		self.video_id = 0
 		self.spoiler = False
@@ -11780,6 +11782,15 @@ def install_modules():
 		TL_pageBlockSubheader=lambda: _PageBlock("subheader"),
 		TL_pageBlockPreformatted=lambda: _PageBlock("preformatted"),
 		TL_pageBlockFooter=lambda: _PageBlock("footer"),
+		TL_pageBlockAuthorDate=lambda: _PageBlock("author_date"),
+		TL_pageBlockKicker=lambda: _PageBlock("kicker"),
+		TL_pageBlockHeading1=lambda: _PageBlock("heading1"),
+		TL_pageBlockHeading2=lambda: _PageBlock("heading2"),
+		TL_pageBlockHeading3=lambda: _PageBlock("heading3"),
+		TL_pageBlockHeading4=lambda: _PageBlock("heading4"),
+		TL_pageBlockHeading5=lambda: _PageBlock("heading5"),
+		TL_pageBlockHeading6=lambda: _PageBlock("heading6"),
+		TL_pageBlockThinking=lambda: _PageBlock("thinking"),
 		TL_textWithEntities=_TextWithEntities,
 		TL_messages_sendMedia=_SendMedia,
 		TL_messages_sendMultiMedia=_SendMultiMedia,

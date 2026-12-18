@@ -260,6 +260,45 @@ class ClientUtilsTests(unittest.TestCase):
                 "caption": {"kind": "italic", "text": {
                     "kind": "plain", "text": "source"}}}])
 
+    def test_rich_page_blocks_serialize_extended_text_block_types(self):
+        from android_telegram import install_modules
+        from client_utils import send_request
+        from unittest.mock import patch
+        install_modules()
+        from org.telegram.tgnet import TLRPC
+
+        request = TLRPC.TL_messages_sendMessage()
+        request.peer = TLRPC.TL_inputPeerUser(55, 987654)
+        request.message = ""
+        request.random_id = 123456
+        request.rich_message = TLRPC.TL_inputRichMessage()
+        plain = TLRPC.TL_textPlain()
+        plain.text = "sample"
+        for name in ("Kicker", "Heading1", "Heading2", "Heading3",
+                "Heading4", "Heading5", "Heading6", "Thinking"):
+            block = getattr(TLRPC, "TL_pageBlock" + name)()
+            block.text = plain
+            request.rich_message.blocks.add(block)
+        author_date = TLRPC.TL_pageBlockAuthorDate()
+        author_date.author = plain
+        author_date.published_date = 123
+        request.rich_message.blocks.add(author_date)
+
+        with patch("plugin_settings._plugin", return_value=None):
+            with collect_effects() as effects:
+                send_request(request, lambda _response, _error: None,
+                    account=2)
+        blocks = effects[0]["params"]["rich_message"]["blocks"]
+        self.assertEqual([block["kind"] for block in blocks], [
+            "kicker", "heading1", "heading2", "heading3", "heading4",
+            "heading5", "heading6", "thinking", "author_date"])
+        for block in blocks[:-1]:
+            self.assertEqual(block["text"], {"kind": "plain", "text": "sample"})
+        self.assertEqual(blocks[-1], {
+            "kind": "author_date",
+            "author": {"kind": "plain", "text": "sample"},
+            "published_date": 123})
+
     def test_set_typing_request_serializes_action_and_topic(self):
         from android_telegram import install_modules
         from client_utils import send_request
