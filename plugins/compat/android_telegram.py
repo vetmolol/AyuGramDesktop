@@ -10907,6 +10907,27 @@ class _DesktopPluginRequirementsView:
 
 
 class _DesktopPluginCellDelegate:
+	def sharePlugin(self):
+		return None
+
+	def openInExternalApp(self):
+		return None
+
+	def deletePlugin(self):
+		return None
+
+	def togglePlugin(self, _view=None):
+		return None
+
+	def openPluginSettings(self):
+		return None
+
+	def pinPlugin(self, _view=None):
+		return None
+
+	def canOpenInExternalApp(self):
+		return True
+
 	def onPluginClick(self, info):
 		return None
 
