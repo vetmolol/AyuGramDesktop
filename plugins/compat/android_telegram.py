@@ -7406,6 +7406,95 @@ class _DesktopRLottieDrawable:
 		return _JavaClassReflection(type(self))
 
 
+class _DesktopPartialHookTarget:
+	def __init__(self, kind, **fields):
+		self.kind = kind
+		for name, value in fields.items():
+			setattr(self, name, value)
+
+
+class _DesktopHookTarget:
+	@staticmethod
+	def callSite(in_method, callee, occurrence=-1):
+		return _DesktopPartialHookTarget("call_site", in_method=in_method,
+			callee=callee, occurrence=occurrence)
+
+	@staticmethod
+	def fieldRead(in_method, field, occurrence=-1):
+		return _DesktopPartialHookTarget("field_read", in_method=in_method,
+			field=field, occurrence=occurrence)
+
+	@staticmethod
+	def fieldWrite(in_method, field, occurrence=-1):
+		return _DesktopPartialHookTarget("field_write", in_method=in_method,
+			field=field, occurrence=occurrence)
+
+	@staticmethod
+	def instruction(in_method, matcher):
+		return _DesktopPartialHookTarget(matcher.kind, in_method=in_method,
+			matcher=matcher, occurrence=getattr(matcher, "occurrence", -1))
+
+
+class _DesktopInstructionMatcher:
+	@staticmethod
+	def constString(text, occurrence=-1):
+		return _DesktopPartialHookTarget("string_constant", text=text,
+			occurrence=occurrence)
+
+	@staticmethod
+	def returnValue(occurrence=-1):
+		return _DesktopPartialHookTarget("return_value", occurrence=occurrence)
+
+
+class _DesktopPartialInterceptor:
+	def __init__(self, plugin, callback, param_types=None, result_type=None):
+		self.plugin = plugin
+		self.callback = callback
+		self.param_types = param_types or []
+		self.result_type = result_type
+
+	def intercept(self, chain):
+		return self.callback(chain)
+
+
+class _DesktopPartialHookBuilder:
+	def __init__(self, target):
+		self.target = target
+		self._priority = 0
+
+	def priority(self, value):
+		self._priority = value
+		return self
+
+	def intercept(self, interceptor):
+		from xposed import (hook_call_site, hook_field_read, hook_field_write,
+			hook_return_value, hook_string_constant)
+		target = self.target
+		callback = interceptor.intercept
+		if target.kind == "call_site":
+			return hook_call_site(interceptor.plugin, target.in_method,
+				target.callee, callback, target.occurrence, self._priority)
+		if target.kind == "field_read":
+			return hook_field_read(interceptor.plugin, target.in_method,
+				target.field, callback, target.occurrence, self._priority)
+		if target.kind == "field_write":
+			return hook_field_write(interceptor.plugin, target.in_method,
+				target.field, callback, target.occurrence, self._priority)
+		if target.kind == "return_value":
+			return hook_return_value(interceptor.plugin, target.in_method,
+				callback, target.occurrence, self._priority)
+		if target.kind == "string_constant":
+			return hook_string_constant(interceptor.plugin, target.in_method,
+				callback, target.matcher.occurrence, self._priority)
+		raise ValueError(f"unsupported desktop partial hook target {target.kind!r}")
+
+
+class _DesktopExteraHook:
+	@staticmethod
+	def hook(target):
+		return _DesktopPartialHookBuilder(target)
+
+
 class _DesktopBottomSheet:
 	"""BottomSheet facade rendered through the native plugin dialog surface."""
 
@@ -14756,10 +14845,10 @@ def install_modules():
 	exteragram_models.SelectorSetting = _DesktopSelectorSetting
 	exteragram_models.SwitchSetting = _DesktopSwitchSetting
 	exteragram_models.TextSetting = _DesktopTextSetting
-	exteragram_hook.ExteraHook = object
-	exteragram_hook.HookTarget = object
-	exteragram_hook.InstructionMatcher = object
-	exteragram_hook.Interceptor = object
+	exteragram_hook.ExteraHook = _DesktopExteraHook
+	exteragram_hook.HookTarget = _DesktopHookTarget
+	exteragram_hook.InstructionMatcher = _DesktopInstructionMatcher
+	exteragram_hook.Interceptor = _DesktopPartialInterceptor
 	exteragram_plugins_hooks.HookFilter = object
 	exteragram_plugins_hooks.PluginsHooks = object
 	exteragram_plugins_pip.PipController = object
