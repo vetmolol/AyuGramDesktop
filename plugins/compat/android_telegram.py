@@ -3992,6 +3992,10 @@ class _GetChannelParticipants(TLRequest):
 
 
 class _MutableVector(list):
+	@classmethod
+	def getClass(cls):
+		return _JavaClassReflection(cls)
+
 	def __init__(self, initial_capacity=0):
 		if isinstance(initial_capacity, bool):
 			raise TypeError("ArrayList capacity must be an integer")
@@ -5385,6 +5389,10 @@ class _DesktopServiceConnection:
 
 
 class _AndroidContext:
+	@classmethod
+	def getClass(cls):
+		return _JavaClassReflection(cls)
+
 	_receivers = []
 	_services = {}
 	LAYOUT_INFLATER_SERVICE = "layout_inflater"
@@ -12525,6 +12533,10 @@ class _JavaScanner:
 
 
 class _DesktopUri:
+	@classmethod
+	def getClass(cls):
+		return _JavaClassReflection(cls)
+
 	def __init__(self, value):
 		self._value = str(value)
 		self._parsed = urllib.parse.urlparse(self._value)
@@ -13100,6 +13112,10 @@ class _DesktopClipDescription:
 
 
 class _DesktopIntent:
+	@classmethod
+	def getClass(cls):
+		return _JavaClassReflection(cls)
+
 	ACTION_VIEW = "android.intent.action.VIEW"
 	ACTION_SEND = "android.intent.action.SEND"
 	ACTION_SEND_MULTIPLE = "android.intent.action.SEND_MULTIPLE"
