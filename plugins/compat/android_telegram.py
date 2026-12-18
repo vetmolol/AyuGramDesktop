@@ -3133,6 +3133,7 @@ class _ChatObject:
 		self.access_hash = 0
 		self.title = ""
 		self.username = None
+		self.usernames = []
 		self.photo = _ChatPhoto("empty")
 		self.participants_count = None
 		self.date = 0
@@ -3147,6 +3148,12 @@ class _ChatPhoto:
 		self.photo_id = 0
 		self.stripped_thumb = None
 		self.dc_id = 0
+
+
+class _ChatUsername:
+	def __init__(self):
+		self.flags = 0
+		self.username = ""
 
 
 class _PageButton:
@@ -11985,6 +11992,7 @@ def install_modules():
 		TL_communityForbidden=lambda: _ChatObject("community_forbidden"),
 		TL_chatPhotoEmpty=lambda: _ChatPhoto("empty"),
 		TL_chatPhoto=lambda: _ChatPhoto("photo"),
+		TL_username=_ChatUsername,
 		TL_inputPeerSelf=_InputPeerSelf,
 		TL_inputUser=InputUser,
 		TL_inputUserSelf=_InputUserSelf,

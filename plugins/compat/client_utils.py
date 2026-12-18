@@ -400,7 +400,7 @@ def _rpc_rich_message(rich):
 	from android_telegram import (
 		InputUser, _InputDocument, _InputPhoto, _InputRichFile, _InputRichMessageText,
 		_PageBlock, _PageButton, _PageListItem, _PageTableCell, _PageTableRow,
-		_PageRelatedArticle, _ChatObject, _TLChat, _TLChannel, _KeyboardButtonStyle,
+		_PageRelatedArticle, _ChatObject, _ChatUsername, _TLChat, _TLChannel, _KeyboardButtonStyle,
 		_KeyboardInlineButton, _KeyboardInlineButtonRow,
 		_ReplyInlineMarkup, _RichButtonStyle, _RichText)
 	if not isinstance(rich, _InputRichMessageText):
@@ -583,6 +583,7 @@ def _rpc_rich_message(rich):
 				allowed = sum(1 << bit for bit in (*bool_bits, 6, 13, 17))
 				flags2_bool_bits = (1, 2, 3, 12, 15, 16, 17, 19, 21, 23)
 				flags2_allowed = sum(1 << bit for bit in flags2_bool_bits)
+				flags2_allowed |= 1  # usernames vector
 				if (type(chat.flags) is not int or chat.flags & ~allowed
 						or type(chat.flags2) is not int
 						or chat.flags2 & ~flags2_allowed
@@ -607,6 +608,21 @@ def _rpc_rich_message(rich):
 						raise ValueError("channel participant count is invalid")
 				elif chat.participants_count is not None:
 					raise ValueError("channel participant count requires its flag")
+				usernames = None
+				if chat.flags2 & 1:
+					if not isinstance(chat.usernames, (list, tuple)) or len(chat.usernames) > 100:
+						raise ValueError("channel usernames vector is invalid")
+					usernames = []
+					for item in chat.usernames:
+						if not isinstance(item, _ChatUsername):
+							raise ValueError("channel username constructor is invalid")
+						if (type(item.flags) is not int or item.flags & ~15
+								or not isinstance(item.username, str)
+								or not item.username or len(item.username) > 256):
+							raise ValueError("channel username fields are invalid")
+						usernames.append({"flags": item.flags, "username": item.username})
+				elif chat.usernames:
+					raise ValueError("channel usernames require flags2.usernames")
 				if (isinstance(chat.date, bool) or not isinstance(chat.date, int)
 						or not -2147483648 <= chat.date <= 2147483647):
 					raise ValueError("channel date is invalid")
@@ -614,7 +630,8 @@ def _rpc_rich_message(rich):
 					"id": str(chat.id), "access_hash": str(chat.access_hash),
 					"title": chat.title, "username": chat.username,
 					"photo": serialize_chat_photo(chat.photo), "date": chat.date,
-					"participants_count": chat.participants_count}
+					"participants_count": chat.participants_count,
+					"usernames": usernames}
 			raise ValueError("unsupported Chat constructor")
 
 		photos = serialize_media(rich.photos, _InputPhoto, "photos")

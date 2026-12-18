@@ -651,7 +651,10 @@ class ClientUtilsTests(unittest.TestCase):
         channel_block = TLRPC.TL_pageBlockChannel()
         channel = TLRPC.TL_channel()
         channel.flags = (1 << 5) | (1 << 13) | (1 << 17)
-        channel.flags2 = 1 << 1  # stories_hidden
+        channel.flags2 = (1 << 0) | (1 << 1)  # usernames, stories_hidden
+        channel.usernames = [TLRPC.TL_username()]
+        channel.usernames[0].flags = (1 << 0) | (1 << 1)  # editable, active
+        channel.usernames[0].username = "broadcast_alias"
         channel.id = 88
         channel.access_hash = -123
         channel.title = "Broadcast"
@@ -669,10 +672,11 @@ class ClientUtilsTests(unittest.TestCase):
         self.assertEqual(blocks[0], {"kind": "channel", "channel": {
             "kind": "chat_forbidden", "id": "77", "title": "Private group"}})
         self.assertEqual(blocks[1]["channel"], {
-            "kind": "channel", "flags": channel.flags, "flags2": 1 << 1,
+            "kind": "channel", "flags": channel.flags, "flags2": (1 << 0) | (1 << 1),
             "id": "88", "access_hash": "-123", "title": "Broadcast",
             "username": None, "photo": {"kind": "empty"}, "date": 456,
-            "participants_count": 901})
+            "participants_count": 901, "usernames": [{
+                "flags": 3, "username": "broadcast_alias"}]})
 
     def test_set_typing_request_serializes_action_and_topic(self):
         from android_telegram import install_modules
