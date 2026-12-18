@@ -8096,17 +8096,35 @@ class _DesktopMediaPlayer:
 class _DesktopMediaCodecInfo:
 	class CodecCapabilities:
 		COLOR_FormatYUV420Flexible = 0x7F420888
-		def __init__(self, mime): self.mime = str(mime); self.colorFormats = [self.COLOR_FormatYUV420Flexible]
+		class VideoCapabilities:
+			class Range:
+				def __init__(self, upper): self._upper = int(upper)
+				def getUpper(self): return self._upper
+				def getLower(self): return 1
+				def contains(self, value): return 1 <= int(value) <= self._upper
+				def __repr__(self): return f"Range(1, {self._upper})"
+			def __init__(self): self._widths = self.Range(8192); self._heights = self.Range(8192)
+			def getSupportedWidths(self): return self._widths
+			def getSupportedHeights(self): return self._heights
+			def isSizeSupported(self, width, height): return self._widths.contains(width) and self._heights.contains(height)
+		def __init__(self, mime): self.mime = str(mime); self.colorFormats = [self.COLOR_FormatYUV420Flexible]; self._video = self.VideoCapabilities()
+		def getVideoCapabilities(self): return self._video
+		def getAudioCapabilities(self): return None
+		def getEncoderCapabilities(self): return None
+		def isFeatureSupported(self, *_args): return False
+		def isFeatureRequired(self, *_args): return False
 
 	def __init__(self, name, mime_types, encoder=False):
 		self._name, self._types, self._encoder = name, tuple(mime_types), bool(encoder)
 	def getName(self): return self._name
 	def isEncoder(self): return self._encoder
+	def isSoftwareOnly(self): return True
+	def isHardwareAccelerated(self): return False
+	def isVendor(self): return False
 	def getSupportedTypes(self): return list(self._types)
 	def getCapabilitiesForType(self, mime):
 		if str(mime).lower() not in self._types: raise ValueError("unsupported media type")
 		return self.CodecCapabilities(mime)
-
 
 class _DesktopByteBuffer:
 	def __init__(self, capacity=0): self._data = bytearray(int(capacity)); self._position = 0; self._limit = len(self._data)
