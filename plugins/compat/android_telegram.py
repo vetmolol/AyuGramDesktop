@@ -7631,6 +7631,8 @@ class _DesktopJavaList(list):
 class _DesktopPipController:
 	"""Per-plugin dependency installer using isolated desktop target folders."""
 
+	pythonVersion = "3.11.17"
+
 	class InstallerDelegate:
 		def onProgress(self, _text):
 			return None
