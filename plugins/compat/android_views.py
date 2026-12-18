@@ -379,6 +379,8 @@ class View:
 			value = getattr(drawable, key, None)
 			if value is not None:
 				result[key] = list(value) if isinstance(value, tuple) else value
+		if hasattr(drawable, "_color"):
+			result["color"] = _color(drawable._color)
 		if drawable.__class__.__name__ == "RippleDrawable":
 			color = drawable.color
 			colors = getattr(color, "colors", None)
