@@ -1783,6 +1783,34 @@ class PopupWindow:
 	def isShowing(self): return self._showing
 
 
+class RecyclerView(ViewGroup):
+	class Adapter:
+		def getItemCount(self): return 0
+		def notifyDataSetChanged(self): return None
+		def notifyItemChanged(self, _position): return None
+		def notifyItemInserted(self, _position): return None
+		def notifyItemRemoved(self, _position): return None
+	class ViewHolder:
+		def __init__(self, item_view): self.itemView = item_view
+	class LayoutManager:
+		def __init__(self, context=None): self.context = context
+	class LinearLayoutManager(LayoutManager):
+		HORIZONTAL = 0
+		VERTICAL = 1
+		def __init__(self, context=None, orientation=VERTICAL, reverse_layout=False):
+			super().__init__(context); self.orientation = int(orientation); self.reverse_layout = bool(reverse_layout)
+	def __init__(self, context=None):
+		super().__init__(context); self.adapter = None; self.layout_manager = None
+	def setAdapter(self, adapter): self.adapter = adapter
+	def getAdapter(self): return self.adapter
+	def setLayoutManager(self, manager): self.layout_manager = manager
+	def getLayoutManager(self): return self.layout_manager
+	def scrollToPosition(self, position): self._scroll_position = int(position)
+	def smoothScrollToPosition(self, _state, position): self.scrollToPosition(position)
+	def getChildAdapterPosition(self, child):
+		return self.children.index(child) if child in self.children else -1
+
+
 class ListView(AdapterView):
 	_view_type = "list_view"
 	CHOICE_MODE_NONE = 0

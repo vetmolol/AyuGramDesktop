@@ -34,7 +34,7 @@ from client_utils import (get_account_context, get_hook_account,
 	get_peer_context, get_selected_account)
 from android_views import (BackupImageView, Button, CheckBox, ColorStateList,
 	CompoundButton, EditText, FrameLayout, Gravity, HorizontalScrollView,
-	AdapterView, ArrayAdapter, BaseAdapter, ImageButton, LinearLayout, ListView, PopupWindow, RadioButton,
+	AdapterView, ArrayAdapter, BaseAdapter, ImageButton, LinearLayout, ListView, PopupWindow, RadioButton, RecyclerView,
 	ScrollView, Space, Spinner, Switch,
 	ImageView, ProgressBar, TextCheckCell, TextSettingsCell, TextView, Toast,
 	SeekBar, VideoView, View, ViewGroup)
@@ -13796,6 +13796,8 @@ def install_modules():
 	androidx_appcompat = package("androidx.appcompat")
 	androidx_appcompat_app = package("androidx.appcompat.app")
 	androidx_appcompat_widget = package("androidx.appcompat.widget")
+	androidx_recyclerview = package("androidx.recyclerview")
+	androidx_recyclerview_widget = package("androidx.recyclerview.widget")
 	androidx_media3 = package("androidx.media3")
 	androidx_media3_common = package("androidx.media3.common")
 	androidx_media3_exoplayer = package("androidx.media3.exoplayer")
@@ -13881,11 +13883,15 @@ def install_modules():
 	androidx.appcompat = androidx_appcompat
 	androidx.appcompat.app = androidx_appcompat_app
 	androidx.appcompat.widget = androidx_appcompat_widget
+	androidx.recyclerview = androidx_recyclerview
+	androidx.recyclerview.widget = androidx_recyclerview_widget
 	androidx_appcompat_app.AppCompatActivity = _DesktopFragmentActivity
 	androidx_appcompat_widget.AppCompatTextView = TextView
 	androidx_appcompat_widget.AppCompatButton = Button
 	androidx_appcompat_widget.AppCompatImageView = ImageView
 	androidx_appcompat_widget.SwitchCompat = Switch
+	androidx_recyclerview_widget.RecyclerView = RecyclerView
+	androidx_recyclerview_widget.LinearLayoutManager = RecyclerView.LinearLayoutManager
 	google.android = google_android
 	google_android.exoplayer2 = google_exoplayer2
 	google_exoplayer2.video = google_exoplayer2_video
