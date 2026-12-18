@@ -965,11 +965,14 @@ std::optional<MTPChat> ParsePluginChat(const QJsonObject &value) {
 	}
 	if (kind == QStringLiteral("channel")) {
 		const auto flags2 = toInt32(value.value(QStringLiteral("flags2")));
+		constexpr auto flags2BooleanMask = (1 << 1) | (1 << 2) | (1 << 3)
+			| (1 << 12) | (1 << 15) | (1 << 16) | (1 << 17)
+			| (1 << 19) | (1 << 21) | (1 << 23);
 		const auto accessHashValue = value.value(QStringLiteral("access_hash"));
 		const auto usernameValue = value.value(QStringLiteral("username"));
 		const auto date = toInt32(value.value(QStringLiteral("date")));
 		const auto participantsValue = value.value(QStringLiteral("participants_count"));
-		if (!flags2 || *flags2 != 0 || !date
+		if (!flags2 || (*flags2 & ~flags2BooleanMask) || !date
 			|| ((*flags & (1 << 6))
 				? !usernameValue.isString()
 				: !usernameValue.isNull())
@@ -989,7 +992,9 @@ std::optional<MTPChat> ParsePluginChat(const QJsonObject &value) {
 			|| (participantsValue.isDouble() && (!participants || *participants < 0))) {
 			return std::nullopt;
 		}
-		return MTP_channel(MTP_flags(static_cast<MTPDchannel::Flag>(*flags)),
+		const auto combinedFlags = uint64(*flags)
+			| (uint64(*flags2) << 32);
+		return MTP_channel(MTP_flags(static_cast<MTPDchannel::Flag>(combinedFlags)),
 			MTP_long(*id),
 			accessHash ? MTP_long(*accessHash) : MTPlong(),
 			MTP_string(title.toString()),

@@ -581,8 +581,11 @@ def _rpc_rich_message(rich):
 				bool_bits = (0, 2, 5, 7, 8, 11, 12, 19, 20, 21, 22, 23,
 					24, 25, 26, 27, 28, 29, 30)
 				allowed = sum(1 << bit for bit in (*bool_bits, 6, 13, 17))
+				flags2_bool_bits = (1, 2, 3, 12, 15, 16, 17, 19, 21, 23)
+				flags2_allowed = sum(1 << bit for bit in flags2_bool_bits)
 				if (type(chat.flags) is not int or chat.flags & ~allowed
-					or type(chat.flags2) is not int or chat.flags2 != 0
+						or type(chat.flags2) is not int
+						or chat.flags2 & ~flags2_allowed
 					or isinstance(chat.id, bool)
 						or not isinstance(chat.id, int) or chat.id <= 0
 						or not isinstance(chat.title, str)):
