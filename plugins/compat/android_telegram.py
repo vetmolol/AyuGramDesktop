@@ -6943,13 +6943,31 @@ class _AndroidProcess:
 
 class _AndroidEnvironment:
 	DIRECTORY_DOWNLOADS = "Downloads"
+	DIRECTORY_PICTURES = "Pictures"
+	DIRECTORY_MOVIES = "Movies"
+	DIRECTORY_MUSIC = "Music"
+	DIRECTORY_DOCUMENTS = "Documents"
+	DIRECTORY_DCIM = "DCIM"
+
+	@staticmethod
+	def getExternalStorageDirectory():
+		return _DesktopFile(os.path.expanduser("~"))
 
 	@staticmethod
 	def getExternalStoragePublicDirectory(directory_type):
-		if directory_type != _AndroidEnvironment.DIRECTORY_DOWNLOADS:
-			raise NotImplementedError(
-				"Only the public Downloads directory is available on Desktop")
-		return _DesktopFile(os.path.join(os.path.expanduser("~"), "Downloads"))
+		allowed = {
+			_AndroidEnvironment.DIRECTORY_DOWNLOADS,
+			_AndroidEnvironment.DIRECTORY_PICTURES,
+			_AndroidEnvironment.DIRECTORY_MOVIES,
+			_AndroidEnvironment.DIRECTORY_MUSIC,
+			_AndroidEnvironment.DIRECTORY_DOCUMENTS,
+			_AndroidEnvironment.DIRECTORY_DCIM,
+		}
+		if directory_type not in allowed:
+			raise ValueError("Unsupported public external storage directory")
+		path = os.path.join(os.path.expanduser("~"), str(directory_type))
+		os.makedirs(path, exist_ok=True)
+		return _DesktopFile(path)
 
 
 class _DesktopContextCompat:
