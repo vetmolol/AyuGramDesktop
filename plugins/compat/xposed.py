@@ -169,6 +169,8 @@ class MethodHookParam:
         self._result = None
         self._throwable = None
         self._return_early = False
+        self._object_extras = {}
+        self._extra_bundle = None
 
     def getResult(self):
         return self._result
@@ -189,6 +191,27 @@ class MethodHookParam:
 
     def hasThrowable(self):
         return self._throwable is not None
+
+    def getResultOrThrowable(self):
+        if self._throwable is not None:
+            raise self._throwable
+        return self._result
+
+    def getExtra(self):
+        if self._extra_bundle is None:
+            from android_telegram import _AndroidBundle
+            self._extra_bundle = _AndroidBundle()
+        return self._extra_bundle
+
+    def getObjectExtra(self, key):
+        if not isinstance(key, str):
+            raise TypeError("extra key must be a string")
+        return self._object_extras.get(key)
+
+    def setObjectExtra(self, key, value):
+        if not isinstance(key, str):
+            raise TypeError("extra key must be a string")
+        self._object_extras[key] = value
 
 
 class PartialChain:

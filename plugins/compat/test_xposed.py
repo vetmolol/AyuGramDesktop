@@ -9,6 +9,37 @@ from runtime import PluginRuntime, _plugin_scope
 
 
 class XposedCompatibilityTests(unittest.TestCase):
+    def test_xposed_method_hook_param_result_throwable_and_object_extras(self):
+        from xposed import MethodHookParam
+
+        param = MethodHookParam("method", None, [])
+        self.assertIsNone(param.getResultOrThrowable())
+        param.setObjectExtra("shared", {"value": 4})
+        self.assertEqual(param.getObjectExtra("shared"), {"value": 4})
+        self.assertIsNone(param.getObjectExtra("missing"))
+        extra = param.getExtra()
+        self.assertIs(extra, param.getExtra())
+        extra.putString("value", "shared callback data")
+        self.assertEqual(param.getExtra().getString("value"),
+            "shared callback data")
+        param.setResult("replaced")
+        self.assertEqual(param.getResultOrThrowable(), "replaced")
+
+        failure = RuntimeError("hooked method failed")
+        param.setThrowable(failure)
+        self.assertTrue(param.hasThrowable())
+        self.assertIs(param.getThrowable(), failure)
+        with self.assertRaisesRegex(RuntimeError, "hooked method failed"):
+            param.getResultOrThrowable()
+        param.setResult("recovered")
+        self.assertFalse(param.hasThrowable())
+        self.assertEqual(param.getResultOrThrowable(), "recovered")
+        for invalid_key in (None, 1):
+            with self.assertRaises(TypeError):
+                param.getObjectExtra(invalid_key)
+            with self.assertRaises(TypeError):
+                param.setObjectExtra(invalid_key, True)
+
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.runtime = PluginRuntime(Path(self.temp.name) / "plugins")
