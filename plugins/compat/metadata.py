@@ -29,8 +29,10 @@ FIELDS = frozenset({
 ALIASES = {f"__{name}__": name for name in FIELDS}
 SUPPORTED_IMPORTS = ("com.exteragram.messenger.plugins",)
 SUPPORTED_ANDROID_SYMBOLS = {
+	"android.app": {"Activity", "Application", "Dialog", "Service", "Notification", "NotificationChannel", "NotificationManager", "PendingIntent", "Fragment", "FragmentManager", "FragmentTransaction"},
 	"android.media": {"MediaCodecList", "MediaCodec", "MediaFormat", "MediaCodecInfo", "MediaPlayer", "MediaMetadataRetriever"},
 	"android.content": {"BroadcastReceiver", "ClipData", "ClipDescription", "Context", "Intent", "IntentFilter"},
+	"android.net": {"ConnectivityManager", "Network", "NetworkCapabilities", "NetworkInfo"},
 	"android.content.res": {"ColorStateList"},
 	"androidx.core.content": {"FileProvider"},
 	"android.view": {"View", "Gravity", "MotionEvent"},
@@ -74,8 +76,8 @@ SUPPORTED_METHOD_HOOK_TARGETS = {
 }
 
 UNSUPPORTED_IMPORTS = {
-	"android.app": "Activity, Application, Dialog, Service, Notification, and PendingIntent lifecycle facades are available; Android window and service managers remain unavailable.",
-	"android.content": "Context, Intent, preferences, clipboard, audio, notification, vibrator, power and connectivity system services have Desktop shims; connectivity follows active OS interfaces. Resources, Configuration and AssetManager expose the desktop environment; other content services are unavailable.",
+	"android.app": "Activity, Application, Dialog, Service, Notification, NotificationChannel, NotificationManager, PendingIntent, and Fragment lifecycle facades are available; Android window and service managers remain unavailable.",
+	"android.content": "Context, Intent, IntentFilter, BroadcastReceiver, preferences, clipboard, audio, notification, vibrator, power and connectivity system services have Desktop shims; connectivity follows active OS interfaces. Resources, Configuration and AssetManager expose the desktop environment; other content services are unavailable.",
 	"android.provider": "Settings.Secure, Settings.System, and Settings.Global use a desktop key-value facade.",
 	"android.webkit": "WebView, WebSettings, WebViewClient, WebChromeClient, and MimeTypeMap use a desktop navigation facade.",
 	"android.location": "Location and provider APIs expose a safe desktop facade with no fake GPS coordinates.",
