@@ -400,7 +400,8 @@ def _rpc_rich_message(rich):
 	from android_telegram import (
 		InputUser, _InputDocument, _InputPhoto, _InputRichFile, _InputRichMessageText,
 		_PageBlock, _PageButton, _PageListItem, _PageTableCell, _PageTableRow,
-		_PageRelatedArticle, _ChatObject, _ChatUsername, _RecentStory, _TLChat, _TLChannel, _KeyboardButtonStyle,
+		_PageRelatedArticle, _ChatObject, _ChatUsername, _RecentStory,
+		_PeerColor, _EmojiStatus, _TLChat, _TLChannel, _KeyboardButtonStyle,
 		_KeyboardInlineButton, _KeyboardInlineButtonRow,
 		_ReplyInlineMarkup, _RichButtonStyle, _RichText)
 	if not isinstance(rich, _InputRichMessageText):
@@ -521,6 +522,50 @@ def _rpc_rich_message(rich):
 				"photo_id": str(photo.photo_id), "stripped_thumb":
 				b64encode(thumb).decode("ascii") if thumb is not None else None,
 				"dc_id": photo.dc_id}
+		def serialize_peer_color(color):
+			if not isinstance(color, _PeerColor):
+				raise ValueError("channel peer color constructor is invalid")
+			if type(color.flags) is not int or color.flags & ~3:
+				raise ValueError("channel peer color flags are invalid")
+			value = None
+			background = None
+			if color.flags & 1:
+				if (isinstance(color.color, bool) or not isinstance(color.color, int)
+						or not -2147483648 <= color.color <= 2147483647):
+					raise ValueError("channel peer color value is invalid")
+				value = color.color
+			elif color.color is not None:
+				raise ValueError("channel peer color value requires its flag")
+			if color.flags & 2:
+				if (isinstance(color.background_emoji_id, bool)
+						or not isinstance(color.background_emoji_id, int)
+						or not -9223372036854775808 <= color.background_emoji_id <= 9223372036854775807):
+					raise ValueError("channel peer background emoji ID is invalid")
+				background = str(color.background_emoji_id)
+			elif color.background_emoji_id is not None:
+				raise ValueError("channel background emoji ID requires its flag")
+			return {"flags": color.flags, "color": value,
+				"background_emoji_id": background}
+		def serialize_emoji_status(status):
+			if not isinstance(status, _EmojiStatus):
+				raise ValueError("channel emoji status constructor is invalid")
+			if status.kind == "empty":
+				return {"kind": "empty"}
+			if status.kind != "emoji" or type(status.flags) is not int or status.flags & ~1:
+				raise ValueError("channel emoji status fields are invalid")
+			if (isinstance(status.document_id, bool)
+					or not isinstance(status.document_id, int)
+					or not 0 < status.document_id <= 9223372036854775807):
+				raise ValueError("channel emoji status document ID is invalid")
+			until = status.until if status.flags & 1 else None
+			if until is not None and (isinstance(until, bool)
+					or not isinstance(until, int)
+					or not -2147483648 <= until <= 2147483647):
+				raise ValueError("channel emoji status until is invalid")
+			if not status.flags & 1 and status.until is not None:
+				raise ValueError("channel emoji status until requires its flag")
+			return {"kind": "emoji", "flags": status.flags,
+				"document_id": str(status.document_id), "until": until}
 		def serialize_chat(chat):
 			if not isinstance(chat, (_ChatObject, _TLChat, _TLChannel)):
 				raise ValueError("PageBlockChannel requires a supported Chat object")
@@ -583,7 +628,7 @@ def _rpc_rich_message(rich):
 				allowed = sum(1 << bit for bit in (*bool_bits, 6, 13, 17))
 				flags2_bool_bits = (1, 2, 3, 12, 15, 16, 17, 19, 21, 23)
 				flags2_allowed = sum(1 << bit for bit in flags2_bool_bits)
-				flags2_allowed |= (1 << 0) | (1 << 4)  # usernames, stories_max_id
+				flags2_allowed |= (1 << 0) | (1 << 4) | (1 << 7) | (1 << 8) | (1 << 9)
 				if (type(chat.flags) is not int or chat.flags & ~allowed
 						or type(chat.flags2) is not int
 						or chat.flags2 & ~flags2_allowed
@@ -641,6 +686,18 @@ def _rpc_rich_message(rich):
 					stories_max_id = {"flags": story.flags, "max_id": max_id}
 				elif chat.stories_max_id is not None:
 					raise ValueError("channel recent story requires flags2.stories_max_id")
+				peer_colors = {}
+				for bit, attr in ((7, "color"), (8, "profile_color")):
+					color = getattr(chat, attr)
+					if chat.flags2 & (1 << bit):
+						peer_colors[attr] = serialize_peer_color(color)
+					elif color is not None:
+						raise ValueError(f"channel {attr} requires its flags2 bit")
+				emoji_status = None
+				if chat.flags2 & (1 << 9):
+					emoji_status = serialize_emoji_status(chat.emoji_status)
+				elif chat.emoji_status is not None:
+					raise ValueError("channel emoji status requires flags2.9")
 				if (isinstance(chat.date, bool) or not isinstance(chat.date, int)
 						or not -2147483648 <= chat.date <= 2147483647):
 					raise ValueError("channel date is invalid")
@@ -649,7 +706,10 @@ def _rpc_rich_message(rich):
 					"title": chat.title, "username": chat.username,
 					"photo": serialize_chat_photo(chat.photo), "date": chat.date,
 					"participants_count": chat.participants_count,
-					"usernames": usernames, "stories_max_id": stories_max_id}
+					"usernames": usernames, "stories_max_id": stories_max_id,
+					"color": peer_colors.get("color"),
+					"profile_color": peer_colors.get("profile_color"),
+					"emoji_status": emoji_status}
 			raise ValueError("unsupported Chat constructor")
 
 		photos = serialize_media(rich.photos, _InputPhoto, "photos")

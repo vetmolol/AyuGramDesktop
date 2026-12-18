@@ -971,15 +971,25 @@ std::optional<MTPChat> ParsePluginChat(const QJsonObject &value) {
 		const auto accessHashValue = value.value(QStringLiteral("access_hash"));
 		const auto usernameValue = value.value(QStringLiteral("username"));
 		const auto usernamesValue = value.value(QStringLiteral("usernames"));
+		const auto colorValue = value.value(QStringLiteral("color"));
+		const auto profileColorValue = value.value(QStringLiteral("profile_color"));
+		const auto emojiStatusValue = value.value(QStringLiteral("emoji_status"));
 		const auto date = toInt32(value.value(QStringLiteral("date")));
 		const auto participantsValue = value.value(QStringLiteral("participants_count"));
-		if (!flags2 || (*flags2 & ~(flags2BooleanMask | 1 | (1 << 4))) || !date
+		constexpr auto payloadMask = 1 | (1 << 4) | (1 << 7) | (1 << 8) | (1 << 9);
+		if (!flags2 || (*flags2 & ~(flags2BooleanMask | payloadMask)) || !date
 			|| ((*flags2 & 1)
 				? !usernamesValue.isArray()
 				: !usernamesValue.isNull())
 			|| ((*flags2 & (1 << 4))
 				? !value.value(QStringLiteral("stories_max_id")).isObject()
 				: !value.value(QStringLiteral("stories_max_id")).isNull())
+			|| ((*flags2 & (1 << 7))
+				? !colorValue.isObject() : !colorValue.isNull())
+			|| ((*flags2 & (1 << 8))
+				? !profileColorValue.isObject() : !profileColorValue.isNull())
+			|| ((*flags2 & (1 << 9))
+				? !emojiStatusValue.isObject() : !emojiStatusValue.isNull())
 			|| ((*flags & (1 << 6))
 				? !usernameValue.isString()
 				: !usernameValue.isNull())
@@ -1037,6 +1047,62 @@ std::optional<MTPChat> ParsePluginChat(const QJsonObject &value) {
 				MTP_flags(static_cast<MTPDrecentStory::Flag>(*storyFlags)),
 				storyMaxId ? MTP_int(*storyMaxId) : MTPint());
 		}
+		const auto parsePeerColor = [&](const QJsonValue &item)
+			-> std::optional<MTPPeerColor> {
+			if (!item.isObject()) return std::nullopt;
+			const auto object = item.toObject();
+			const auto colorFlags = toInt32(object.value(QStringLiteral("flags")));
+			const auto color = object.value(QStringLiteral("color"));
+			const auto emojiIdValue = object.value(QStringLiteral("background_emoji_id"));
+			if (!colorFlags || (*colorFlags & ~3)
+				|| ((*colorFlags & 1) ? !color.isDouble() : !color.isNull())
+				|| ((*colorFlags & 2) ? !emojiIdValue.isString() : !emojiIdValue.isNull())) {
+				return std::nullopt;
+			}
+			const auto colorNumber = color.isDouble() ? toInt32(color) : std::optional<int>();
+			const auto emojiId = emojiIdValue.isString()
+				? toLong(emojiIdValue) : std::optional<qint64>();
+			if ((color.isDouble() && !colorNumber)
+				|| (emojiIdValue.isString() && !emojiId)) {
+				return std::nullopt;
+			}
+			return MTP_peerColor(
+				MTP_flags(static_cast<MTPDpeerColor::Flag>(*colorFlags)),
+				colorNumber ? MTP_int(*colorNumber) : MTPint(),
+				emojiId ? MTP_long(*emojiId) : MTPlong());
+		};
+		const auto color = colorValue.isObject()
+			? parsePeerColor(colorValue) : std::optional<MTPPeerColor>();
+		const auto profileColor = profileColorValue.isObject()
+			? parsePeerColor(profileColorValue) : std::optional<MTPPeerColor>();
+		if ((colorValue.isObject() && !color)
+			|| (profileColorValue.isObject() && !profileColor)) {
+			return std::nullopt;
+		}
+		auto emojiStatus = MTPEmojiStatus();
+		if (emojiStatusValue.isObject()) {
+			const auto object = emojiStatusValue.toObject();
+			const auto statusKind = object.value(QStringLiteral("kind")).toString();
+			if (statusKind == QStringLiteral("empty")) {
+				emojiStatus = MTP_emojiStatusEmpty();
+			} else if (statusKind == QStringLiteral("emoji")) {
+				const auto statusFlags = toInt32(object.value(QStringLiteral("flags")));
+				const auto documentId = toLong(object.value(QStringLiteral("document_id")));
+				const auto untilValue = object.value(QStringLiteral("until"));
+				if (!statusFlags || (*statusFlags & ~1) || !documentId || *documentId <= 0
+					|| ((*statusFlags & 1) ? !untilValue.isDouble() : !untilValue.isNull())) {
+					return std::nullopt;
+				}
+				const auto until = untilValue.isDouble()
+					? toInt32(untilValue) : std::optional<int>();
+				if (untilValue.isDouble() && !until) return std::nullopt;
+				emojiStatus = MTP_emojiStatus(
+					MTP_flags(static_cast<MTPDemojiStatus::Flag>(*statusFlags)),
+					MTP_long(*documentId), until ? MTP_int(*until) : MTPint());
+			} else {
+				return std::nullopt;
+			}
+		}
 		const auto combinedFlags = uint64(*flags)
 			| (uint64(*flags2) << 32);
 		return MTP_channel(MTP_flags(static_cast<MTPDchannel::Flag>(combinedFlags)),
@@ -1047,8 +1113,10 @@ std::optional<MTPChat> ParsePluginChat(const QJsonObject &value) {
 			photo, MTP_int(*date), MTP_vector<MTPRestrictionReason>(),
 			MTPChatAdminRights(), MTPChatBannedRights(), MTPChatBannedRights(),
 			participants ? MTP_int(*participants) : MTPint(),
-			MTP_vector<MTPUsername>(std::move(usernames)), storiesMaxId, MTPPeerColor(), MTPPeerColor(),
-			MTPEmojiStatus(), MTPint(), MTPint(), MTPlong(), MTPlong(), MTPlong(),
+			MTP_vector<MTPUsername>(std::move(usernames)), storiesMaxId,
+			color ? *color : MTPPeerColor(),
+			profileColor ? *profileColor : MTPPeerColor(),
+			emojiStatus, MTPint(), MTPint(), MTPlong(), MTPlong(), MTPlong(),
 			MTPlong(), MTPint());
 	}
 	return std::nullopt;

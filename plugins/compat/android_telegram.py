@@ -1934,7 +1934,8 @@ class _TLChat(_TLPeerEntity):
 	def __init__(self, **values):
 		defaults = dict(kind="chat", flags=0, flags2=0, id=0, access_hash=0,
 			title="", username=None, photo=_ChatPhoto("empty"),
-			usernames=[], stories_max_id=None,
+			usernames=[], stories_max_id=None, color=None, profile_color=None,
+			emoji_status=None,
 			participants_count=None, date=0, version=0, until_date=None)
 		defaults.update(values)
 		super().__init__(**defaults)
@@ -1944,7 +1945,8 @@ class _TLChannel(_TLPeerEntity):
 	def __init__(self, **values):
 		defaults = dict(kind="channel", flags=0, flags2=0, id=0, access_hash=0,
 			title="", username=None, photo=_ChatPhoto("empty"),
-			usernames=[], stories_max_id=None,
+			usernames=[], stories_max_id=None, color=None, profile_color=None,
+			emoji_status=None,
 			participants_count=None, date=0, version=0, until_date=None)
 		defaults.update(values)
 		super().__init__(**defaults)
@@ -3137,6 +3139,9 @@ class _ChatObject:
 		self.username = None
 		self.usernames = []
 		self.stories_max_id = None
+		self.color = None
+		self.profile_color = None
+		self.emoji_status = None
 		self.photo = _ChatPhoto("empty")
 		self.participants_count = None
 		self.date = 0
@@ -3164,6 +3169,21 @@ class _RecentStory:
 		self.flags = 0
 		self.live = False
 		self.max_id = None
+
+
+class _PeerColor:
+	def __init__(self):
+		self.flags = 0
+		self.color = None
+		self.background_emoji_id = None
+
+
+class _EmojiStatus:
+	def __init__(self, kind):
+		self.kind = kind
+		self.flags = 0
+		self.document_id = 0
+		self.until = None
 
 
 class _PageButton:
@@ -12004,6 +12024,9 @@ def install_modules():
 		TL_chatPhoto=lambda: _ChatPhoto("photo"),
 		TL_username=_ChatUsername,
 		TL_recentStory=_RecentStory,
+		TL_peerColor=_PeerColor,
+		TL_emojiStatusEmpty=lambda: _EmojiStatus("empty"),
+		TL_emojiStatus=lambda: _EmojiStatus("emoji"),
 		TL_inputPeerSelf=_InputPeerSelf,
 		TL_inputUser=InputUser,
 		TL_inputUserSelf=_InputUserSelf,

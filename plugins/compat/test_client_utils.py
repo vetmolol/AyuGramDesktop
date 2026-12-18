@@ -651,7 +651,8 @@ class ClientUtilsTests(unittest.TestCase):
         channel_block = TLRPC.TL_pageBlockChannel()
         channel = TLRPC.TL_channel()
         channel.flags = (1 << 5) | (1 << 13) | (1 << 17)
-        channel.flags2 = (1 << 0) | (1 << 1) | (1 << 4)
+        channel.flags2 = ((1 << 0) | (1 << 1) | (1 << 4)
+            | (1 << 7) | (1 << 8) | (1 << 9))
         channel.usernames = [TLRPC.TL_username()]
         channel.usernames[0].flags = (1 << 0) | (1 << 1)  # editable, active
         channel.usernames[0].username = "broadcast_alias"
@@ -659,6 +660,15 @@ class ClientUtilsTests(unittest.TestCase):
         channel.stories_max_id.flags = 3
         channel.stories_max_id.live = True
         channel.stories_max_id.max_id = 55
+        channel.color = TLRPC.TL_peerColor()
+        channel.color.flags = 3
+        channel.color.color = 0x123456
+        channel.color.background_emoji_id = 777
+        channel.profile_color = TLRPC.TL_peerColor()
+        channel.profile_color.flags = 1
+        channel.profile_color.color = 0x654321
+        channel.emoji_status = TLRPC.TL_emojiStatus()
+        channel.emoji_status.document_id = 888
         channel.id = 88
         channel.access_hash = -123
         channel.title = "Broadcast"
@@ -677,12 +687,19 @@ class ClientUtilsTests(unittest.TestCase):
             "kind": "chat_forbidden", "id": "77", "title": "Private group"}})
         self.assertEqual(blocks[1]["channel"], {
             "kind": "channel", "flags": channel.flags,
-            "flags2": (1 << 0) | (1 << 1) | (1 << 4),
+            "flags2": ((1 << 0) | (1 << 1) | (1 << 4)
+                | (1 << 7) | (1 << 8) | (1 << 9)),
             "id": "88", "access_hash": "-123", "title": "Broadcast",
             "username": None, "photo": {"kind": "empty"}, "date": 456,
             "participants_count": 901, "usernames": [{
                 "flags": 3, "username": "broadcast_alias"}],
-            "stories_max_id": {"flags": 3, "max_id": 55}})
+            "stories_max_id": {"flags": 3, "max_id": 55},
+            "color": {"flags": 3, "color": 0x123456,
+                "background_emoji_id": "777"},
+            "profile_color": {"flags": 1, "color": 0x654321,
+                "background_emoji_id": None},
+            "emoji_status": {"kind": "emoji", "flags": 0,
+                "document_id": "888", "until": None}})
 
     def test_set_typing_request_serializes_action_and_topic(self):
         from android_telegram import install_modules
