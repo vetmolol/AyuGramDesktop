@@ -64,6 +64,8 @@ class RuntimeTests(unittest.TestCase):
         self.assertTrue(copied_link.startswith("tg://cutemessages_import?"))
         from client_utils import set_default_account
         set_default_account(0)
+        self.runtime.set_account_context(0, {"contact_users": [
+            {"id": 5, "access_hash": 987654}]})
         with collect_effects() as scheduled:
             self.runtime.invoke_setting_action("cutemessagesenhanced", 4,
                 settings_path=[10])
@@ -77,8 +79,11 @@ class RuntimeTests(unittest.TestCase):
             for effect in import_effects), import_effects)
         self.assertEqual(plugin.get_setting("emoji_frequency"), 3)
         plugin.set_setting("enabled", True)
+        plugin.set_setting("auto_reaction_enabled", True)
+        plugin.set_setting("auto_reaction_emoji", "🔥")
         with collect_effects():
-            result = self.runtime.send_message(0, "hello world")
+            result = self.runtime.send_message(0, "hello world",
+                peer_context={"dialog_id": 5})
         self.assertFalse(result["cancelled"])
         self.assertNotEqual(result["message"], "hello world")
         self.assertIn("hello", result["message"])
@@ -96,9 +101,15 @@ class RuntimeTests(unittest.TestCase):
   users: [ vector<0x00000000> (0) ],
   chats: [ vector<0x00000000> (0) ], date: 903 [INT], seq: 904 [INT]
 }'''
-        hook = self.runtime.dispatch_event_hook("post_request",
-            "TL_messages_sendMessage", 0, {"__tl_dump__": dump})
+        with collect_effects() as reaction_effects:
+            hook = self.runtime.dispatch_event_hook("post_request",
+                "TL_messages_sendMessage", 0, {"__tl_dump__": dump})
         self.assertEqual(hook["plugins"], ["cutemessagesenhanced"])
+        self.assertTrue(any(effect.get("type") == "rpc_request"
+            and effect.get("method") == "messages.sendReaction"
+            and effect.get("params", {}).get("reaction") == [
+                {"kind": "emoji", "emoticon": "🔥"}]
+            for effect in reaction_effects), reaction_effects)
         self.assertIn((5, 901), plugin._undo_cache)
         item = next(item for item in self.runtime.menu_items("message_context_menu")
             if item["item_id"] == plugin._cutify_menu_item)
