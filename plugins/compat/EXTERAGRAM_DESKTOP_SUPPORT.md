@@ -37,6 +37,7 @@ Compatibility inventory
 - Release smoke loads and unloads the official partial-hooks demo and the real ADB Lite plugin; ADB Lite emits two host UI effects during load.
 - The SDK dynamic-class audit resolves all 17 literal jclass(...) targets in the packaged Release runtime.
 - ADB Lite dynamic lookup audit resolves all 15 literal find_class(...) and jclass(...) targets.
+- SDK template dynamic audit resolves all 34 literal class lookups in the packaged Release runtime.
 
 The indexed count is intentionally larger than the runtime export count because
 it includes qualified classes and compatibility aliases used by plugin source
