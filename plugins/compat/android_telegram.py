@@ -5028,15 +5028,27 @@ class _DesktopPackageManager:
 	PERMISSION_GRANTED = 0
 	PERMISSION_DENIED = -1
 	GET_PERMISSIONS = 0x00001000
+	GET_ACTIVITIES = 0x00000001
 	@staticmethod
 	def checkPermission(_permission, _package_name): return _DesktopPackageManager.PERMISSION_DENIED
 	def getPackageInfo(self, package_name, *_args): return _DesktopPackageInfo(package_name)
+	def getApplicationInfo(self, package_name, *_args):
+		return _DesktopApplicationInfo(str(package_name))
+	def getInstalledPackages(self, *_args):
+		return [_DesktopPackageInfo("org.telegram.messenger")]
+	def getLaunchIntentForPackage(self, package_name):
+		if str(package_name) != "org.telegram.messenger":
+			return None
+		return _DesktopIntent(_DesktopIntent.ACTION_MAIN).setPackage(str(package_name))
+	def queryIntentActivities(self, intent, *_args):
+		resolved = self.resolveActivity(intent)
+		return [] if resolved is None else [resolved]
 	def hasSystemFeature(self, _feature): return False
 	def resolveActivity(self, intent, *_args):
 		if not isinstance(intent, _DesktopIntent):
 			return None
 		action = intent.getAction()
-		if action in {_DesktopIntent.ACTION_SEND, _DesktopIntent.ACTION_SEND_MULTIPLE,
+		if action in {_DesktopIntent.ACTION_MAIN, _DesktopIntent.ACTION_SEND, _DesktopIntent.ACTION_SEND_MULTIPLE,
 				_DesktopIntent.ACTION_SENDTO, _DesktopIntent.ACTION_CHOOSER}:
 			return _DesktopResolveInfo(_DesktopActivityInfo(
 				"org.telegram.messenger", "DesktopActivity"))
