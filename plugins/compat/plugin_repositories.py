@@ -7,6 +7,7 @@ import json
 import os
 import re
 import tempfile
+import time
 from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import urljoin, urlparse
@@ -89,6 +90,8 @@ class RepositoryPlugin:
 
 
 class RepositoryIndex:
+	_cache = {}
+	CACHE_SECONDS = 600
 	def __init__(self, source_url: str, data: dict):
 		self.source_url = resolve_index_url(source_url)
 		if not isinstance(data, dict) or data.get("schema") != SUPPORTED_SCHEMA:
@@ -126,10 +129,19 @@ class RepositoryIndex:
 		self.plugins = tuple(validated)
 
 	@classmethod
-	def load(cls, repository_url: str) -> "RepositoryIndex":
+	def load(cls, repository_url: str, *, force=False) -> "RepositoryIndex":
 		index_url = resolve_index_url(repository_url)
+		cached = cls._cache.get(index_url)
+		if not force and cached is not None and time.monotonic() - cached[0] < cls.CACHE_SECONDS:
+			return cached[1]
 		data = json.loads(_read_https(index_url, MAX_INDEX_BYTES).decode("utf-8"))
-		return cls(index_url, data)
+		result = cls(index_url, data)
+		cls._cache[index_url] = (time.monotonic(), result)
+		return result
+
+	@classmethod
+	def refresh(cls, repository_url: str) -> "RepositoryIndex":
+		return cls.load(repository_url, force=True)
 
 	def plugin(self, plugin_id: str) -> RepositoryPlugin | None:
 		return next((item for item in self.plugins if item.plugin_id == plugin_id), None)
