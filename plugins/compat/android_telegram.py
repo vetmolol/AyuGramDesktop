@@ -3442,6 +3442,12 @@ class _InputMediaDice:
 		self.emoticon = "🎲"
 
 
+class _InputMediaStory:
+	def __init__(self):
+		self.peer = None
+		self.id = 0
+
+
 class _InputSingleMedia:
 	def __init__(self):
 		self.media = None
@@ -12262,6 +12268,7 @@ def install_modules():
 		TL_pollAnswer=_PollAnswer,
 		TL_inputMediaPoll=_InputMediaPoll,
 		TL_inputMediaDice=_InputMediaDice,
+		TL_inputMediaStory=_InputMediaStory,
 		TL_inputSingleMedia=_InputSingleMedia,
 		TL_messageEntityBold=_entity_constructor("bold"),
 		TL_messageEntityItalic=_entity_constructor("italic"),

@@ -486,6 +486,14 @@ class Plugin(BasePlugin):
         dice_request.media = dice
         send_request(dice_request, lambda response, error: None, account=3)
 
+        story = TLRPC.TL_inputMediaStory()
+        story.peer = TLRPC.TL_inputPeerChannel(77, 88)
+        story.id = 456
+        story_request = TLRPC.TL_messages_sendMedia()
+        story_request.peer = TLRPC.TL_inputPeerUser(42, 43)
+        story_request.media = story
+        send_request(story_request, lambda response, error: None, account=3)
+
         document = TLRPC.TL_inputMediaDocument()
         document.id = TLRPC.TL_inputDocument()
         document.id.id, document.id.access_hash = 321, 654
@@ -503,7 +511,7 @@ class Plugin(BasePlugin):
         self.assertEqual([effect["method"] for effect in effects], [
             "messages.sendMedia", "messages.sendMedia", "messages.sendMedia",
 			"messages.sendMedia", "messages.sendMedia", "messages.sendMedia",
-			"messages.sendMedia",
+			"messages.sendMedia", "messages.sendMedia",
             "messages.sendMultiMedia"])
         self.assertEqual(effects[0]["params"]["peer"], {
             "kind": "channel", "id": 77, "access_hash": "88"})
@@ -546,7 +554,10 @@ class Plugin(BasePlugin):
             "correct_answers": [1], "solution": "Correct", "solution_entities": []})
         self.assertEqual(effects[6]["params"]["media"], {
             "kind": "dice", "emoticon": "🎯"})
-        self.assertEqual(effects[7]["params"]["multi_media"][0]["media"], {
+        self.assertEqual(effects[7]["params"]["media"], {
+            "kind": "story", "peer": {"kind": "channel", "id": 77,
+                "access_hash": "88"}, "id": 456})
+        self.assertEqual(effects[8]["params"]["multi_media"][0]["media"], {
             "kind": "document", "id": 321, "access_hash": "654",
             "file_reference": "ZG9j", "spoiler": False})
 

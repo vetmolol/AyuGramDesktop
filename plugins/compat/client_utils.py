@@ -371,8 +371,15 @@ def _rpc_media(media):
 	from android_telegram import (
 		_InputMediaDocument, _InputMediaGeoPoint, _InputMediaPhoto,
 		_InputMediaVenue, _InputMediaContact, _InputMediaWebPage,
-		_InputMediaPoll, _InputMediaDice)
+		_InputMediaPoll, _InputMediaDice, _InputMediaStory)
 	from base64 import b64encode
+	if isinstance(media, _InputMediaStory):
+		story_id = getattr(media, "id", None)
+		if (isinstance(story_id, bool) or not isinstance(story_id, int)
+				or not 1 <= story_id <= 2147483647):
+			raise ValueError("InputMediaStory id must be a positive 32-bit integer")
+		return {"kind": "story", "peer": _rpc_input_peer(
+			getattr(media, "peer", None), "InputMediaStory peer"), "id": story_id}
 	if isinstance(media, _InputMediaDice):
 		emoticon = getattr(media, "emoticon", "🎲")
 		if not isinstance(emoticon, str) or not emoticon:

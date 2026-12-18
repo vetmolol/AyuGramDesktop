@@ -6158,6 +6158,28 @@ void ApplyRpcRequestEffect(Worker *worker, const QJsonObject &effect) {
 		const auto parseMedia = [session](const QJsonObject &media)
 			-> std::optional<MTPInputMedia> {
 			const auto kind = media.value(QStringLiteral("kind")).toString();
+			if (kind == QStringLiteral("story")) {
+				const auto peer = media.value(QStringLiteral("peer")).toObject();
+				const auto peerId = SafeJsonInteger(peer.value(QStringLiteral("id")));
+				const auto peerKind = peer.value(QStringLiteral("kind")).toString();
+				const auto storyId = SafeJsonInteger(media.value(QStringLiteral("id")));
+				bool hashValid = false;
+				const auto hash = peer.value(QStringLiteral("access_hash"))
+					.toString().toLongLong(&hashValid);
+				if (!peerId || *peerId <= 0 || !storyId || *storyId <= 0
+					|| *storyId > INT_MAX) return std::nullopt;
+				auto inputPeer = MTPInputPeer();
+				if (peerKind == QStringLiteral("user") && hashValid) {
+					inputPeer = MTP_inputPeerUser(MTP_long(*peerId), MTP_long(hash));
+				} else if (peerKind == QStringLiteral("chat")) {
+					inputPeer = MTP_inputPeerChat(MTP_long(*peerId));
+				} else if (peerKind == QStringLiteral("channel") && hashValid) {
+					inputPeer = MTP_inputPeerChannel(MTP_long(*peerId), MTP_long(hash));
+				} else {
+					return std::nullopt;
+				}
+				return MTP_inputMediaStory(inputPeer, MTP_int(int(*storyId)));
+			}
 			if (kind == QStringLiteral("dice")) {
 				const auto emoticon = media.value(QStringLiteral("emoticon"));
 				if (!emoticon.isString() || emoticon.toString().isEmpty()) {
