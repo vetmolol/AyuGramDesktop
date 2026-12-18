@@ -5261,6 +5261,20 @@ class _DesktopIntentFilter:
 		return self.categories.issubset(intent_categories)
 
 
+class _DesktopComponentName:
+	def __init__(self, package, class_name):
+		if not isinstance(package, str) or not package or not isinstance(class_name, str) or not class_name:
+			raise TypeError("ComponentName requires non-empty package and class")
+		self.package_name = package
+		self.class_name = class_name
+	def getPackageName(self): return self.package_name
+	def getClassName(self): return self.class_name
+	def flattenToString(self): return f"{self.package_name}/{self.class_name}"
+	def __str__(self): return self.flattenToString()
+	def __eq__(self, other): return isinstance(other, _DesktopComponentName) and str(self) == str(other)
+	def __hash__(self): return hash(str(self))
+
+
 class _DesktopBroadcastReceiver:
 	def onReceive(self, _context, _intent):
 		raise NotImplementedError("BroadcastReceiver.onReceive must be implemented")
@@ -13834,6 +13848,7 @@ def install_modules():
 	android_pm.ApplicationInfo = SimpleNamespace
 	android_content.ClipDescription = _DesktopClipDescription
 	android_content.IntentFilter = _DesktopIntentFilter
+	android_content.ComponentName = _DesktopComponentName
 	android_content.BroadcastReceiver = _DesktopBroadcastReceiver
 	android_content.ServiceConnection = _DesktopServiceConnection
 	android.app = android_app

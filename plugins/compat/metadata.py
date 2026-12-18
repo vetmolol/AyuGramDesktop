@@ -31,7 +31,7 @@ SUPPORTED_IMPORTS = ("com.exteragram.messenger.plugins",)
 SUPPORTED_ANDROID_SYMBOLS = {
 	"android.app": {"Activity", "Application", "Dialog", "Service", "Notification", "NotificationChannel", "NotificationManager", "PendingIntent", "Fragment", "FragmentManager", "FragmentTransaction"},
 	"android.media": {"AudioManager", "MediaCodecList", "MediaCodec", "MediaFormat", "MediaCodecInfo", "MediaPlayer", "MediaMetadataRetriever"},
-	"android.content": {"BroadcastReceiver", "ClipboardManager", "ClipData", "ClipDescription", "Context", "Intent", "IntentFilter", "ServiceConnection"},
+	"android.content": {"BroadcastReceiver", "ClipboardManager", "ClipData", "ClipDescription", "ComponentName", "Context", "Intent", "IntentFilter", "ServiceConnection"},
 	"android.net": {"ConnectivityManager", "Network", "NetworkCapabilities", "NetworkInfo"},
 	"android.provider": {"DocumentsContract", "Settings"},
 	"android.content.res": {"ColorStateList"},
