@@ -10855,6 +10855,23 @@ class _DesktopRequiredPluginInfo:
 	def title(self):
 		return self.name or self.id
 
+	def subtitle(self):
+		if self.state == self.STATE_DISABLED:
+			return "Plugin disabled"
+		if self.state == self.STATE_OUTDATED:
+			return f"Installed {self.currentVersion or ''}, required {self.requiredVersion or ''}"
+		if self.state == self.STATE_SATISFIED:
+			return f"Version {self.currentVersion or ''}"
+		return (f"Required version {self.requiredVersion}"
+			if self.requiredVersion else "Plugin is missing")
+
+	def actionText(self):
+		return {
+			self.STATE_DISABLED: "Enable",
+			self.STATE_OUTDATED: "Update",
+			self.STATE_SATISFIED: "Installed",
+		}.get(self.state, "Download")
+
 	def contentKey(self):
 		return f"{self.state}|{self.name}|{self.currentVersion}|{self.requiredVersion}"
 
