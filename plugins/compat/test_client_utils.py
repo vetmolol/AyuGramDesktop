@@ -584,6 +584,50 @@ class ClientUtilsTests(unittest.TestCase):
         self.assertEqual(rich["blocks"][1]["author"], "Author")
         self.assertEqual(rich["blocks"][1]["blocks"][0]["kind"], "paragraph")
 
+    def test_rich_page_blocks_serialize_related_articles(self):
+        from android_telegram import install_modules
+        from client_utils import send_request
+        from unittest.mock import patch
+        install_modules()
+        from org.telegram.tgnet import TLRPC
+
+        request = TLRPC.TL_messages_sendMessage()
+        request.peer = TLRPC.TL_inputPeerUser(55, 987654)
+        request.message = ""
+        request.random_id = 123456
+        request.rich_message = TLRPC.TL_inputRichMessage()
+        photo = TLRPC.TL_inputPhoto()
+        photo.id = 913
+        photo.access_hash = 44
+        request.rich_message.photos.add(photo)
+
+        related = TLRPC.TL_pageBlockRelatedArticles()
+        title = TLRPC.TL_textPlain()
+        title.text = "More"
+        related.title = title
+        article = TLRPC.TL_pageRelatedArticle()
+        article.url = "https://example.test/article"
+        article.webpage_id = 321
+        article.title = "Article"
+        article.description = "Summary"
+        article.photo_id = 913
+        article.author = "Writer"
+        article.published_date = 654
+        related.articles.add(article)
+        request.rich_message.blocks.add(related)
+
+        with patch("plugin_settings._plugin", return_value=None):
+            with collect_effects() as effects:
+                send_request(request, lambda _response, _error: None,
+                    account=2)
+        block = effects[0]["params"]["rich_message"]["blocks"][0]
+        self.assertEqual(block["kind"], "related_articles")
+        self.assertEqual(block["title"], {"kind": "plain", "text": "More"})
+        self.assertEqual(block["articles"][0], {
+            "url": "https://example.test/article", "webpage_id": "321",
+            "title": "Article", "description": "Summary",
+            "photo_id": "913", "author": "Writer", "published_date": 654})
+
     def test_set_typing_request_serializes_action_and_topic(self):
         from android_telegram import install_modules
         from client_utils import send_request

@@ -3038,6 +3038,7 @@ class _PageBlock:
 		self.blocks = _MutableVector()
 		self.items = _MutableVector()
 		self.rows = _MutableVector()
+		self.articles = _MutableVector()
 		self.reversed = False
 		self.start = None
 		self.type = None
@@ -3099,6 +3100,17 @@ class _PageTableCell:
 class _PageTableRow:
 	def __init__(self):
 		self.cells = _MutableVector()
+
+
+class _PageRelatedArticle:
+	def __init__(self):
+		self.url = ""
+		self.webpage_id = 0
+		self.title = None
+		self.description = None
+		self.photo_id = None
+		self.author = None
+		self.published_date = None
 
 
 class _PageButton:
@@ -11882,6 +11894,8 @@ def install_modules():
 		TL_pageBlockList=lambda: _PageBlock("list"),
 		TL_pageBlockOrderedList=lambda: _PageBlock("ordered_list"),
 		TL_pageBlockTable=lambda: _PageBlock("table"),
+		TL_pageBlockRelatedArticles=lambda: _PageBlock("related_articles"),
+		TL_pageRelatedArticle=_PageRelatedArticle,
 		TL_pageBlockButtonRow=lambda: _PageBlock("button_row"),
 		TL_pageBlockEmbed=lambda: _PageBlock("embed"),
 		TL_pageBlockEmbedPost=lambda: _PageBlock("embed_post"),

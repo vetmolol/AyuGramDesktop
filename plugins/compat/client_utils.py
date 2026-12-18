@@ -400,7 +400,7 @@ def _rpc_rich_message(rich):
 	from android_telegram import (
 		InputUser, _InputDocument, _InputPhoto, _InputRichFile, _InputRichMessageText,
 		_PageBlock, _PageButton, _PageListItem, _PageTableCell, _PageTableRow,
-		_KeyboardButtonStyle, _KeyboardInlineButton, _KeyboardInlineButtonRow,
+		_PageRelatedArticle, _KeyboardButtonStyle, _KeyboardInlineButton, _KeyboardInlineButtonRow,
 		_ReplyInlineMarkup, _RichButtonStyle, _RichText)
 	if not isinstance(rich, _InputRichMessageText):
 		raise ValueError("rich message must be InputRichMessage, HTML, or Markdown")
@@ -530,6 +530,7 @@ def _rpc_rich_message(rich):
 			"cover", "details", "blockquote_blocks", "collage", "slideshow",
 			"list", "ordered_list", "table", "audio", "document", "map",
 			"button_row", "embed", "embed_post"}
+		allowed_blocks.add("related_articles")
 		block_count = [0]
 		def serialize_block(block, depth=0):
 			if depth > 32:
@@ -765,6 +766,38 @@ def _rpc_rich_message(rich):
 					"author": block.author, "date": block.date,
 					"blocks": [serialize_block(child, depth + 1) for child in block.blocks],
 					"caption": serialize_caption(block.caption)}
+			if block.kind == "related_articles":
+				if len(block.articles) > 500:
+					raise ValueError("related articles block has too many articles")
+				articles = []
+				for article in block.articles:
+					if not isinstance(article, _PageRelatedArticle):
+						raise ValueError("related articles contains an invalid article")
+					if (not isinstance(article.url, str)
+							or isinstance(article.webpage_id, bool)
+							or not isinstance(article.webpage_id, int)
+							or not -9223372036854775808 <= article.webpage_id <= 9223372036854775807):
+						raise ValueError("related article URL or webpage ID is invalid")
+					for field in ("title", "description", "author"):
+						if getattr(article, field) is not None and not isinstance(getattr(article, field), str):
+							raise ValueError("related article metadata must be strings or None")
+					photo_id = article.photo_id
+					if photo_id is not None and (isinstance(photo_id, bool)
+							or not isinstance(photo_id, int) or photo_id <= 0
+							or photo_id not in photo_ids):
+						raise ValueError("related article photo must reference an uploaded photo")
+					published_date = article.published_date
+					if published_date is not None and (isinstance(published_date, bool)
+							or not isinstance(published_date, int)
+							or not -2147483648 <= published_date <= 2147483647):
+						raise ValueError("related article date must be signed 32-bit")
+					articles.append({"url": article.url,
+						"webpage_id": str(article.webpage_id),
+						"title": article.title, "description": article.description,
+						"photo_id": str(photo_id) if photo_id is not None else None,
+						"author": article.author, "published_date": published_date})
+				return {"kind": "related_articles", "title": serialize_text(block.title),
+					"articles": articles}
 			if block.kind == "photo":
 				photo_id = block.photo_id
 				if (isinstance(photo_id, bool) or not isinstance(photo_id, int)

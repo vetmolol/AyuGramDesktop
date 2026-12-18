@@ -1347,6 +1347,59 @@ std::optional<MTPPageBlock> ParsePluginPageBlock(
 			MTP_vector<MTPPageBlock>(std::move(nested)),
 			MTP_pageCaption(*captionText, *captionCredit));
 	}
+	if (kind == QStringLiteral("related_articles")) {
+		const auto titleValue = value.value(QStringLiteral("title"));
+		const auto articlesValue = value.value(QStringLiteral("articles"));
+		if (!titleValue.isObject() || !articlesValue.isArray()
+			|| articlesValue.toArray().size() > 500) {
+			return std::nullopt;
+		}
+		const auto title = ParsePluginRichText(titleValue.toObject());
+		if (!title) return std::nullopt;
+		auto articles = QVector<MTPPageRelatedArticle>();
+		for (const auto &articleValue : articlesValue.toArray()) {
+			if (!articleValue.isObject()) return std::nullopt;
+			const auto article = articleValue.toObject();
+			const auto url = article.value(QStringLiteral("url"));
+			const auto webpageIdValue = article.value(QStringLiteral("webpage_id"));
+			const auto articleTitle = article.value(QStringLiteral("title"));
+			const auto description = article.value(QStringLiteral("description"));
+			const auto photoValue = article.value(QStringLiteral("photo_id"));
+			const auto author = article.value(QStringLiteral("author"));
+			const auto dateValue = article.value(QStringLiteral("published_date"));
+			bool webpageIdValid = false, photoValid = photoValue.isNull();
+			const auto webpageId = webpageIdValue.toString().toLongLong(&webpageIdValid);
+			qint64 photoId = 0;
+			if (!photoValue.isNull()) photoId = photoValue.toString().toLongLong(&photoValid);
+			if (!url.isString() || !webpageIdValue.isString() || !webpageIdValid
+				|| (!articleTitle.isNull() && !articleTitle.isString())
+				|| (!description.isNull() && !description.isString())
+				|| (!photoValue.isNull() && (!photoValue.isString()
+					|| !photoValid || photoId <= 0))
+				|| (!author.isNull() && !author.isString())
+				|| (!dateValue.isNull() && !dateValue.isDouble())) {
+				return std::nullopt;
+			}
+			const auto date = dateValue.isNull()
+				? std::optional<int>() : toInt32(dateValue);
+			if (!dateValue.isNull() && !date) return std::nullopt;
+			auto flags = MTPDpageRelatedArticle::Flags();
+			if (articleTitle.isString()) flags |= MTPDpageRelatedArticle::Flag::f_title;
+			if (description.isString()) flags |= MTPDpageRelatedArticle::Flag::f_description;
+			if (!photoValue.isNull()) flags |= MTPDpageRelatedArticle::Flag::f_photo_id;
+			if (author.isString()) flags |= MTPDpageRelatedArticle::Flag::f_author;
+			if (date) flags |= MTPDpageRelatedArticle::Flag::f_published_date;
+			articles.push_back(MTP_pageRelatedArticle(MTP_flags(flags),
+				MTP_string(url.toString()), MTP_long(webpageId),
+				articleTitle.isString() ? MTP_string(articleTitle.toString()) : MTPstring(),
+				description.isString() ? MTP_string(description.toString()) : MTPstring(),
+				photoValue.isNull() ? MTPlong() : MTP_long(photoId),
+				author.isString() ? MTP_string(author.toString()) : MTPstring(),
+				date ? MTP_int(*date) : MTPint()));
+		}
+		return MTP_pageBlockRelatedArticles(*title,
+			MTP_vector<MTPPageRelatedArticle>(std::move(articles)));
+	}
 	if (kind == QStringLiteral("blockquote")
 		|| kind == QStringLiteral("pullquote")) {
 		const auto richText = value.value(QStringLiteral("text"));
