@@ -5372,6 +5372,17 @@ class _AndroidContext:
 			raise ValueError("Unsupported ContentResolver output mode")
 		return _DesktopFileOutputStream(path, append=mode == "wa")
 
+	def openFileDescriptor(self, uri, mode="r", _signal=None):
+		uri_text = uri.toString() if callable(getattr(uri, "toString", None)) else str(uri)
+		parsed = urllib.parse.urlsplit(uri_text)
+		if parsed.scheme.lower() != "file" or parsed.netloc not in ("", "localhost"):
+			raise NotImplementedError(
+				"Desktop ContentResolver supports local file URIs only")
+		path = urllib.request.url2pathname(urllib.parse.unquote(parsed.path))
+		if not path or not os.path.isabs(path):
+			raise ValueError("ContentResolver descriptor URI must be an absolute file")
+		return _DesktopParcelFileDescriptor(path, mode)
+
 	def getType(self, uri):
 		uri_text = uri.toString() if callable(getattr(uri, "toString", None)) else str(uri)
 		return mimetypes.guess_type(urllib.parse.urlsplit(uri_text).path, strict=False)[0]
@@ -12063,6 +12074,35 @@ class _DesktopFileInputStream(_DesktopHttpInputStream):
 		if isinstance(path, _DesktopFile):
 			path = path.path
 		super().__init__(open(os.fspath(path), "rb"))
+
+
+class _DesktopParcelFileDescriptor:
+	def __init__(self, path, mode):
+		if mode in {"r", "rb"}:
+			file_mode = "rb"
+		elif mode in {"w", "wt"}:
+			file_mode = "wb"
+		elif mode in {"wa", "a"}:
+			file_mode = "ab"
+		else:
+			raise ValueError("Unsupported ParcelFileDescriptor mode")
+		self._stream = open(path, file_mode)
+
+	def getFd(self):
+		return self._stream.fileno()
+
+	def getFileDescriptor(self):
+		return self._stream
+
+	def close(self):
+		return self._stream.close()
+
+	def __enter__(self):
+		return self
+
+	def __exit__(self, *_error):
+		self.close()
+		return False
 
 
 class _DesktopCursor:
