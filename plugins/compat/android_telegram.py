@@ -3026,7 +3026,10 @@ class _PageBlock:
 		self.text = None
 		self.language = ""
 		self.photo_id = 0
+		self.video_id = 0
 		self.spoiler = False
+		self.autoplay = False
+		self.loop = False
 		self.caption = _PageCaption()
 
 
@@ -11750,6 +11753,7 @@ def install_modules():
 		TL_textSpoiler=lambda: _RichText("spoiler"),
 		TL_pageCaption=_PageCaption,
 		TL_pageBlockPhoto=lambda: _PageBlock("photo"),
+		TL_pageBlockVideo=lambda: _PageBlock("video"),
 		TL_pageBlockParagraph=lambda: _PageBlock("paragraph"),
 		TL_pageBlockTitle=lambda: _PageBlock("title"),
 		TL_pageBlockSubtitle=lambda: _PageBlock("subtitle"),

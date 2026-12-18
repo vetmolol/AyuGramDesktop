@@ -93,6 +93,41 @@ class ClientUtilsTests(unittest.TestCase):
             "spoiler": True, "caption": {"text": {"kind": "empty"},
                 "credit": {"kind": "empty"}}}])
 
+    def test_send_message_request_serializes_rich_video_block(self):
+        from android_telegram import install_modules
+        from client_utils import send_request
+        from unittest.mock import patch
+        install_modules()
+        from org.telegram.tgnet import TLRPC
+
+        request = TLRPC.TL_messages_sendMessage()
+        request.peer = TLRPC.TL_inputPeerUser(55, 987654)
+        request.message = ""
+        request.random_id = 123456
+        request.rich_message = TLRPC.TL_inputRichMessage()
+        document = TLRPC.TL_inputDocument()
+        document.id = 910
+        document.access_hash = 12
+        document.file_reference = b"video-ref"
+        request.rich_message.documents.add(document)
+        video = TLRPC.TL_pageBlockVideo()
+        video.video_id = 910
+        video.autoplay = True
+        video.loop = True
+        video.spoiler = True
+        request.rich_message.blocks.add(video)
+        with patch("plugin_settings._plugin", return_value=None):
+            with collect_effects() as effects:
+                send_request(request, lambda _response, _error: None,
+                    account=2)
+        rich = effects[0]["params"]["rich_message"]
+        self.assertEqual(rich["documents"], [{"id": 910,
+            "access_hash": "12", "file_reference": "dmlkZW8tcmVm"}])
+        self.assertEqual(rich["blocks"], [{"kind": "video", "video_id": "910",
+            "autoplay": True, "loop": True, "spoiler": True,
+            "caption": {"text": {"kind": "empty"},
+                "credit": {"kind": "empty"}}}])
+
     def test_set_typing_request_serializes_action_and_topic(self):
         from android_telegram import install_modules
         from client_utils import send_request

@@ -467,15 +467,22 @@ def _rpc_rich_message(rich):
 				return {"kind": "email", "email": value.email,
 					"text": serialize_text(value.text, depth + 1)}
 			raise ValueError("unsupported RichText constructor")
+		def serialize_caption(caption):
+			if caption is None:
+				return {"text": {"kind": "empty"}, "credit": {"kind": "empty"}}
+			return {
+				"text": serialize_text(caption.text) if caption.text is not None else {"kind": "empty"},
+				"credit": serialize_text(caption.credit) if caption.credit is not None else {"kind": "empty"}}
 
 		photos = serialize_media(rich.photos, _InputPhoto, "photos")
 		documents = serialize_media(rich.documents, _InputDocument, "documents")
 		photo_ids = {item["id"] for item in photos}
+		document_ids = {item["id"] for item in documents}
 		blocks = []
 		if len(rich.blocks) > 500:
 			raise ValueError("rich message has too many blocks")
 		allowed_blocks = {"paragraph", "title", "subtitle", "header",
-			"subheader", "preformatted", "footer", "photo"}
+			"subheader", "preformatted", "footer", "photo", "video"}
 		for block in rich.blocks:
 			if not isinstance(block, _PageBlock) or block.kind not in allowed_blocks:
 				raise ValueError("unsupported PageBlock constructor")
@@ -488,9 +495,18 @@ def _rpc_rich_message(rich):
 				caption = block.caption
 				part = {"kind": "photo", "photo_id": str(photo_id),
 					"spoiler": block.spoiler,
-					"caption": {
-						"text": serialize_text(caption.text) if caption.text is not None else {"kind": "empty"},
-						"credit": serialize_text(caption.credit) if caption.credit is not None else {"kind": "empty"}}}
+					"caption": serialize_caption(caption)}
+			elif block.kind == "video":
+				video_id = block.video_id
+				if (isinstance(video_id, bool) or not isinstance(video_id, int)
+						or video_id <= 0 or video_id not in document_ids
+						or type(block.spoiler) is not bool
+						or type(block.autoplay) is not bool
+						or type(block.loop) is not bool):
+					raise ValueError("video page block requires a document ID and boolean flags")
+				part = {"kind": "video", "video_id": str(video_id),
+					"spoiler": block.spoiler, "autoplay": block.autoplay,
+					"loop": block.loop, "caption": serialize_caption(block.caption)}
 			else:
 				part = {"kind": block.kind, "text": serialize_text(block.text)}
 			if block.kind == "preformatted":

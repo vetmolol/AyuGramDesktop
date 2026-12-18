@@ -711,6 +711,36 @@ std::optional<MTPRichText> ParsePluginRichText(const QJsonObject &value, int dep
 
 std::optional<MTPPageBlock> ParsePluginPageBlock(const QJsonObject &value) {
 	const auto kind = value.value(QStringLiteral("kind")).toString();
+	if (kind == QStringLiteral("video")) {
+		bool videoIdValid = false;
+		const auto videoId = value.value(QStringLiteral("video_id"))
+			.toString().toLongLong(&videoIdValid);
+		const auto autoplay = value.value(QStringLiteral("autoplay"));
+		const auto loop = value.value(QStringLiteral("loop"));
+		const auto spoiler = value.value(QStringLiteral("spoiler"));
+		const auto caption = value.value(QStringLiteral("caption")).toObject();
+		const auto captionText = ParsePluginRichText(
+			caption.value(QStringLiteral("text")).toObject());
+		const auto captionCredit = ParsePluginRichText(
+			caption.value(QStringLiteral("credit")).toObject());
+		if (!videoIdValid || videoId <= 0 || !autoplay.isBool()
+			|| !loop.isBool() || !spoiler.isBool()
+			|| !captionText || !captionCredit) {
+			return std::nullopt;
+		}
+		auto flags = MTPDpageBlockVideo::Flags();
+		if (autoplay.toBool()) {
+			flags |= MTPDpageBlockVideo::Flag::f_autoplay;
+		}
+		if (loop.toBool()) {
+			flags |= MTPDpageBlockVideo::Flag::f_loop;
+		}
+		if (spoiler.toBool()) {
+			flags |= MTPDpageBlockVideo::Flag::f_spoiler;
+		}
+		return MTP_pageBlockVideo(MTP_flags(flags), MTP_long(videoId),
+			MTP_pageCaption(*captionText, *captionCredit));
+	}
 	if (kind == QStringLiteral("photo")) {
 		bool photoIdValid = false;
 		const auto photoId = value.value(QStringLiteral("photo_id"))
