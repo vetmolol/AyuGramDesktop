@@ -106,15 +106,19 @@ def _validate_wheel(wheel_path, supported_tags=None):
         from pip._vendor.packaging.utils import parse_wheel_filename
         from pip._vendor.packaging.tags import parse_tag, sys_tags
         _name, _version, _build, tags = parse_wheel_filename(wheel_path.name)
-    except Exception as error:
-        raise ValueError(f"Invalid dependency wheel {wheel_path.name}: {error}") from error
+    except Exception:
+        # Some Elyx publishers use `<name>-(<version>).whl` instead of the
+        # PEP 427 filename form. Accept it only when the archive's own
+        # METADATA and WHEEL records provide a valid identity and tags.
+        tags = None
     supported_tags = set(sys_tags()) if supported_tags is None else set(supported_tags)
-    if not tags or not tags.intersection(supported_tags):
+    if tags is not None and (not tags or not tags.intersection(supported_tags)):
         raise ValueError(
             f"Wheel is incompatible with this Python runtime: {wheel_path.name}")
     with zipfile.ZipFile(wheel_path) as archive:
         total_size = 0
         wheel_metadata = []
+        package_metadata = []
         has_binary = False
         for info in archive.infolist():
             path = Path(info.filename)
@@ -125,10 +129,38 @@ def _validate_wheel(wheel_path, supported_tags=None):
                 raise ValueError("A dependency wheel expands beyond the 100 MiB limit")
             if path.name == "WHEEL" and ".dist-info" in path.as_posix():
                 wheel_metadata.append(archive.read(info).decode("utf-8", errors="replace"))
+            if path.name == "METADATA" and ".dist-info" in path.as_posix():
+                package_metadata.append(archive.read(info).decode("utf-8", errors="replace"))
             if path.suffix.lower() in _BINARY_SUFFIXES:
                 has_binary = True
         if not wheel_metadata:
             raise ValueError(f"Missing WHEEL metadata in {wheel_path.name}")
+        if tags is None:
+            if len(package_metadata) != 1:
+                raise ValueError(f"Missing unique package identity in {wheel_path.name}")
+            fields = {}
+            for line in package_metadata[0].splitlines():
+                if ":" in line and not line[:1].isspace():
+                    key, value = line.split(":", 1)
+                    fields.setdefault(key.strip().lower(), value.strip())
+            dist_info = next((Path(name).parent.name[:-10]
+                for name in archive.namelist()
+                if Path(name).name == "METADATA" and ".dist-info" in name), "")
+            try:
+                from pip._vendor.packaging.utils import canonicalize_name
+                from pip._vendor.packaging.version import Version
+                package_name = canonicalize_name(fields["name"])
+                package_version = Version(fields["version"])
+                info_name, info_version = dist_info.rsplit("-", 1)
+                if canonicalize_name(info_name) != package_name \
+                        or Version(info_version) != package_version:
+                    raise ValueError("Package METADATA disagrees with dist-info path")
+                if not wheel_path.name.casefold().endswith(
+                        f"-({package_version}).whl".casefold()):
+                    raise ValueError("Nonstandard wheel filename does not match package version")
+            except Exception as error:
+                raise ValueError(
+                    f"Invalid dependency wheel {wheel_path.name}: {error}") from error
         metadata_tags = set()
         for text in wheel_metadata:
             tags_in_metadata = [parse_tag(line[5:].strip()) for line in text.splitlines()
@@ -137,7 +169,7 @@ def _validate_wheel(wheel_path, supported_tags=None):
                 metadata_tags.update(value)
             if not tags_in_metadata:
                 raise ValueError(f"Missing compatibility tags in {wheel_path.name}")
-        if not metadata_tags or not metadata_tags.issubset(tags):
+        if not metadata_tags or (tags is not None and not metadata_tags.issubset(tags)):
             raise ValueError(f"Wheel filename and metadata disagree for {wheel_path.name}")
         if not metadata_tags.intersection(supported_tags):
             raise ValueError(
