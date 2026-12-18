@@ -97,6 +97,11 @@ class MethodReference:
 
 @dataclass(frozen=True)
 class ConstructorReference:
+    @classmethod
+    def getClass(cls):
+        from android_telegram import _JavaClassReflection
+        return _JavaClassReflection(cls)
+
     owner: type
     parameter_types: tuple = ()
 
