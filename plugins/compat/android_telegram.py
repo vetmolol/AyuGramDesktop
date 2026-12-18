@@ -14213,6 +14213,8 @@ def install_modules():
 	android_graphics.drawable = android_graphics_drawable
 	android_text.SpannableString = _AndroidSpannableString
 	android_text.SpannableStringBuilder = _AndroidSpannableStringBuilder
+	android_text.Spanned = _AndroidSpannableString
+	android_text.Editable = _AndroidSpannableStringBuilder
 	android_text.TextUtils = _AndroidTextUtils
 	android_text_style.StrikethroughSpan = _AndroidTextStyle.StrikethroughSpan
 	android_text_style.UnderlineSpan = _AndroidTextStyle.UnderlineSpan
