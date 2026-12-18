@@ -15047,6 +15047,7 @@ def install_modules():
 	from hook_utils import dynamic_proxy, jarray
 	java.jclass = jclass
 	java.dynamic_proxy = dynamic_proxy
+	java.static_proxy = dynamic_proxy
 	java.jarray = jarray
 	java.jbyte = _JavaByte
 	chaquopy = package("java.chaquopy")
