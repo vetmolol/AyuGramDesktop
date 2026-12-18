@@ -42,6 +42,7 @@ SUPPORTED_ANDROID_SYMBOLS = {
 	"android.text.style": {"ForegroundColorSpan", "StrikethroughSpan", "StyleSpan", "UnderlineSpan", "URLSpan"},
 	"androidx.core.content": {"FileProvider"},
 	"android.view": {"View", "Gravity", "LayoutInflater", "MotionEvent", "WindowManager"},
+	"android.view.inputmethod": {"EditorInfo", "InputMethodManager"},
 	"android.widget": {"AdapterView", "ArrayAdapter", "BaseAdapter", "Button", "CheckBox", "CompoundButton", "EditText", "FrameLayout", "HorizontalScrollView", "ImageButton", "ImageView", "LinearLayout", "ListView", "PopupWindow", "ProgressBar", "RadioButton", "ScrollView", "SeekBar", "Space", "Spinner", "Switch", "TextView", "Toast", "VideoView"},
 	"androidx.core.widget": {"NestedScrollView"},
 	"com.exteragram.messenger.api.dto": {"BadgeDTO"},

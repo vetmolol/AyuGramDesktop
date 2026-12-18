@@ -7371,6 +7371,24 @@ class _DesktopWindowManager:
 		return _DesktopDisplay()
 
 
+class _DesktopInputMethodManager:
+	SHOW_IMPLICIT = 1
+	SHOW_FORCED = 2
+	HIDE_IMPLICIT_ONLY = 1
+	HIDE_NOT_ALWAYS = 2
+
+	def showSoftInput(self, view, _flags=0):
+		if view is not None and hasattr(view, "requestFocus"):
+			view.requestFocus()
+		return True
+
+	def hideSoftInputFromWindow(self, _token, _flags=0):
+		return True
+
+	def isActive(self, _view=None):
+		return False
+
+
 class _DesktopWindow:
 	class LayoutParams:
 		FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS = 0x80000000
@@ -14004,6 +14022,7 @@ def install_modules():
 	android_view_animation.DecelerateInterpolator = _DesktopDecelerateInterpolator
 	android_view_inputmethod.EditorInfo = SimpleNamespace(
 		IME_ACTION_SEARCH=3, IME_ACTION_DONE=6)
+	android_view_inputmethod.InputMethodManager = _DesktopInputMethodManager
 	android.util = android_util
 	android_util.Log = _AndroidLog
 	android_util.Base64 = _AndroidBase64
