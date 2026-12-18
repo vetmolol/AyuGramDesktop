@@ -6190,6 +6190,18 @@ class _AndroidTextUtils:
 	def equals(left, right):
 		return left == right
 
+	@staticmethod
+	def join(delimiter, tokens):
+		return str(delimiter).join(str(item) for item in tokens)
+
+	@staticmethod
+	def concat(*parts):
+		return "".join(str(part) for part in parts)
+
+	@staticmethod
+	def getTrimmedLength(value):
+		return 0 if value is None else len(str(value).strip())
+
 
 class _AndroidTextStyle:
 	class StrikethroughSpan:
