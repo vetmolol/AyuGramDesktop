@@ -5321,8 +5321,19 @@ class _AndroidContext:
 	def getDrawable(self, resource_id, theme=None):
 		return self.getResources().getDrawable(resource_id, theme)
 
+	def getColorStateList(self, resource_id, theme=None):
+		return self.getResources().getColorStateList(resource_id, theme)
+
+	def getMainLooper(self):
+		return _DesktopLooper.getMainLooper()
+
 	def getPackageName(self):
 		return "org.telegram.messenger"
+
+	def getApplicationInfo(self):
+		return SimpleNamespace(packageName=self.getPackageName(),
+			dataDir=self.getFilesDir().getAbsolutePath()
+			if callable(getattr(self, "getFilesDir", None)) else None)
 
 	def registerReceiver(self, receiver, intent_filter, *_args):
 		if receiver is None or not callable(getattr(receiver, "onReceive", None)) \
