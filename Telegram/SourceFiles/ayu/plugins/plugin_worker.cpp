@@ -683,6 +683,16 @@ std::optional<MTPRichText> ParsePluginRichText(const QJsonObject &value, int dep
 		}
 		return MTP_textConcat(MTP_vector<MTPRichText>(std::move(children)));
 	}
+	if (kind == QStringLiteral("custom_emoji")) {
+		bool documentIdValid = false;
+		const auto documentId = value.value(QStringLiteral("document_id"))
+			.toString().toLongLong(&documentIdValid);
+		const auto alt = value.value(QStringLiteral("alt"));
+		if (!documentIdValid || documentId <= 0 || !alt.isString()) {
+			return std::nullopt;
+		}
+		return MTP_textCustomEmoji(MTP_long(documentId), MTP_string(alt.toString()));
+	}
 	if (!child) return std::nullopt;
 	if (kind == QStringLiteral("bold")) return MTP_textBold(*child);
 	if (kind == QStringLiteral("italic")) return MTP_textItalic(*child);
@@ -693,6 +703,20 @@ std::optional<MTPRichText> ParsePluginRichText(const QJsonObject &value, int dep
 	if (kind == QStringLiteral("superscript")) return MTP_textSuperscript(*child);
 	if (kind == QStringLiteral("marked")) return MTP_textMarked(*child);
 	if (kind == QStringLiteral("spoiler")) return MTP_textSpoiler(*child);
+	if (kind == QStringLiteral("mention")) return MTP_textMention(*child);
+	if (kind == QStringLiteral("hashtag")) return MTP_textHashtag(*child);
+	if (kind == QStringLiteral("bot_command")) return MTP_textBotCommand(*child);
+	if (kind == QStringLiteral("cashtag")) return MTP_textCashtag(*child);
+	if (kind == QStringLiteral("auto_url")) return MTP_textAutoUrl(*child);
+	if (kind == QStringLiteral("auto_email")) return MTP_textAutoEmail(*child);
+	if (kind == QStringLiteral("auto_phone")) return MTP_textAutoPhone(*child);
+	if (kind == QStringLiteral("bank_card")) return MTP_textBankCard(*child);
+	if (kind == QStringLiteral("ton_address")) return MTP_textTonAddress(*child);
+	if (kind == QStringLiteral("phone")) {
+		const auto phone = value.value(QStringLiteral("phone"));
+		if (!phone.isString()) return std::nullopt;
+		return MTP_textPhone(*child, MTP_string(phone.toString()));
+	}
 	if (kind == QStringLiteral("url")) {
 		const auto url = value.value(QStringLiteral("url"));
 		bool valid = false;

@@ -451,6 +451,42 @@ def _rpc_rich_message(rich):
 					"subscript", "superscript", "marked", "spoiler"}:
 				return {"kind": value.kind,
 					"text": serialize_text(value.text, depth + 1)}
+			if value.kind in {"mention", "hashtag", "bot_command", "cashtag",
+					"auto_url", "auto_email", "auto_phone", "bank_card",
+					"ton_address"}:
+				return {"kind": value.kind,
+					"text": serialize_text(value.text, depth + 1)}
+			if value.kind == "phone":
+				if not isinstance(value.phone, str):
+					raise ValueError("rich phone target must be a string")
+				return {"kind": "phone", "phone": value.phone,
+					"text": serialize_text(value.text, depth + 1)}
+			if value.kind == "custom_emoji":
+				document_id = value.document_id
+				if (isinstance(document_id, bool) or not isinstance(document_id, int)
+						or not 0 < document_id <= 9223372036854775807
+						or not isinstance(value.alt, str)):
+					raise ValueError("rich custom emoji fields are invalid")
+				return {"kind": "custom_emoji", "document_id": str(document_id),
+					"alt": value.alt}
+			if value.kind in {"mention", "hashtag", "bot_command", "cashtag",
+					"auto_url", "auto_email", "auto_phone", "bank_card",
+					"ton_address"}:
+				return {"kind": value.kind,
+					"text": serialize_text(value.text, depth + 1)}
+			if value.kind == "phone":
+				if not isinstance(value.phone, str):
+					raise ValueError("rich phone target must be a string")
+				return {"kind": "phone", "phone": value.phone,
+					"text": serialize_text(value.text, depth + 1)}
+			if value.kind == "custom_emoji":
+				document_id = value.document_id
+				if (isinstance(document_id, bool) or not isinstance(document_id, int)
+						or not 0 < document_id <= 9223372036854775807
+						or not isinstance(value.alt, str)):
+					raise ValueError("rich custom emoji fields are invalid")
+				return {"kind": "custom_emoji", "document_id": str(document_id),
+					"alt": value.alt}
 			if value.kind == "url":
 				webpage_id = value.webpage_id
 				if (not isinstance(value.url, str)

@@ -3010,6 +3010,9 @@ class _RichText:
 		self.text = "" if kind == "plain" else None
 		self.url = ""
 		self.email = ""
+		self.phone = ""
+		self.alt = ""
+		self.document_id = 0
 		self.webpage_id = 0
 		self.texts = _MutableVector()
 
@@ -11751,6 +11754,17 @@ def install_modules():
 		TL_textSuperscript=lambda: _RichText("superscript"),
 		TL_textMarked=lambda: _RichText("marked"),
 		TL_textSpoiler=lambda: _RichText("spoiler"),
+		TL_textPhone=lambda: _RichText("phone"),
+		TL_textCustomEmoji=lambda: _RichText("custom_emoji"),
+		TL_textMention=lambda: _RichText("mention"),
+		TL_textHashtag=lambda: _RichText("hashtag"),
+		TL_textBotCommand=lambda: _RichText("bot_command"),
+		TL_textCashtag=lambda: _RichText("cashtag"),
+		TL_textAutoUrl=lambda: _RichText("auto_url"),
+		TL_textAutoEmail=lambda: _RichText("auto_email"),
+		TL_textAutoPhone=lambda: _RichText("auto_phone"),
+		TL_textBankCard=lambda: _RichText("bank_card"),
+		TL_textTonAddress=lambda: _RichText("ton_address"),
 		TL_pageCaption=_PageCaption,
 		TL_pageBlockPhoto=lambda: _PageBlock("photo"),
 		TL_pageBlockVideo=lambda: _PageBlock("video"),

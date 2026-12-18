@@ -128,6 +128,60 @@ class ClientUtilsTests(unittest.TestCase):
             "caption": {"text": {"kind": "empty"},
                 "credit": {"kind": "empty"}}}])
 
+    def test_rich_text_serializes_telegram_inline_markers(self):
+        from android_telegram import install_modules
+        from client_utils import send_request
+        from unittest.mock import patch
+        install_modules()
+        from org.telegram.tgnet import TLRPC
+
+        request = TLRPC.TL_messages_sendMessage()
+        request.peer = TLRPC.TL_inputPeerUser(55, 987654)
+        request.message = ""
+        request.random_id = 123456
+        request.rich_message = TLRPC.TL_inputRichMessage()
+        concat = TLRPC.TL_textConcat()
+        for constructor, marker in (
+                (TLRPC.TL_textMention, "mention"),
+                (TLRPC.TL_textHashtag, "hashtag"),
+                (TLRPC.TL_textBotCommand, "bot_command"),
+                (TLRPC.TL_textCashtag, "cashtag"),
+                (TLRPC.TL_textAutoUrl, "auto_url"),
+                (TLRPC.TL_textAutoEmail, "auto_email"),
+                (TLRPC.TL_textAutoPhone, "auto_phone"),
+                (TLRPC.TL_textBankCard, "bank_card"),
+                (TLRPC.TL_textTonAddress, "ton_address")):
+            constructor_value = constructor()
+            plain = TLRPC.TL_textPlain()
+            plain.text = marker
+            constructor_value.text = plain
+            concat.texts.add(constructor_value)
+        phone = TLRPC.TL_textPhone()
+        phone_plain = TLRPC.TL_textPlain()
+        phone_plain.text = "call"
+        phone.text = phone_plain
+        phone.phone = "+15551234567"
+        concat.texts.add(phone)
+        emoji = TLRPC.TL_textCustomEmoji()
+        emoji.document_id = 777
+        emoji.alt = "✨"
+        concat.texts.add(emoji)
+        paragraph = TLRPC.TL_pageBlockParagraph()
+        paragraph.text = concat
+        request.rich_message.blocks.add(paragraph)
+
+        with patch("plugin_settings._plugin", return_value=None):
+            with collect_effects() as effects:
+                send_request(request, lambda _response, _error: None,
+                    account=2)
+        text_nodes = effects[0]["params"]["rich_message"]["blocks"][0]["text"]["texts"]
+        self.assertEqual([node["kind"] for node in text_nodes], [
+            "mention", "hashtag", "bot_command", "cashtag", "auto_url",
+            "auto_email", "auto_phone", "bank_card", "ton_address", "phone",
+            "custom_emoji"])
+        self.assertEqual(text_nodes[-2]["phone"], "+15551234567")
+        self.assertEqual(text_nodes[-1]["document_id"], "777")
+
     def test_set_typing_request_serializes_action_and_topic(self):
         from android_telegram import install_modules
         from client_utils import send_request
