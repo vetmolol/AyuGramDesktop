@@ -1782,7 +1782,10 @@ class PluginRuntime:
         if consumed is None:
             return {"handled": True, "source": "launch_activity"}
         from intents import IntentsManager
-        return IntentsManager.dispatch(url)
+        return IntentsManager.dispatch(
+            url,
+            action=_DesktopIntent.ACTION_VIEW,
+            categories={_DesktopIntent.CATEGORY_BROWSABLE})
 
     def dispatch_chat_transition(self, account, context):
         if isinstance(account, bool) or not isinstance(account, int) or account < 0:
