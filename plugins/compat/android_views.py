@@ -1447,6 +1447,26 @@ class CheckBox(CompoundButton):
 	pass
 
 
+class RadioButton(CompoundButton):
+	_view_type = "radio_button"
+
+
+class Switch(CompoundButton):
+	_view_type = "switch"
+	def setTextOn(self, text): self.text_on = None if text is None else str(text)
+	def setTextOff(self, text): self.text_off = None if text is None else str(text)
+	def getTextOn(self): return getattr(self, "text_on", None)
+	def getTextOff(self): return getattr(self, "text_off", None)
+
+
+class ImageButton(ImageView):
+	_view_type = "image_button"
+
+
+class Space(View):
+	_view_type = "space"
+
+
 class TextCheckCell(LinearLayout):
 	"""Serializable checkbox row matching Telegram's common TextCheckCell API."""
 	_view_type = "linear_layout"

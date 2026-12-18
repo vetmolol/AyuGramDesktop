@@ -36,6 +36,7 @@ SUPPORTED_ANDROID_SYMBOLS = {
 	"android.content.res": {"ColorStateList"},
 	"androidx.core.content": {"FileProvider"},
 	"android.view": {"View", "Gravity", "MotionEvent"},
+	"android.widget": {"Button", "CheckBox", "CompoundButton", "EditText", "FrameLayout", "HorizontalScrollView", "ImageButton", "ImageView", "LinearLayout", "ProgressBar", "RadioButton", "ScrollView", "SeekBar", "Space", "Switch", "TextView", "Toast", "VideoView"},
 	"androidx.core.widget": {"NestedScrollView"},
 	"com.exteragram.messenger.api.dto": {"BadgeDTO"},
 	"com.exteragram.messenger.api.model": {"ProfileStatus"},
