@@ -30,7 +30,7 @@ ALIASES = {f"__{name}__": name for name in FIELDS}
 SUPPORTED_IMPORTS = ("com.exteragram.messenger.plugins",)
 SUPPORTED_ANDROID_SYMBOLS = {
 	"android.media": {"MediaCodecList", "MediaCodec", "MediaFormat", "MediaCodecInfo", "MediaPlayer", "MediaMetadataRetriever"},
-	"android.content": {"ClipData", "ClipDescription", "Context", "Intent"},
+	"android.content": {"ClipData", "ClipDescription", "Context", "Intent", "IntentFilter"},
 	"android.content.res": {"ColorStateList"},
 	"androidx.core.content": {"FileProvider"},
 	"android.view": {"View", "Gravity", "MotionEvent"},

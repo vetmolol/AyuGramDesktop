@@ -5227,7 +5227,41 @@ class _DesktopConnectivityManager:
 	def getNetworkInfo(self, *_args): return self.getActiveNetworkInfo()
 
 
+class _DesktopIntentFilter:
+	def __init__(self, action=None):
+		self.actions = set()
+		self.categories = set()
+		if action is not None:
+			self.addAction(action)
+
+	def addAction(self, action):
+		if not isinstance(action, str) or not action:
+			raise TypeError("IntentFilter action must be a non-empty string")
+		self.actions.add(action)
+
+	def hasAction(self, action):
+		return action in self.actions
+
+	def countActions(self):
+		return len(self.actions)
+
+	def addCategory(self, category):
+		if not isinstance(category, str) or not category:
+			raise TypeError("IntentFilter category must be a non-empty string")
+		self.categories.add(category)
+
+	def hasCategory(self, category):
+		return category in self.categories
+
+	def matches(self, intent):
+		if self.actions and intent.getAction() not in self.actions:
+			return False
+		intent_categories = intent.getCategories() or set()
+		return self.categories.issubset(intent_categories)
+
+
 class _AndroidContext:
+	_receivers = []
 	CLIPBOARD_SERVICE = "clipboard"
 	NSD_SERVICE = "servicediscovery"
 	WINDOW_SERVICE = "window"
@@ -5250,6 +5284,36 @@ class _AndroidContext:
 
 	def getPackageName(self):
 		return "org.telegram.messenger"
+
+	def registerReceiver(self, receiver, intent_filter, *_args):
+		if receiver is None or not callable(getattr(receiver, "onReceive", None)) \
+				and not callable(receiver):
+			raise TypeError("Broadcast receiver must implement onReceive")
+		if intent_filter is not None and not isinstance(intent_filter, _DesktopIntentFilter):
+			raise TypeError("registerReceiver requires an IntentFilter")
+		entry = (self, receiver, intent_filter)
+		if entry not in self._receivers:
+			self._receivers.append(entry)
+		return None
+
+	def unregisterReceiver(self, receiver):
+		removed = False
+		for entry in list(self._receivers):
+			if entry[0] is self and entry[1] is receiver:
+				self._receivers.remove(entry)
+				removed = True
+		if not removed:
+			raise ValueError("Broadcast receiver is not registered")
+
+	def sendBroadcast(self, intent):
+		if not isinstance(intent, _DesktopIntent):
+			raise TypeError("sendBroadcast expects an Intent")
+		for context, receiver, intent_filter in list(self._receivers):
+			if intent_filter is not None and not intent_filter.matches(intent):
+				continue
+			callback = getattr(receiver, "onReceive", receiver)
+			callback(context, intent)
+		return None
 
 	def startActivity(self, intent, options=None):
 		if not callable(getattr(intent, "getAction", None)) \
@@ -13524,6 +13588,7 @@ def install_modules():
 	android_pm.PackageManager = _DesktopPackageManager
 	android_pm.ApplicationInfo = SimpleNamespace
 	android_content.ClipDescription = _DesktopClipDescription
+	android_content.IntentFilter = _DesktopIntentFilter
 	android.app = android_app
 	android_app.Activity = _DesktopActivity
 	android_app.Fragment = _DesktopFragment
