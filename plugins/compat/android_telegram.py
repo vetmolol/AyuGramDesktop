@@ -3031,13 +3031,21 @@ class _PageBlock:
 		self.language = ""
 		self.published_date = 0
 		self.author = None
+		self.name = ""
+		self.source = ""
+		self.title = None
+		self.open = False
+		self.blocks = _MutableVector()
+		self.items = _MutableVector()
+		self.cover = None
 		self.photo_id = 0
 		self.video_id = 0
 		self.spoiler = False
 		self.autoplay = False
 		self.loop = False
 		self.collapsed = False
-		self.caption = _RichText("empty") if kind in {"blockquote", "pullquote"} else _PageCaption()
+		self.caption = _RichText("empty") if kind in {
+			"blockquote", "pullquote", "blockquote_blocks"} else _PageCaption()
 
 
 class _InputRichFile:
@@ -11791,6 +11799,15 @@ def install_modules():
 		TL_pageBlockHeading5=lambda: _PageBlock("heading5"),
 		TL_pageBlockHeading6=lambda: _PageBlock("heading6"),
 		TL_pageBlockThinking=lambda: _PageBlock("thinking"),
+		TL_pageBlockUnsupported=lambda: _PageBlock("unsupported"),
+		TL_pageBlockDivider=lambda: _PageBlock("divider"),
+		TL_pageBlockAnchor=lambda: _PageBlock("anchor"),
+		TL_pageBlockMath=lambda: _PageBlock("math"),
+		TL_pageBlockCover=lambda: _PageBlock("cover"),
+		TL_pageBlockDetails=lambda: _PageBlock("details"),
+		TL_pageBlockBlockquoteBlocks=lambda: _PageBlock("blockquote_blocks"),
+		TL_pageBlockCollage=lambda: _PageBlock("collage"),
+		TL_pageBlockSlideshow=lambda: _PageBlock("slideshow"),
 		TL_textWithEntities=_TextWithEntities,
 		TL_messages_sendMedia=_SendMedia,
 		TL_messages_sendMultiMedia=_SendMultiMedia,

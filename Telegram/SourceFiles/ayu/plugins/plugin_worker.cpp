@@ -742,8 +742,96 @@ std::optional<MTPRichText> ParsePluginRichText(const QJsonObject &value, int dep
 	return std::nullopt;
 }
 
-std::optional<MTPPageBlock> ParsePluginPageBlock(const QJsonObject &value) {
+std::optional<MTPPageBlock> ParsePluginPageBlock(
+		const QJsonObject &value,
+		int depth = 0) {
+	if (depth > 32) return std::nullopt;
 	const auto kind = value.value(QStringLiteral("kind")).toString();
+	if (kind == QStringLiteral("unsupported")) {
+		return MTP_pageBlockUnsupported();
+	}
+	if (kind == QStringLiteral("divider")) {
+		return MTP_pageBlockDivider();
+	}
+	if (kind == QStringLiteral("anchor")) {
+		const auto name = value.value(QStringLiteral("name"));
+		if (!name.isString()) return std::nullopt;
+		return MTP_pageBlockAnchor(MTP_string(name.toString()));
+	}
+	if (kind == QStringLiteral("math")) {
+		const auto source = value.value(QStringLiteral("source"));
+		if (!source.isString()) return std::nullopt;
+		return MTP_pageBlockMath(MTP_string(source.toString()));
+	}
+	if (kind == QStringLiteral("cover")) {
+		const auto cover = value.value(QStringLiteral("cover"));
+		if (!cover.isObject()) return std::nullopt;
+		const auto parsed = ParsePluginPageBlock(cover.toObject(), depth + 1);
+		return parsed ? std::optional<MTPPageBlock>(MTP_pageBlockCover(*parsed))
+			: std::nullopt;
+	}
+	if (kind == QStringLiteral("details")
+		|| kind == QStringLiteral("blockquote_blocks")) {
+		const auto blocksValue = value.value(QStringLiteral("blocks"));
+		const auto titleValue = value.value(kind == QStringLiteral("details")
+			? QStringLiteral("title") : QStringLiteral("caption"));
+		const auto open = value.value(kind == QStringLiteral("details")
+			? QStringLiteral("open") : QStringLiteral("collapsed"));
+		if (!blocksValue.isArray() || blocksValue.toArray().size() > 500
+			|| !titleValue.isObject() || !open.isBool()) {
+			return std::nullopt;
+		}
+		const auto title = ParsePluginRichText(titleValue.toObject());
+		if (!title) return std::nullopt;
+		auto blocks = QVector<MTPPageBlock>();
+		for (const auto &item : blocksValue.toArray()) {
+			if (!item.isObject()) return std::nullopt;
+			const auto parsed = ParsePluginPageBlock(item.toObject(), depth + 1);
+			if (!parsed) return std::nullopt;
+			blocks.push_back(*parsed);
+		}
+		if (kind == QStringLiteral("details")) {
+			auto flags = MTPDpageBlockDetails::Flags();
+			if (open.toBool()) flags |= MTPDpageBlockDetails::Flag::f_open;
+			return MTP_pageBlockDetails(MTP_flags(flags),
+				MTP_vector<MTPPageBlock>(std::move(blocks)), *title);
+		}
+		auto flags = MTPDpageBlockBlockquoteBlocks::Flags();
+		if (open.toBool()) {
+			flags |= MTPDpageBlockBlockquoteBlocks::Flag::f_collapsed;
+		}
+		return MTP_pageBlockBlockquoteBlocks(MTP_flags(flags),
+			MTP_vector<MTPPageBlock>(std::move(blocks)), *title);
+	}
+	if (kind == QStringLiteral("collage")
+		|| kind == QStringLiteral("slideshow")) {
+		const auto itemsValue = value.value(QStringLiteral("items"));
+		const auto captionValue = value.value(QStringLiteral("caption"));
+		if (!itemsValue.isArray() || itemsValue.toArray().isEmpty()
+			|| itemsValue.toArray().size() > 500 || !captionValue.isObject()) {
+			return std::nullopt;
+		}
+		const auto captionObject = captionValue.toObject();
+		const auto captionText = ParsePluginRichText(
+			captionObject.value(QStringLiteral("text")).toObject());
+		const auto captionCredit = ParsePluginRichText(
+			captionObject.value(QStringLiteral("credit")).toObject());
+		if (!captionText || !captionCredit) return std::nullopt;
+		auto items = QVector<MTPPageBlock>();
+		for (const auto &item : itemsValue.toArray()) {
+			if (!item.isObject()) return std::nullopt;
+			const auto parsed = ParsePluginPageBlock(item.toObject(), depth + 1);
+			if (!parsed) return std::nullopt;
+			items.push_back(*parsed);
+		}
+		const auto pageCaption = MTP_pageCaption(*captionText, *captionCredit);
+		if (kind == QStringLiteral("collage")) {
+			return MTP_pageBlockCollage(
+				MTP_vector<MTPPageBlock>(std::move(items)), pageCaption);
+		}
+		return MTP_pageBlockSlideshow(
+			MTP_vector<MTPPageBlock>(std::move(items)), pageCaption);
+	}
 	if (kind == QStringLiteral("blockquote")
 		|| kind == QStringLiteral("pullquote")) {
 		const auto richText = value.value(QStringLiteral("text"));

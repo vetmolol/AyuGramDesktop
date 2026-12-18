@@ -299,6 +299,71 @@ class ClientUtilsTests(unittest.TestCase):
             "author": {"kind": "plain", "text": "sample"},
             "published_date": 123})
 
+    def test_rich_page_blocks_serialize_structural_and_nested_blocks(self):
+        from android_telegram import install_modules
+        from client_utils import send_request
+        from unittest.mock import patch
+        install_modules()
+        from org.telegram.tgnet import TLRPC
+
+        request = TLRPC.TL_messages_sendMessage()
+        request.peer = TLRPC.TL_inputPeerUser(55, 987654)
+        request.message = ""
+        request.random_id = 123456
+        request.rich_message = TLRPC.TL_inputRichMessage()
+        for name in ("Unsupported", "Divider"):
+            request.rich_message.blocks.add(
+                getattr(TLRPC, "TL_pageBlock" + name)())
+        anchor = TLRPC.TL_pageBlockAnchor()
+        anchor.name = "section-1"
+        request.rich_message.blocks.add(anchor)
+        math = TLRPC.TL_pageBlockMath()
+        math.source = "x^2"
+        request.rich_message.blocks.add(math)
+
+        text = TLRPC.TL_textPlain()
+        text.text = "nested"
+        child = TLRPC.TL_pageBlockParagraph()
+        child.text = text
+        details = TLRPC.TL_pageBlockDetails()
+        details.title = text
+        details.open = True
+        details.blocks.add(child)
+        request.rich_message.blocks.add(details)
+        quote_blocks = TLRPC.TL_pageBlockBlockquoteBlocks()
+        quote_blocks.caption = text
+        quote_blocks.collapsed = True
+        quote_blocks.blocks.add(child)
+        request.rich_message.blocks.add(quote_blocks)
+        cover = TLRPC.TL_pageBlockCover()
+        cover.cover = child
+        request.rich_message.blocks.add(cover)
+        collage = TLRPC.TL_pageBlockCollage()
+        collage.items.add(child)
+        collage.caption = TLRPC.TL_pageCaption()
+        request.rich_message.blocks.add(collage)
+        slideshow = TLRPC.TL_pageBlockSlideshow()
+        slideshow.items.add(child)
+        slideshow.caption = TLRPC.TL_pageCaption()
+        request.rich_message.blocks.add(slideshow)
+
+        with patch("plugin_settings._plugin", return_value=None):
+            with collect_effects() as effects:
+                send_request(request, lambda _response, _error: None,
+                    account=2)
+        blocks = effects[0]["params"]["rich_message"]["blocks"]
+        self.assertEqual([block["kind"] for block in blocks], [
+            "unsupported", "divider", "anchor", "math", "details",
+            "blockquote_blocks", "cover", "collage", "slideshow"])
+        self.assertEqual(blocks[2]["name"], "section-1")
+        self.assertEqual(blocks[3]["source"], "x^2")
+        self.assertTrue(blocks[4]["open"])
+        self.assertTrue(blocks[5]["collapsed"])
+        self.assertEqual(blocks[4]["blocks"][0]["kind"], "paragraph")
+        self.assertEqual(blocks[6]["cover"]["kind"], "paragraph")
+        self.assertEqual(blocks[7]["items"][0]["text"]["text"], "nested")
+        self.assertEqual(blocks[8]["items"][0]["text"]["text"], "nested")
+
     def test_set_typing_request_serializes_action_and_topic(self):
         from android_telegram import install_modules
         from client_utils import send_request

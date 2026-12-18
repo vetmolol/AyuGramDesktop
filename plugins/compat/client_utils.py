@@ -524,10 +524,49 @@ def _rpc_rich_message(rich):
 			"subheader", "preformatted", "footer", "photo", "video",
 			"blockquote", "pullquote", "author_date", "kicker", "heading1",
 			"heading2", "heading3", "heading4", "heading5", "heading6",
-			"thinking"}
-		for block in rich.blocks:
+			"thinking", "unsupported", "divider", "anchor", "math",
+			"cover", "details", "blockquote_blocks", "collage", "slideshow"}
+		block_count = [0]
+		def serialize_block(block, depth=0):
+			if depth > 32:
+				raise ValueError("rich page blocks are nested too deeply")
+			block_count[0] += 1
+			if block_count[0] > 500:
+				raise ValueError("rich message has too many blocks")
 			if not isinstance(block, _PageBlock) or block.kind not in allowed_blocks:
 				raise ValueError("unsupported PageBlock constructor")
+			if block.kind == "unsupported":
+				return {"kind": "unsupported"}
+			if block.kind == "divider":
+				return {"kind": "divider"}
+			if block.kind == "anchor":
+				if not isinstance(block.name, str):
+					raise ValueError("anchor name must be a string")
+				return {"kind": "anchor", "name": block.name}
+			if block.kind == "math":
+				if not isinstance(block.source, str):
+					raise ValueError("math source must be a string")
+				return {"kind": "math", "source": block.source}
+			if block.kind == "cover":
+				return {"kind": "cover",
+					"cover": serialize_block(block.cover, depth + 1)}
+			if block.kind in {"details", "blockquote_blocks"}:
+				if type(block.open if block.kind == "details" else block.collapsed) is not bool:
+					raise ValueError("collapsible page block flag must be a boolean")
+				if len(block.blocks) > 500:
+					raise ValueError("rich message has too many nested blocks")
+				nested = [serialize_block(item, depth + 1) for item in block.blocks]
+				if block.kind == "details":
+					return {"kind": "details", "open": block.open,
+						"title": serialize_text(block.title), "blocks": nested}
+				return {"kind": "blockquote_blocks", "collapsed": block.collapsed,
+					"caption": serialize_text(block.caption), "blocks": nested}
+			if block.kind in {"collage", "slideshow"}:
+				if len(block.items) > 500:
+					raise ValueError("rich message has too many grouped blocks")
+				return {"kind": block.kind,
+					"items": [serialize_block(item, depth + 1) for item in block.items],
+					"caption": serialize_caption(block.caption)}
 			if block.kind == "photo":
 				photo_id = block.photo_id
 				if (isinstance(photo_id, bool) or not isinstance(photo_id, int)
@@ -571,7 +610,9 @@ def _rpc_rich_message(rich):
 				if not isinstance(block.language, str):
 					raise ValueError("preformatted block language must be a string")
 				part["language"] = block.language
-			blocks.append(part)
+			return part
+		for block in rich.blocks:
+			blocks.append(serialize_block(block))
 		return {"format": "blocks", "blocks": blocks, "rtl": rich.rtl,
 			"noautolink": rich.noautolink, "files": [],
 			"photos": photos, "documents": documents, "users": users}
