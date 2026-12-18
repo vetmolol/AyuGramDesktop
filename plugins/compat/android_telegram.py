@@ -3037,6 +3037,13 @@ class _PageBlock:
 		self.open = False
 		self.blocks = _MutableVector()
 		self.items = _MutableVector()
+		self.rows = _MutableVector()
+		self.reversed = False
+		self.start = None
+		self.type = None
+		self.bordered = False
+		self.striped = False
+		self.compact = False
 		self.cover = None
 		self.photo_id = 0
 		self.video_id = 0
@@ -3046,6 +3053,35 @@ class _PageBlock:
 		self.collapsed = False
 		self.caption = _RichText("empty") if kind in {
 			"blockquote", "pullquote", "blockquote_blocks"} else _PageCaption()
+
+
+class _PageListItem:
+	def __init__(self, kind):
+		self.kind = kind
+		self.checkbox = False
+		self.checked = False
+		self.text = None
+		self.blocks = _MutableVector()
+		self.num = None
+		self.value = None
+		self.type = None
+
+
+class _PageTableCell:
+	def __init__(self):
+		self.header = False
+		self.align_center = False
+		self.align_right = False
+		self.valign_middle = False
+		self.valign_bottom = False
+		self.text = None
+		self.colspan = 1
+		self.rowspan = 1
+
+
+class _PageTableRow:
+	def __init__(self):
+		self.cells = _MutableVector()
 
 
 class _InputRichFile:
@@ -11808,6 +11844,15 @@ def install_modules():
 		TL_pageBlockBlockquoteBlocks=lambda: _PageBlock("blockquote_blocks"),
 		TL_pageBlockCollage=lambda: _PageBlock("collage"),
 		TL_pageBlockSlideshow=lambda: _PageBlock("slideshow"),
+		TL_pageBlockList=lambda: _PageBlock("list"),
+		TL_pageBlockOrderedList=lambda: _PageBlock("ordered_list"),
+		TL_pageBlockTable=lambda: _PageBlock("table"),
+		TL_pageListItemText=lambda: _PageListItem("text"),
+		TL_pageListItemBlocks=lambda: _PageListItem("blocks"),
+		TL_pageListOrderedItemText=lambda: _PageListItem("ordered_text"),
+		TL_pageListOrderedItemBlocks=lambda: _PageListItem("ordered_blocks"),
+		TL_pageTableCell=_PageTableCell,
+		TL_pageTableRow=_PageTableRow,
 		TL_textWithEntities=_TextWithEntities,
 		TL_messages_sendMedia=_SendMedia,
 		TL_messages_sendMultiMedia=_SendMultiMedia,

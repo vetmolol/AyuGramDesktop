@@ -746,6 +746,17 @@ std::optional<MTPPageBlock> ParsePluginPageBlock(
 		const QJsonObject &value,
 		int depth = 0) {
 	if (depth > 32) return std::nullopt;
+	const auto toInt32 = [](const QJsonValue &value) -> std::optional<int> {
+		if (!value.isDouble()) return std::nullopt;
+		const auto number = value.toDouble();
+		if (!std::isfinite(number)
+			|| number < std::numeric_limits<std::int32_t>::min()
+			|| number > std::numeric_limits<std::int32_t>::max()
+			|| std::floor(number) != number) {
+			return std::nullopt;
+		}
+		return int(number);
+	};
 	const auto kind = value.value(QStringLiteral("kind")).toString();
 	if (kind == QStringLiteral("unsupported")) {
 		return MTP_pageBlockUnsupported();
@@ -831,6 +842,205 @@ std::optional<MTPPageBlock> ParsePluginPageBlock(
 		}
 		return MTP_pageBlockSlideshow(
 			MTP_vector<MTPPageBlock>(std::move(items)), pageCaption);
+	}
+	if (kind == QStringLiteral("list")
+		|| kind == QStringLiteral("ordered_list")) {
+		const auto itemsValue = value.value(QStringLiteral("items"));
+		const auto ordered = (kind == QStringLiteral("ordered_list"));
+		if (!itemsValue.isArray() || itemsValue.toArray().size() > 500) {
+			return std::nullopt;
+		}
+		auto items = QVector<MTPPageListItem>();
+		auto orderedItems = QVector<MTPPageListOrderedItem>();
+		for (const auto &itemValue : itemsValue.toArray()) {
+			if (!itemValue.isObject()) return std::nullopt;
+			const auto item = itemValue.toObject();
+			const auto itemKind = item.value(QStringLiteral("kind")).toString();
+			const auto checkbox = item.value(QStringLiteral("checkbox"));
+			const auto checked = item.value(QStringLiteral("checked"));
+			if (!checkbox.isBool() || !checked.isBool()) return std::nullopt;
+			const auto isBlocks = itemKind.endsWith(QStringLiteral("blocks"));
+			if (ordered != itemKind.startsWith(QStringLiteral("ordered_"))) {
+				return std::nullopt;
+			}
+			if (ordered) {
+				if (itemKind != QStringLiteral("ordered_text")
+					&& itemKind != QStringLiteral("ordered_blocks")) {
+					return std::nullopt;
+				}
+			const auto num = item.value(QStringLiteral("num"));
+			const auto itemType = item.value(QStringLiteral("type"));
+			const auto itemNumber = item.value(QStringLiteral("value"));
+			if ((!num.isNull() && !num.isString())
+				|| (!itemType.isNull() && !itemType.isString())) {
+				return std::nullopt;
+			}
+			const auto parsedNumber = itemNumber.isNull()
+				? std::optional<int>(0)
+				: toInt32(itemNumber);
+			if (!parsedNumber) return std::nullopt;
+			const auto number = *parsedNumber;
+			const auto numberString = num.isNull() ? MTPstring() : MTP_string(num.toString());
+			const auto typeString = itemType.isNull() ? MTPstring() : MTP_string(itemType.toString());
+			if (isBlocks) {
+				const auto nestedValue = item.value(QStringLiteral("blocks"));
+				if (!nestedValue.isArray() || nestedValue.toArray().size() > 500) {
+					return std::nullopt;
+				}
+				auto nested = QVector<MTPPageBlock>();
+				for (const auto &child : nestedValue.toArray()) {
+					if (!child.isObject()) return std::nullopt;
+					const auto parsed = ParsePluginPageBlock(child.toObject(), depth + 1);
+					if (!parsed) return std::nullopt;
+					nested.push_back(*parsed);
+				}
+				auto flags = MTPDpageListOrderedItemBlocks::Flags();
+				if (checkbox.toBool()) flags |= MTPDpageListOrderedItemBlocks::Flag::f_checkbox;
+				if (checked.toBool()) flags |= MTPDpageListOrderedItemBlocks::Flag::f_checked;
+				if (!num.isNull()) flags |= MTPDpageListOrderedItemBlocks::Flag::f_num;
+				if (!itemNumber.isNull()) flags |= MTPDpageListOrderedItemBlocks::Flag::f_value;
+				if (!itemType.isNull()) flags |= MTPDpageListOrderedItemBlocks::Flag::f_type;
+				orderedItems.push_back(MTP_pageListOrderedItemBlocks(
+					MTP_flags(flags), numberString,
+					MTP_vector<MTPPageBlock>(std::move(nested)),
+					itemNumber.isNull() ? MTPint() : MTP_int(number), typeString));
+			} else {
+				const auto textValue = item.value(QStringLiteral("text"));
+				if (!textValue.isObject()) return std::nullopt;
+				const auto text = ParsePluginRichText(textValue.toObject());
+				if (!text) return std::nullopt;
+				auto flags = MTPDpageListOrderedItemText::Flags();
+				if (checkbox.toBool()) flags |= MTPDpageListOrderedItemText::Flag::f_checkbox;
+				if (checked.toBool()) flags |= MTPDpageListOrderedItemText::Flag::f_checked;
+				if (!num.isNull()) flags |= MTPDpageListOrderedItemText::Flag::f_num;
+				if (!itemNumber.isNull()) flags |= MTPDpageListOrderedItemText::Flag::f_value;
+				if (!itemType.isNull()) flags |= MTPDpageListOrderedItemText::Flag::f_type;
+				orderedItems.push_back(MTP_pageListOrderedItemText(
+					MTP_flags(flags), numberString, *text,
+					itemNumber.isNull() ? MTPint() : MTP_int(number), typeString));
+			}
+			} else {
+				if (itemKind != QStringLiteral("text")
+					&& itemKind != QStringLiteral("blocks")) {
+					return std::nullopt;
+				}
+				if (isBlocks) {
+					const auto nestedValue = item.value(QStringLiteral("blocks"));
+					if (!nestedValue.isArray() || nestedValue.toArray().size() > 500) {
+						return std::nullopt;
+					}
+					auto nested = QVector<MTPPageBlock>();
+					for (const auto &child : nestedValue.toArray()) {
+						if (!child.isObject()) return std::nullopt;
+						const auto parsed = ParsePluginPageBlock(child.toObject(), depth + 1);
+						if (!parsed) return std::nullopt;
+						nested.push_back(*parsed);
+					}
+					auto flags = MTPDpageListItemBlocks::Flags();
+					if (checkbox.toBool()) flags |= MTPDpageListItemBlocks::Flag::f_checkbox;
+					if (checked.toBool()) flags |= MTPDpageListItemBlocks::Flag::f_checked;
+					items.push_back(MTP_pageListItemBlocks(MTP_flags(flags),
+						MTP_vector<MTPPageBlock>(std::move(nested))));
+				} else {
+					const auto textValue = item.value(QStringLiteral("text"));
+					if (!textValue.isObject()) return std::nullopt;
+					const auto text = ParsePluginRichText(textValue.toObject());
+					if (!text) return std::nullopt;
+					auto flags = MTPDpageListItemText::Flags();
+					if (checkbox.toBool()) flags |= MTPDpageListItemText::Flag::f_checkbox;
+					if (checked.toBool()) flags |= MTPDpageListItemText::Flag::f_checked;
+					items.push_back(MTP_pageListItemText(MTP_flags(flags), *text));
+				}
+			}
+		}
+		if (!ordered) {
+			return MTP_pageBlockList(MTP_vector<MTPPageListItem>(std::move(items)));
+		}
+		const auto reversed = value.value(QStringLiteral("reversed"));
+		const auto start = value.value(QStringLiteral("start"));
+		const auto listType = value.value(QStringLiteral("type"));
+		if (!reversed.isBool() || (!start.isNull() && !start.isDouble())
+			|| (!listType.isNull() && !listType.isString())) {
+			return std::nullopt;
+		}
+		const auto startValue = start.isNull()
+			? std::optional<int>(0) : toInt32(start);
+		if (!startValue) return std::nullopt;
+		auto flags = MTPDpageBlockOrderedList::Flags();
+		if (reversed.toBool()) flags |= MTPDpageBlockOrderedList::Flag::f_reversed;
+		if (!start.isNull()) flags |= MTPDpageBlockOrderedList::Flag::f_start;
+		if (!listType.isNull()) flags |= MTPDpageBlockOrderedList::Flag::f_type;
+		return MTP_pageBlockOrderedList(MTP_flags(flags),
+			MTP_vector<MTPPageListOrderedItem>(std::move(orderedItems)),
+			start.isNull() ? MTPint() : MTP_int(*startValue),
+			listType.isNull() ? MTPstring() : MTP_string(listType.toString()));
+	}
+	if (kind == QStringLiteral("table")) {
+		const auto rowsValue = value.value(QStringLiteral("rows"));
+		const auto titleValue = value.value(QStringLiteral("title"));
+		const auto bordered = value.value(QStringLiteral("bordered"));
+		const auto striped = value.value(QStringLiteral("striped"));
+		const auto compact = value.value(QStringLiteral("compact"));
+		if (!rowsValue.isArray() || rowsValue.toArray().size() > 500
+			|| !titleValue.isObject() || !bordered.isBool()
+			|| !striped.isBool() || !compact.isBool()) {
+			return std::nullopt;
+		}
+		const auto title = ParsePluginRichText(titleValue.toObject());
+		if (!title) return std::nullopt;
+		auto rows = QVector<MTPPageTableRow>();
+		for (const auto &rowValue : rowsValue.toArray()) {
+			if (!rowValue.isArray() || rowValue.toArray().size() > 500) {
+				return std::nullopt;
+			}
+			auto cells = QVector<MTPPageTableCell>();
+			for (const auto &cellValue : rowValue.toArray()) {
+				if (!cellValue.isObject()) return std::nullopt;
+				const auto cell = cellValue.toObject();
+				const auto header = cell.value(QStringLiteral("header"));
+				const auto center = cell.value(QStringLiteral("align_center"));
+				const auto right = cell.value(QStringLiteral("align_right"));
+				const auto middle = cell.value(QStringLiteral("valign_middle"));
+				const auto bottom = cell.value(QStringLiteral("valign_bottom"));
+				const auto textValue = cell.value(QStringLiteral("text"));
+				const auto colspanValue = cell.value(QStringLiteral("colspan"));
+				const auto rowspanValue = cell.value(QStringLiteral("rowspan"));
+				if (!header.isBool() || !center.isBool() || !right.isBool()
+					|| !middle.isBool() || !bottom.isBool()
+					|| !textValue.isObject() || !colspanValue.isDouble()
+					|| !rowspanValue.isDouble()) {
+					return std::nullopt;
+				}
+				const auto colspan = toInt32(colspanValue);
+				const auto rowspan = toInt32(rowspanValue);
+				if (!colspan || !rowspan || *colspan <= 0 || *rowspan <= 0) {
+					return std::nullopt;
+				}
+				const auto text = ParsePluginRichText(textValue.toObject());
+				if (!text) return std::nullopt;
+				auto flags = MTPDpageTableCell::Flags();
+				if (header.toBool()) flags |= MTPDpageTableCell::Flag::f_header;
+				if (center.toBool()) flags |= MTPDpageTableCell::Flag::f_align_center;
+				if (right.toBool()) flags |= MTPDpageTableCell::Flag::f_align_right;
+				if (middle.toBool()) flags |= MTPDpageTableCell::Flag::f_valign_middle;
+				if (bottom.toBool()) flags |= MTPDpageTableCell::Flag::f_valign_bottom;
+				if (*colspan != 1) flags |= MTPDpageTableCell::Flag::f_colspan;
+				if (*rowspan != 1) flags |= MTPDpageTableCell::Flag::f_rowspan;
+				const auto plainText = (textValue.toObject().value(QStringLiteral("kind"))
+					.toString() != QStringLiteral("empty"));
+				if (plainText) flags |= MTPDpageTableCell::Flag::f_text;
+				cells.push_back(MTP_pageTableCell(MTP_flags(flags), *text,
+					*colspan != 1 ? MTP_int(*colspan) : MTPint(),
+					*rowspan != 1 ? MTP_int(*rowspan) : MTPint()));
+			}
+			rows.push_back(MTP_pageTableRow(MTP_vector<MTPPageTableCell>(std::move(cells))));
+		}
+		auto flags = MTPDpageBlockTable::Flags();
+		if (bordered.toBool()) flags |= MTPDpageBlockTable::Flag::f_bordered;
+		if (striped.toBool()) flags |= MTPDpageBlockTable::Flag::f_striped;
+		if (compact.toBool()) flags |= MTPDpageBlockTable::Flag::f_compact;
+		return MTP_pageBlockTable(MTP_flags(flags), *title,
+			MTP_vector<MTPPageTableRow>(std::move(rows)));
 	}
 	if (kind == QStringLiteral("blockquote")
 		|| kind == QStringLiteral("pullquote")) {

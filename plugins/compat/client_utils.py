@@ -399,7 +399,7 @@ def _rpc_media(media):
 def _rpc_rich_message(rich):
 	from android_telegram import (
 		InputUser, _InputDocument, _InputPhoto, _InputRichFile, _InputRichMessageText,
-		_PageBlock, _RichText)
+		_PageBlock, _PageListItem, _PageTableCell, _PageTableRow, _RichText)
 	if not isinstance(rich, _InputRichMessageText):
 		raise ValueError("rich message must be InputRichMessage, HTML, or Markdown")
 	if type(rich.rtl) is not bool or type(rich.noautolink) is not bool:
@@ -525,7 +525,8 @@ def _rpc_rich_message(rich):
 			"blockquote", "pullquote", "author_date", "kicker", "heading1",
 			"heading2", "heading3", "heading4", "heading5", "heading6",
 			"thinking", "unsupported", "divider", "anchor", "math",
-			"cover", "details", "blockquote_blocks", "collage", "slideshow"}
+			"cover", "details", "blockquote_blocks", "collage", "slideshow",
+			"list", "ordered_list", "table"}
 		block_count = [0]
 		def serialize_block(block, depth=0):
 			if depth > 32:
@@ -567,6 +568,84 @@ def _rpc_rich_message(rich):
 				return {"kind": block.kind,
 					"items": [serialize_block(item, depth + 1) for item in block.items],
 					"caption": serialize_caption(block.caption)}
+			if block.kind in {"list", "ordered_list"}:
+				if len(block.items) > 500:
+					raise ValueError("rich message has too many list items")
+				items = []
+				ordered = block.kind == "ordered_list"
+				for item in block.items:
+					if not isinstance(item, _PageListItem) or type(item.checkbox) is not bool or type(item.checked) is not bool:
+						raise ValueError("invalid rich page list item")
+					if item.kind not in {"text", "blocks", "ordered_text", "ordered_blocks"}:
+						raise ValueError("unsupported rich page list item constructor")
+					if ordered != item.kind.startswith("ordered_"):
+						raise ValueError("list item constructor does not match list type")
+					if item.kind.endswith("blocks"):
+						if len(item.blocks) > 500:
+							raise ValueError("rich list item has too many blocks")
+						serialized = {"kind": item.kind, "checkbox": item.checkbox,
+							"checked": item.checked,
+							"blocks": [serialize_block(child, depth + 1) for child in item.blocks]}
+					else:
+						serialized = {"kind": item.kind, "checkbox": item.checkbox,
+							"checked": item.checked, "text": serialize_text(item.text)}
+					if ordered:
+						if item.num is not None and not isinstance(item.num, str):
+							raise ValueError("ordered list item num must be a string")
+						if item.value is not None and (isinstance(item.value, bool)
+								or not isinstance(item.value, int)
+								or not -2147483648 <= item.value <= 2147483647):
+							raise ValueError("ordered list item value must be signed 32-bit")
+						if item.type is not None and not isinstance(item.type, str):
+							raise ValueError("ordered list item type must be a string")
+						serialized.update(num=item.num, value=item.value, type=item.type)
+					items.append(serialized)
+				if not ordered:
+					return {"kind": "list", "items": items}
+				if type(block.reversed) is not bool:
+					raise ValueError("ordered list reversed must be a boolean")
+				if block.start is not None and (isinstance(block.start, bool)
+						or not isinstance(block.start, int)
+						or not -2147483648 <= block.start <= 2147483647):
+					raise ValueError("ordered list start must be signed 32-bit")
+				if block.type is not None and not isinstance(block.type, str):
+					raise ValueError("ordered list type must be a string")
+				return {"kind": "ordered_list", "items": items,
+					"reversed": block.reversed, "start": block.start,
+					"type": block.type}
+			if block.kind == "table":
+				if len(block.rows) > 500:
+					raise ValueError("rich table has too many rows")
+				for flag in (block.bordered, block.striped, block.compact):
+					if type(flag) is not bool:
+						raise ValueError("table flags must be booleans")
+				rows = []
+				for row in block.rows:
+					if not isinstance(row, _PageTableRow) or len(row.cells) > 500:
+						raise ValueError("invalid rich page table row")
+					cells = []
+					for cell in row.cells:
+						if not isinstance(cell, _PageTableCell):
+							raise ValueError("invalid rich page table cell")
+						flags = (cell.header, cell.align_center, cell.align_right,
+							cell.valign_middle, cell.valign_bottom)
+						if any(type(flag) is not bool for flag in flags):
+							raise ValueError("table cell flags must be booleans")
+						for span in (cell.colspan, cell.rowspan):
+							if (isinstance(span, bool) or not isinstance(span, int)
+									or not 1 <= span <= 2147483647):
+								raise ValueError("table cell spans must be positive signed 32-bit values")
+						cells.append({"header": cell.header,
+							"align_center": cell.align_center,
+							"align_right": cell.align_right,
+							"valign_middle": cell.valign_middle,
+							"valign_bottom": cell.valign_bottom,
+							"text": serialize_text(cell.text) if cell.text is not None else {"kind": "empty"},
+							"colspan": cell.colspan, "rowspan": cell.rowspan})
+					rows.append(cells)
+				return {"kind": "table", "title": serialize_text(block.title),
+					"bordered": block.bordered, "striped": block.striped,
+					"compact": block.compact, "rows": rows}
 			if block.kind == "photo":
 				photo_id = block.photo_id
 				if (isinstance(photo_id, bool) or not isinstance(photo_id, int)

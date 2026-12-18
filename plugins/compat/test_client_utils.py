@@ -364,6 +364,79 @@ class ClientUtilsTests(unittest.TestCase):
         self.assertEqual(blocks[7]["items"][0]["text"]["text"], "nested")
         self.assertEqual(blocks[8]["items"][0]["text"]["text"], "nested")
 
+    def test_rich_page_blocks_serialize_lists_and_tables(self):
+        from android_telegram import install_modules
+        from client_utils import send_request
+        from unittest.mock import patch
+        install_modules()
+        from org.telegram.tgnet import TLRPC
+
+        request = TLRPC.TL_messages_sendMessage()
+        request.peer = TLRPC.TL_inputPeerUser(55, 987654)
+        request.message = ""
+        request.random_id = 123456
+        request.rich_message = TLRPC.TL_inputRichMessage()
+        plain = TLRPC.TL_textPlain()
+        plain.text = "cell"
+
+        unordered = TLRPC.TL_pageBlockList()
+        item = TLRPC.TL_pageListItemText()
+        item.text = plain
+        item.checkbox = True
+        item.checked = True
+        unordered.items.add(item)
+        nested_item = TLRPC.TL_pageListItemBlocks()
+        paragraph = TLRPC.TL_pageBlockParagraph()
+        paragraph.text = plain
+        nested_item.blocks.add(paragraph)
+        unordered.items.add(nested_item)
+        request.rich_message.blocks.add(unordered)
+
+        ordered = TLRPC.TL_pageBlockOrderedList()
+        ordered.reversed = True
+        ordered.start = 7
+        ordered.type = "lower-alpha"
+        ordered_item = TLRPC.TL_pageListOrderedItemText()
+        ordered_item.text = plain
+        ordered_item.num = "a"
+        ordered_item.value = 7
+        ordered_item.type = "lower-alpha"
+        ordered.items.add(ordered_item)
+        ordered_blocks = TLRPC.TL_pageListOrderedItemBlocks()
+        ordered_blocks.blocks.add(paragraph)
+        ordered.items.add(ordered_blocks)
+        request.rich_message.blocks.add(ordered)
+
+        table = TLRPC.TL_pageBlockTable()
+        table.title = plain
+        table.bordered = True
+        table.striped = True
+        row = TLRPC.TL_pageTableRow()
+        cell = TLRPC.TL_pageTableCell()
+        cell.header = True
+        cell.align_center = True
+        cell.valign_middle = True
+        cell.text = plain
+        cell.colspan = 2
+        row.cells.add(cell)
+        table.rows.add(row)
+        request.rich_message.blocks.add(table)
+
+        with patch("plugin_settings._plugin", return_value=None):
+            with collect_effects() as effects:
+                send_request(request, lambda _response, _error: None,
+                    account=2)
+        blocks = effects[0]["params"]["rich_message"]["blocks"]
+        self.assertEqual([block["kind"] for block in blocks], [
+            "list", "ordered_list", "table"])
+        self.assertTrue(blocks[0]["items"][0]["checkbox"])
+        self.assertEqual(blocks[0]["items"][1]["blocks"][0]["kind"], "paragraph")
+        self.assertEqual(blocks[1]["items"][0]["num"], "a")
+        self.assertEqual(blocks[1]["start"], 7)
+        self.assertEqual(blocks[1]["type"], "lower-alpha")
+        self.assertTrue(blocks[2]["bordered"])
+        self.assertEqual(blocks[2]["rows"][0][0]["colspan"], 2)
+
     def test_set_typing_request_serializes_action_and_topic(self):
         from android_telegram import install_modules
         from client_utils import send_request
