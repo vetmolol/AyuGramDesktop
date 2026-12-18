@@ -8483,6 +8483,33 @@ class _DesktopAppUtils:
 		return run_on_ui_thread(runnable)
 
 
+class _DesktopSvgHelper:
+	"""Bridge Telegram's SvgHelper calls to the Elyx Qt SVG renderer."""
+
+	class SvgDrawable:
+		pass
+
+	@staticmethod
+	def _asset(svg):
+		if not isinstance(svg, str) or not svg.strip():
+			raise ValueError("SVG content must be a non-empty string")
+		path = Path(tempfile.gettempdir()) / f"ayugram-svg-{uuid.uuid4().hex}.svg"
+		path.write_text(svg, encoding="utf-8")
+		from elyxcore.assets import Asset
+		return Asset.from_path(path)
+
+	@classmethod
+	def getDrawable(cls, svg):
+		from elyxcore.assets import DesktopSvgDrawable
+		return DesktopSvgDrawable(cls._asset(svg))
+
+	@classmethod
+	def getBitmap(cls, svg, width=0, height=0, white=False):
+		if not isinstance(white, bool):
+			raise TypeError("white must be a boolean")
+		return cls._asset(svg).to_svg_bitmap(width or None, height or None, white)
+
+
 class _DesktopPillList(list):
 	def size(self):
 		return len(self)
@@ -14682,7 +14709,7 @@ def install_modules():
 	messenger.BuildVars = SimpleNamespace(DEBUG_VERSION=False, APP_VERSION="Desktop",
 		BUILD_VERSION=70000, BUILD_VERSION_STRING="Desktop")
 	messenger.ImageLoader = _DesktopImageLoader
-	messenger.SvgHelper = object
+	messenger.SvgHelper = _DesktopSvgHelper
 	actionbar.AlertDialog = _DesktopDialog
 	actionbar.BaseFragment = DesktopFragment
 	components.Bulletin = _DesktopBulletin
