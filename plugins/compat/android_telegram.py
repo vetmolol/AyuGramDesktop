@@ -5287,6 +5287,7 @@ class _DesktopServiceConnection:
 class _AndroidContext:
 	_receivers = []
 	_services = {}
+	LAYOUT_INFLATER_SERVICE = "layout_inflater"
 	CLIPBOARD_SERVICE = "clipboard"
 	NSD_SERVICE = "servicediscovery"
 	WINDOW_SERVICE = "window"
@@ -5588,6 +5589,8 @@ class _AndroidContext:
 		return _DesktopTheme()
 
 	def getSystemService(self, name):
+		if name == self.LAYOUT_INFLATER_SERVICE:
+			return _DesktopLayoutInflater(self)
 		if name == self.CLIPBOARD_SERVICE:
 			return _DesktopClipboard.Manager()
 		if name == self.NSD_SERVICE:
@@ -7246,6 +7249,23 @@ class _DesktopWindow:
 	def setNavigationBarColor(self, color): self._navigation_color = int(color)
 	def getNavigationBarColor(self): return self._navigation_color
 	def setFlags(self, flags, mask): self._flags = (self._flags & ~int(mask)) | (int(flags) & int(mask))
+
+
+class _DesktopLayoutInflater:
+	def __init__(self, context): self.context = context
+	@classmethod
+	def from_(cls, context): return cls(context)
+	def cloneInContext(self, context): return type(self)(context)
+	def inflate(self, resource, root=None, attach_to_root=False):
+		if isinstance(resource, View):
+			view = resource
+		else:
+			view = LinearLayout(self.context)
+		if attach_to_root:
+			if root is None or not callable(getattr(root, "addView", None)):
+				raise ValueError("attach_to_root requires a ViewGroup root")
+			root.addView(view)
+		return root if attach_to_root else view
 
 
 class _DesktopResourceId(int):
@@ -13978,6 +13998,7 @@ def install_modules():
 	android_content.ClipboardManager = _DesktopClipboard.Manager
 	android_content.Context = _AndroidContext
 	android_view.WindowManager = _DesktopWindowManager
+	android_view.LayoutInflater = _DesktopLayoutInflater
 	android_view.Window = _DesktopWindow
 	android_content.SharedPreferences = _DesktopSharedPreferences
 	android_content.Intent = _DesktopIntent
