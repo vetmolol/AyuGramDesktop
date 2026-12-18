@@ -1151,6 +1151,73 @@ class ClientUtilsTests(unittest.TestCase):
             "peer": {"kind": "channel", "id": 77,
                 "access_hash": "123456"}, "max_id": 46})
 
+    def test_global_search_and_search_counters_serialize_filters(self):
+        from android_telegram import InputChannel, install_modules
+        from client_utils import send_request
+        from unittest.mock import patch
+        install_modules()
+        from org.telegram.tgnet import TLRPC
+
+        request = TLRPC.TL_messages_searchGlobal()
+        request.q = "sample"
+        request.filter = TLRPC.TL_inputMessagesFilterPhotoVideo()
+        request.broadcasts_only = True
+        request.groups_only = False
+        request.users_only = False
+        request.folder_id = 2
+        request.offset_rate = 7
+        request.offset_peer = TLRPC.TL_inputPeerEmpty()
+        request.offset_id = 8
+        request.limit = 20
+        with patch("plugin_settings._plugin", return_value=None):
+            with collect_effects() as effects:
+                send_request(request, lambda _response, _error: None, account=3)
+        self.assertEqual(effects[0]["method"], "messages.searchGlobal")
+        self.assertEqual(effects[0]["params"], {
+            "q": "sample", "filter": {"kind": "photo_video"},
+            "broadcasts_only": True, "groups_only": False,
+            "users_only": False, "folder_id": 2, "min_date": 0,
+            "community": None, "max_date": 0, "offset_rate": 7,
+            "offset_peer": {"kind": "empty", "id": 0,
+                "access_hash": "0"}, "offset_id": 8, "limit": 20})
+
+        request.community = InputChannel(90, 123456)
+        with patch("plugin_settings._plugin", return_value=None):
+            with collect_effects() as effects:
+                send_request(request, lambda _response, _error: None, account=3)
+        self.assertEqual(effects[0]["params"]["community"], {
+            "channel_id": 90, "access_hash": "123456"})
+
+        request = TLRPC.TL_messages_getSearchCounters()
+        request.peer = TLRPC.TL_inputPeerChannel(77, 123456)
+        request.saved_peer_id = TLRPC.TL_inputPeerUser(55, 987654)
+        request.top_msg_id = 9
+        calls = TLRPC.TL_inputMessagesFilterPhoneCalls()
+        calls.missed = True
+        request.filters.add(calls)
+        request.filters.add(TLRPC.TL_inputMessagesFilterPinned())
+        with patch("plugin_settings._plugin", return_value=None):
+            with collect_effects() as effects:
+                send_request(request, lambda _response, _error: None, account=3)
+        self.assertEqual(effects[0]["method"], "messages.getSearchCounters")
+        self.assertEqual(effects[0]["params"], {
+            "peer": {"kind": "channel", "id": 77, "access_hash": "123456"},
+            "saved_peer_id": {"kind": "user", "id": 55,
+                "access_hash": "987654"},
+            "top_msg_id": 9,
+            "filters": [{"kind": "phone_calls", "missed": True},
+                {"kind": "pinned"}]})
+
+        request = TLRPC.TL_messages_search()
+        request.peer = TLRPC.TL_inputPeerChat(99)
+        request.q = "topic"
+        request.filter = TLRPC.TL_inputMessagesFilterMyMentions()
+        with patch("plugin_settings._plugin", return_value=None):
+            with collect_effects() as effects:
+                send_request(request, lambda _response, _error: None, account=3)
+        self.assertEqual(effects[0]["params"]["filter"], {
+            "kind": "my_mentions"})
+
     def test_account_client_identity(self):
         first = get_client(6)
         same = get_client(6)

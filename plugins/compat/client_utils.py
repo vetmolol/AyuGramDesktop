@@ -367,6 +367,25 @@ def _rpc_input_peer(peer, field):
 	return {"kind": kind, "id": peer_id, "access_hash": str(access_hash)}
 
 
+def _rpc_messages_filter(value, field):
+	from android_telegram import _MessagesFilter
+	if not isinstance(value, _MessagesFilter):
+		raise ValueError(f"{field} requires a supported MessagesFilter")
+	kind = getattr(value, "kind", None)
+	allowed = {"empty", "photos", "video", "photo_video", "document",
+		"url", "gif", "voice", "music", "chat_photos", "phone_calls",
+		"round_voice", "round_video", "my_mentions", "geo", "contacts",
+		"pinned"}
+	if kind not in allowed:
+		raise ValueError(f"{field} is unsupported")
+	missed = getattr(value, "missed", False)
+	if kind == "phone_calls":
+		if not isinstance(missed, bool):
+			raise ValueError(f"{field} missed must be a bool")
+		return {"kind": kind, "missed": missed}
+	return {"kind": kind}
+
+
 def _rpc_media(media):
 	from android_telegram import (
 		_InputMediaDocument, _InputMediaGeoPoint, _InputMediaPhoto,
@@ -2060,7 +2079,9 @@ def send_request(request, fn, *, account=None):
 		if not isinstance(query, str):
 			raise ValueError("messages.search q must be a string")
 		params = {"peer": {"kind": peer_kind, "id": peer_id,
-			"access_hash": str(getattr(peer, "access_hash", 0))}, "q": query}
+			"access_hash": str(getattr(peer, "access_hash", 0))}, "q": query,
+			"filter": _rpc_messages_filter(getattr(request, "filter", None),
+				"messages.search filter")}
 		for field in ("min_date", "max_date", "offset_id", "add_offset", "limit", "max_id", "min_id", "hash"):
 			value = getattr(request, field, 0)
 			if isinstance(value, bool) or not isinstance(value, int):
@@ -2068,6 +2089,68 @@ def send_request(request, fn, *, account=None):
 			params[field] = value
 		if not 1 <= params["limit"] <= 100:
 			raise ValueError("messages.search limit must be between 1 and 100")
+	elif request.method == "messages.searchGlobal":
+		query = getattr(request, "q", None)
+		if not isinstance(query, str):
+			raise ValueError("messages.searchGlobal q must be a string")
+		params = {"q": query, "filter": _rpc_messages_filter(
+			getattr(request, "filter", None), "messages.searchGlobal filter")}
+		for field in ("broadcasts_only", "groups_only", "users_only"):
+			value = getattr(request, field, False)
+			if not isinstance(value, bool):
+				raise ValueError(f"messages.searchGlobal {field} must be a bool")
+			params[field] = value
+		folder_id = getattr(request, "folder_id", None)
+		if folder_id is not None:
+			if (isinstance(folder_id, bool) or not isinstance(folder_id, int)
+					or not 0 <= folder_id <= 2147483647):
+				raise ValueError("messages.searchGlobal folder_id is invalid")
+		params["folder_id"] = folder_id
+		community = getattr(request, "community", None)
+		if community is None:
+			params["community"] = None
+		else:
+			channel_id = getattr(community, "channel_id", None)
+			access_hash = getattr(community, "access_hash", None)
+			if (isinstance(channel_id, bool) or not isinstance(channel_id, int)
+					or channel_id <= 0 or isinstance(access_hash, bool)
+					or not isinstance(access_hash, int)):
+				raise ValueError("messages.searchGlobal community is invalid")
+			params["community"] = {"channel_id": channel_id,
+				"access_hash": str(access_hash)}
+		for field in ("min_date", "max_date", "offset_rate", "offset_id", "limit"):
+			value = getattr(request, field, 0)
+			if (isinstance(value, bool) or not isinstance(value, int)
+					or not -2147483648 <= value <= 2147483647):
+				raise ValueError(f"messages.searchGlobal {field} is invalid")
+			params[field] = value
+		if not 1 <= params["limit"] <= 100:
+			raise ValueError("messages.searchGlobal limit must be between 1 and 100")
+		offset_peer = getattr(request, "offset_peer", None)
+		if offset_peer is None or getattr(offset_peer, "kind", None) == "empty":
+			params["offset_peer"] = {"kind": "empty", "id": 0,
+				"access_hash": "0"}
+		else:
+			params["offset_peer"] = _rpc_input_peer(offset_peer,
+				"messages.searchGlobal offset_peer")
+	elif request.method == "messages.getSearchCounters":
+		peer = _rpc_input_peer(getattr(request, "peer", None),
+			"messages.getSearchCounters")
+		saved_peer = getattr(request, "saved_peer_id", None)
+		if saved_peer is not None:
+			saved_peer = _rpc_input_peer(saved_peer,
+				"messages.getSearchCounters saved_peer_id")
+		top_msg_id = getattr(request, "top_msg_id", 0)
+		if (isinstance(top_msg_id, bool) or not isinstance(top_msg_id, int)
+				or not 0 <= top_msg_id <= 2147483647):
+			raise ValueError("messages.getSearchCounters top_msg_id is invalid")
+		filters = list(getattr(request, "filters", ()))
+		if not 1 <= len(filters) <= 64:
+			raise ValueError("messages.getSearchCounters requires 1 to 64 filters")
+		params = {"peer": peer, "saved_peer_id": saved_peer,
+			"top_msg_id": top_msg_id,
+			"filters": [_rpc_messages_filter(item,
+				"messages.getSearchCounters filter") for item in filters]}
 	elif request.method == "messages.getReplies":
 		peer = request.peer
 		peer_kind = getattr(peer, "kind", None)

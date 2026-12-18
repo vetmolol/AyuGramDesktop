@@ -1881,6 +1881,11 @@ class _InputPeerSelf(InputPeer):
 		super().__init__("self", 0)
 
 
+class _InputPeerEmpty(InputPeer):
+	def __init__(self):
+		super().__init__("empty", 0)
+
+
 class InputUser:
 	def __init__(self, user_id=0, access_hash=0):
 		self.kind = "user"
@@ -2825,6 +2830,77 @@ class _GetFile(TLRequest):
 		self.limit = 128 * 1024
 
 
+class _MessagesFilter(TLObject):
+	kind = "empty"
+
+	def __init__(self):
+		self.missed = False
+
+
+class _MessagesFilterPhotos(_MessagesFilter):
+	kind = "photos"
+
+
+class _MessagesFilterVideo(_MessagesFilter):
+	kind = "video"
+
+
+class _MessagesFilterPhotoVideo(_MessagesFilter):
+	kind = "photo_video"
+
+
+class _MessagesFilterDocument(_MessagesFilter):
+	kind = "document"
+
+
+class _MessagesFilterUrl(_MessagesFilter):
+	kind = "url"
+
+
+class _MessagesFilterGif(_MessagesFilter):
+	kind = "gif"
+
+
+class _MessagesFilterVoice(_MessagesFilter):
+	kind = "voice"
+
+
+class _MessagesFilterMusic(_MessagesFilter):
+	kind = "music"
+
+
+class _MessagesFilterChatPhotos(_MessagesFilter):
+	kind = "chat_photos"
+
+
+class _MessagesFilterPhoneCalls(_MessagesFilter):
+	kind = "phone_calls"
+
+
+class _MessagesFilterRoundVoice(_MessagesFilter):
+	kind = "round_voice"
+
+
+class _MessagesFilterRoundVideo(_MessagesFilter):
+	kind = "round_video"
+
+
+class _MessagesFilterMyMentions(_MessagesFilter):
+	kind = "my_mentions"
+
+
+class _MessagesFilterGeo(_MessagesFilter):
+	kind = "geo"
+
+
+class _MessagesFilterContacts(_MessagesFilter):
+	kind = "contacts"
+
+
+class _MessagesFilterPinned(_MessagesFilter):
+	kind = "pinned"
+
+
 class _SearchMessages(TLRequest):
 	method = "messages.search"
 
@@ -2832,6 +2908,7 @@ class _SearchMessages(TLRequest):
 		super().__init__()
 		self.peer = None
 		self.q = ""
+		self.filter = _MessagesFilter()
 		self.min_date = 0
 		self.max_date = 0
 		self.offset_id = 0
@@ -2840,6 +2917,37 @@ class _SearchMessages(TLRequest):
 		self.max_id = 0
 		self.min_id = 0
 		self.hash = 0
+
+
+class _SearchGlobal(TLRequest):
+	method = "messages.searchGlobal"
+
+	def __init__(self):
+		super().__init__()
+		self.broadcasts_only = False
+		self.groups_only = False
+		self.users_only = False
+		self.folder_id = None
+		self.community = None
+		self.q = ""
+		self.filter = _MessagesFilter()
+		self.min_date = 0
+		self.max_date = 0
+		self.offset_rate = 0
+		self.offset_peer = None
+		self.offset_id = 0
+		self.limit = 100
+
+
+class _GetSearchCounters(TLRequest):
+	method = "messages.getSearchCounters"
+
+	def __init__(self):
+		super().__init__()
+		self.peer = None
+		self.saved_peer_id = None
+		self.top_msg_id = 0
+		self.filters = _MutableVector()
 
 
 class _GetReplies(TLRequest):
@@ -12212,6 +12320,25 @@ def install_modules():
 		TL_inputDocumentFileLocation=_InputDocumentFileLocation,
 		TL_upload_getFile=_GetFile,
 		TL_messages_search=_SearchMessages,
+		TL_messages_searchGlobal=_SearchGlobal,
+		TL_messages_getSearchCounters=_GetSearchCounters,
+		TL_inputMessagesFilterEmpty=_MessagesFilter,
+		TL_inputMessagesFilterPhotos=_MessagesFilterPhotos,
+		TL_inputMessagesFilterVideo=_MessagesFilterVideo,
+		TL_inputMessagesFilterPhotoVideo=_MessagesFilterPhotoVideo,
+		TL_inputMessagesFilterDocument=_MessagesFilterDocument,
+		TL_inputMessagesFilterUrl=_MessagesFilterUrl,
+		TL_inputMessagesFilterGif=_MessagesFilterGif,
+		TL_inputMessagesFilterVoice=_MessagesFilterVoice,
+		TL_inputMessagesFilterMusic=_MessagesFilterMusic,
+		TL_inputMessagesFilterChatPhotos=_MessagesFilterChatPhotos,
+		TL_inputMessagesFilterPhoneCalls=_MessagesFilterPhoneCalls,
+		TL_inputMessagesFilterRoundVoice=_MessagesFilterRoundVoice,
+		TL_inputMessagesFilterRoundVideo=_MessagesFilterRoundVideo,
+		TL_inputMessagesFilterMyMentions=_MessagesFilterMyMentions,
+		TL_inputMessagesFilterGeo=_MessagesFilterGeo,
+		TL_inputMessagesFilterContacts=_MessagesFilterContacts,
+		TL_inputMessagesFilterPinned=_MessagesFilterPinned,
 		TL_messages_getReplies=_GetReplies,
 		TL_messages_getDialogs=_GetDialogs,
 		TL_messages_getPeerDialogs=_GetPeerDialogs,
@@ -12445,6 +12572,7 @@ def install_modules():
 		TL_inputPeerUser=_InputPeerUser,
 		TL_inputPeerChat=_InputPeerChat,
 		TL_inputPeerChannel=_InputPeerChannel,
+		TL_inputPeerEmpty=_InputPeerEmpty,
 		TL_peerUser=TL_peerUser,
 		TL_peerChat=TL_peerChat,
 		TL_peerChannel=TL_peerChannel,

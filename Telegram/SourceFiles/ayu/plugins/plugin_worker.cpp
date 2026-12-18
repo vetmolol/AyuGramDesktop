@@ -207,6 +207,39 @@ std::optional<qint64> SafeJsonInteger(const QJsonValue &value) {
 	return static_cast<qint64>(number);
 }
 
+std::optional<MTPMessagesFilter> PluginMessagesFilter(
+		const QJsonValue &value) {
+	if (!value.isObject()) {
+		return std::nullopt;
+	}
+	const auto object = value.toObject();
+	const auto kind = object.value(QStringLiteral("kind")).toString();
+	if (kind == QStringLiteral("empty")) return MTP_inputMessagesFilterEmpty();
+	if (kind == QStringLiteral("photos")) return MTP_inputMessagesFilterPhotos();
+	if (kind == QStringLiteral("video")) return MTP_inputMessagesFilterVideo();
+	if (kind == QStringLiteral("photo_video")) return MTP_inputMessagesFilterPhotoVideo();
+	if (kind == QStringLiteral("document")) return MTP_inputMessagesFilterDocument();
+	if (kind == QStringLiteral("url")) return MTP_inputMessagesFilterUrl();
+	if (kind == QStringLiteral("gif")) return MTP_inputMessagesFilterGif();
+	if (kind == QStringLiteral("voice")) return MTP_inputMessagesFilterVoice();
+	if (kind == QStringLiteral("music")) return MTP_inputMessagesFilterMusic();
+	if (kind == QStringLiteral("chat_photos")) return MTP_inputMessagesFilterChatPhotos();
+	if (kind == QStringLiteral("phone_calls")) {
+		const auto missed = object.value(QStringLiteral("missed"));
+		if (!missed.isBool()) return std::nullopt;
+		using Flag = MTPDinputMessagesFilterPhoneCalls::Flag;
+		const auto flags = missed.toBool() ? Flag::f_missed : Flag(0);
+		return MTP_inputMessagesFilterPhoneCalls(MTP_flags(flags));
+	}
+	if (kind == QStringLiteral("round_voice")) return MTP_inputMessagesFilterRoundVoice();
+	if (kind == QStringLiteral("round_video")) return MTP_inputMessagesFilterRoundVideo();
+	if (kind == QStringLiteral("my_mentions")) return MTP_inputMessagesFilterMyMentions();
+	if (kind == QStringLiteral("geo")) return MTP_inputMessagesFilterGeo();
+	if (kind == QStringLiteral("contacts")) return MTP_inputMessagesFilterContacts();
+	if (kind == QStringLiteral("pinned")) return MTP_inputMessagesFilterPinned();
+	return std::nullopt;
+}
+
 void ApplyPluginViewStyle(QWidget *widget) {
 	auto style = widget->property("ayugramDrawableStyle").toString();
 	auto ok = false;
@@ -5760,12 +5793,14 @@ void ApplyRpcRequestEffect(Worker *worker, const QJsonObject &effect) {
 		const auto limit = intParam("limit", 100);
 		const auto maxId = intParam("max_id");
 		const auto minId = intParam("min_id");
+		const auto filter = PluginMessagesFilter(
+			params.value(QStringLiteral("filter")));
 		bool requestHashValid = false;
 		const auto requestHash = params.value(QStringLiteral("hash"))
 			.toString().toLongLong(&requestHashValid);
 		if (!minDate || !maxDate || !offsetId || !addOffset || !limit
 			|| !maxId || !minId || *limit < 1 || *limit > 100
-			|| !requestHashValid) {
+			|| !filter || !requestHashValid) {
 			complete({}, QStringLiteral("SEARCH_PARAMS_INVALID"));
 			return;
 		}
@@ -5777,7 +5812,7 @@ void ApplyRpcRequestEffect(Worker *worker, const QJsonObject &effect) {
 			MTP_inputPeerEmpty(), // saved_peer_id
 			MTP_vector<MTPReaction>(), // saved_reaction
 			MTP_int(0), // top_msg_id
-			MTP_inputMessagesFilterEmpty(),
+			*filter,
 			MTP_int(*minDate),
 			MTP_int(*maxDate),
 			MTP_int(*offsetId),
@@ -5787,6 +5822,170 @@ void ApplyRpcRequestEffect(Worker *worker, const QJsonObject &effect) {
 			MTP_int(*minId),
 			MTP_long(requestHash)
 		)).done([complete](const MTPmessages_Messages &result) {
+			mtpBuffer serialized;
+			result.write(serialized);
+			if (serialized.isEmpty()) {
+				complete({}, QStringLiteral("EMPTY_RESPONSE"));
+				return;
+			}
+			const auto *from = serialized.constData();
+			complete(QJsonObject{{QStringLiteral("__tl_dump__"),
+				MTP::details::DumpToText(from, from + serialized.size())}});
+		}).fail([complete](const MTP::Error &error) {
+			complete({}, error.type());
+		}).send();
+	} else if (method == QStringLiteral("messages.searchGlobal")) {
+		const auto query = params.value(QStringLiteral("q"));
+		const auto filter = PluginMessagesFilter(
+			params.value(QStringLiteral("filter")));
+		const auto broadcastsOnly = params.value(QStringLiteral("broadcasts_only"));
+		const auto groupsOnly = params.value(QStringLiteral("groups_only"));
+		const auto usersOnly = params.value(QStringLiteral("users_only"));
+		const auto folderValue = params.value(QStringLiteral("folder_id"));
+		const auto communityValue = params.value(QStringLiteral("community"));
+		const auto minDate = SafeJsonInteger(params.value(QStringLiteral("min_date")));
+		const auto maxDate = SafeJsonInteger(params.value(QStringLiteral("max_date")));
+		const auto offsetRate = SafeJsonInteger(params.value(QStringLiteral("offset_rate")));
+		const auto offsetId = SafeJsonInteger(params.value(QStringLiteral("offset_id")));
+		const auto limit = SafeJsonInteger(params.value(QStringLiteral("limit")));
+		const auto offsetPeerValue = params.value(QStringLiteral("offset_peer"));
+		const auto offsetPeer = offsetPeerValue.toObject();
+		const auto offsetKind = offsetPeer.value(QStringLiteral("kind")).toString();
+		const auto offsetPeerId = SafeJsonInteger(offsetPeer.value(QStringLiteral("id")));
+		bool offsetHashValid = false;
+		const auto offsetHash = offsetPeer.value(QStringLiteral("access_hash"))
+			.toString().toLongLong(&offsetHashValid);
+		const auto folderId = folderValue.isNull()
+			? std::optional<qint64>(0)
+			: SafeJsonInteger(folderValue);
+		auto community = MTP_inputChannelEmpty();
+		if (communityValue.isObject()) {
+			const auto communityObject = communityValue.toObject();
+			const auto communityId = SafeJsonInteger(
+				communityObject.value(QStringLiteral("channel_id")));
+			bool communityHashValid = false;
+			const auto communityHash = communityObject.value(QStringLiteral("access_hash"))
+				.toString().toLongLong(&communityHashValid);
+			if (!communityId || *communityId <= 0 || !communityHashValid) {
+				complete({}, QStringLiteral("SEARCH_GLOBAL_PARAMS_INVALID"));
+				return;
+			}
+			community = MTP_inputChannel(MTP_long(*communityId),
+				MTP_long(communityHash));
+		} else if (!communityValue.isNull()) {
+			complete({}, QStringLiteral("SEARCH_GLOBAL_PARAMS_INVALID"));
+			return;
+		}
+		if (!query.isString() || !filter || !broadcastsOnly.isBool()
+			|| !groupsOnly.isBool() || !usersOnly.isBool()
+			|| !folderId || *folderId < 0 || *folderId > INT_MAX
+			|| !minDate || *minDate < INT_MIN || *minDate > INT_MAX
+			|| !maxDate || *maxDate < INT_MIN || *maxDate > INT_MAX
+			|| !offsetRate || *offsetRate < INT_MIN || *offsetRate > INT_MAX
+			|| !offsetId || *offsetId < 0 || *offsetId > INT_MAX
+			|| !limit || *limit < 1 || *limit > 100
+			|| (offsetKind != QStringLiteral("empty")
+				&& (!offsetPeerId || *offsetPeerId <= 0 || !offsetHashValid
+					|| (offsetKind != QStringLiteral("user")
+						&& offsetKind != QStringLiteral("chat")
+						&& offsetKind != QStringLiteral("channel"))))) {
+			complete({}, QStringLiteral("SEARCH_GLOBAL_PARAMS_INVALID"));
+			return;
+		}
+		const auto offsetInputPeer = (offsetKind == QStringLiteral("empty"))
+			? MTPInputPeer(MTP_inputPeerEmpty())
+			: (offsetKind == QStringLiteral("user"))
+			? MTPInputPeer(MTP_inputPeerUser(MTP_long(*offsetPeerId), MTP_long(offsetHash)))
+			: (offsetKind == QStringLiteral("chat"))
+			? MTPInputPeer(MTP_inputPeerChat(MTP_long(*offsetPeerId)))
+			: MTPInputPeer(MTP_inputPeerChannel(MTP_long(*offsetPeerId), MTP_long(offsetHash)));
+		using Flag = MTPmessages_SearchGlobal::Flag;
+		const auto flags = (folderValue.isNull() ? Flag(0) : Flag::f_folder_id)
+			| (communityValue.isObject() ? Flag::f_community : Flag(0))
+			| (broadcastsOnly.toBool() ? Flag::f_broadcasts_only : Flag(0))
+			| (groupsOnly.toBool() ? Flag::f_groups_only : Flag(0))
+			| (usersOnly.toBool() ? Flag::f_users_only : Flag(0));
+		session->api().request(MTPmessages_SearchGlobal(
+			MTP_flags(flags), MTP_int(int(*folderId)), community,
+			MTP_string(query.toString()),
+			*filter, MTP_int(int(*minDate)), MTP_int(int(*maxDate)),
+			MTP_int(int(*offsetRate)), offsetInputPeer,
+			MTP_int(int(*offsetId)), MTP_int(int(*limit))
+		)).done([complete](const MTPmessages_Messages &result) {
+			mtpBuffer serialized;
+			result.write(serialized);
+			if (serialized.isEmpty()) {
+				complete({}, QStringLiteral("EMPTY_RESPONSE"));
+				return;
+			}
+			const auto *from = serialized.constData();
+			complete(QJsonObject{{QStringLiteral("__tl_dump__"),
+				MTP::details::DumpToText(from, from + serialized.size())}});
+		}).fail([complete](const MTP::Error &error) {
+			complete({}, error.type());
+		}).send();
+	} else if (method == QStringLiteral("messages.getSearchCounters")) {
+		const auto peer = params.value(QStringLiteral("peer")).toObject();
+		const auto peerId = SafeJsonInteger(peer.value(QStringLiteral("id")));
+		const auto kind = peer.value(QStringLiteral("kind")).toString();
+		bool peerHashValid = false;
+		const auto peerHash = peer.value(QStringLiteral("access_hash"))
+			.toString().toLongLong(&peerHashValid);
+		const auto savedPeerValue = params.value(QStringLiteral("saved_peer_id"));
+		const auto topMsgId = SafeJsonInteger(params.value(QStringLiteral("top_msg_id")));
+		const auto filtersValue = params.value(QStringLiteral("filters"));
+		if (!peerId || *peerId <= 0 || !peerHashValid || !topMsgId
+			|| *topMsgId < 0 || *topMsgId > INT_MAX || !filtersValue.isArray()
+			|| filtersValue.toArray().isEmpty() || filtersValue.toArray().size() > 64
+			|| (!savedPeerValue.isNull() && !savedPeerValue.isObject())
+			|| (kind != QStringLiteral("user")
+				&& kind != QStringLiteral("chat")
+				&& kind != QStringLiteral("channel"))) {
+			complete({}, QStringLiteral("SEARCH_COUNTERS_PARAMS_INVALID"));
+			return;
+		}
+		const auto peerInput = (kind == QStringLiteral("user"))
+			? MTPInputPeer(MTP_inputPeerUser(MTP_long(*peerId), MTP_long(peerHash)))
+			: (kind == QStringLiteral("chat"))
+			? MTPInputPeer(MTP_inputPeerChat(MTP_long(*peerId)))
+			: MTPInputPeer(MTP_inputPeerChannel(MTP_long(*peerId), MTP_long(peerHash)));
+		auto savedPeerInput = MTPInputPeer(MTP_inputPeerEmpty());
+		if (savedPeerValue.isObject()) {
+			const auto savedPeer = savedPeerValue.toObject();
+			const auto savedPeerId = SafeJsonInteger(savedPeer.value(QStringLiteral("id")));
+			const auto savedKind = savedPeer.value(QStringLiteral("kind")).toString();
+			bool savedHashValid = false;
+			const auto savedHash = savedPeer.value(QStringLiteral("access_hash"))
+				.toString().toLongLong(&savedHashValid);
+			if (!savedPeerId || *savedPeerId <= 0 || !savedHashValid
+				|| (savedKind != QStringLiteral("user")
+					&& savedKind != QStringLiteral("chat")
+					&& savedKind != QStringLiteral("channel"))) {
+				complete({}, QStringLiteral("SEARCH_COUNTERS_PARAMS_INVALID"));
+				return;
+			}
+			savedPeerInput = (savedKind == QStringLiteral("user"))
+				? MTPInputPeer(MTP_inputPeerUser(MTP_long(*savedPeerId), MTP_long(savedHash)))
+				: (savedKind == QStringLiteral("chat"))
+				? MTPInputPeer(MTP_inputPeerChat(MTP_long(*savedPeerId)))
+				: MTPInputPeer(MTP_inputPeerChannel(MTP_long(*savedPeerId), MTP_long(savedHash)));
+		}
+		auto filters = QList<MTPMessagesFilter>();
+		for (const auto &value : filtersValue.toArray()) {
+			const auto filter = PluginMessagesFilter(value);
+			if (!filter) {
+				complete({}, QStringLiteral("SEARCH_COUNTERS_FILTER_INVALID"));
+				return;
+			}
+			filters.push_back(*filter);
+		}
+		using Flag = MTPmessages_GetSearchCounters::Flag;
+		const auto flags = (savedPeerValue.isObject() ? Flag::f_saved_peer_id : Flag(0))
+			| (*topMsgId ? Flag::f_top_msg_id : Flag(0));
+		session->api().request(MTPmessages_GetSearchCounters(
+			MTP_flags(flags), peerInput, savedPeerInput,
+			MTP_int(int(*topMsgId)), MTP_vector<MTPMessagesFilter>(std::move(filters))
+		)).done([complete](const MTPVector<MTPmessages_SearchCounter> &result) {
 			mtpBuffer serialized;
 			result.write(serialized);
 			if (serialized.isEmpty()) {
