@@ -3437,6 +3437,11 @@ class _InputMediaPoll:
 		self.solution_entities = _MutableVector()
 
 
+class _InputMediaDice:
+	def __init__(self):
+		self.emoticon = "🎲"
+
+
 class _InputSingleMedia:
 	def __init__(self):
 		self.media = None
@@ -12256,6 +12261,7 @@ def install_modules():
 		TL_poll=_Poll,
 		TL_pollAnswer=_PollAnswer,
 		TL_inputMediaPoll=_InputMediaPoll,
+		TL_inputMediaDice=_InputMediaDice,
 		TL_inputSingleMedia=_InputSingleMedia,
 		TL_messageEntityBold=_entity_constructor("bold"),
 		TL_messageEntityItalic=_entity_constructor("italic"),

@@ -479,6 +479,13 @@ class Plugin(BasePlugin):
         poll_request.media, poll_request.message = poll_media, "A quiz"
         send_request(poll_request, lambda response, error: None, account=3)
 
+        dice = TLRPC.TL_inputMediaDice()
+        dice.emoticon = "🎯"
+        dice_request = TLRPC.TL_messages_sendMedia()
+        dice_request.peer = TLRPC.TL_inputPeerUser(42, 43)
+        dice_request.media = dice
+        send_request(dice_request, lambda response, error: None, account=3)
+
         document = TLRPC.TL_inputMediaDocument()
         document.id = TLRPC.TL_inputDocument()
         document.id.id, document.id.access_hash = 321, 654
@@ -495,7 +502,8 @@ class Plugin(BasePlugin):
             self.runtime.load(path)
         self.assertEqual([effect["method"] for effect in effects], [
             "messages.sendMedia", "messages.sendMedia", "messages.sendMedia",
-            "messages.sendMedia", "messages.sendMedia", "messages.sendMedia",
+			"messages.sendMedia", "messages.sendMedia", "messages.sendMedia",
+			"messages.sendMedia",
             "messages.sendMultiMedia"])
         self.assertEqual(effects[0]["params"]["peer"], {
             "kind": "channel", "id": 77, "access_hash": "88"})
@@ -536,7 +544,9 @@ class Plugin(BasePlugin):
                     {"text": {"text": "Second", "entities": []}, "option": "Ag=="}],
                 "close_period": 3600, "close_date": 0, "countries_iso2": []},
             "correct_answers": [1], "solution": "Correct", "solution_entities": []})
-        self.assertEqual(effects[6]["params"]["multi_media"][0]["media"], {
+        self.assertEqual(effects[6]["params"]["media"], {
+            "kind": "dice", "emoticon": "🎯"})
+        self.assertEqual(effects[7]["params"]["multi_media"][0]["media"], {
             "kind": "document", "id": 321, "access_hash": "654",
             "file_reference": "ZG9j", "spoiler": False})
 

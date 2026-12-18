@@ -6158,6 +6158,13 @@ void ApplyRpcRequestEffect(Worker *worker, const QJsonObject &effect) {
 		const auto parseMedia = [session](const QJsonObject &media)
 			-> std::optional<MTPInputMedia> {
 			const auto kind = media.value(QStringLiteral("kind")).toString();
+			if (kind == QStringLiteral("dice")) {
+				const auto emoticon = media.value(QStringLiteral("emoticon"));
+				if (!emoticon.isString() || emoticon.toString().isEmpty()) {
+					return std::nullopt;
+				}
+				return MTP_inputMediaDice(MTP_string(emoticon.toString()));
+			}
 			if (kind == QStringLiteral("contact")) {
 				const auto phone = media.value(QStringLiteral("phone_number"));
 				const auto first = media.value(QStringLiteral("first_name"));

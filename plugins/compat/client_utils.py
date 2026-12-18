@@ -371,8 +371,13 @@ def _rpc_media(media):
 	from android_telegram import (
 		_InputMediaDocument, _InputMediaGeoPoint, _InputMediaPhoto,
 		_InputMediaVenue, _InputMediaContact, _InputMediaWebPage,
-		_InputMediaPoll)
+		_InputMediaPoll, _InputMediaDice)
 	from base64 import b64encode
+	if isinstance(media, _InputMediaDice):
+		emoticon = getattr(media, "emoticon", "🎲")
+		if not isinstance(emoticon, str) or not emoticon:
+			raise ValueError("InputMediaDice emoticon must be a non-empty string")
+		return {"kind": "dice", "emoticon": emoticon}
 	if isinstance(media, _InputMediaPoll):
 		return _rpc_input_media_poll(media)
 	if isinstance(media, _InputMediaContact):
