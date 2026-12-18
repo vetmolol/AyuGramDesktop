@@ -9657,6 +9657,12 @@ class _DesktopService(_DesktopApplication):
 
 
 class _DesktopNotification:
+	class BigTextStyle:
+		def __init__(self): self.values = {}
+		def bigText(self, value): self.values["big_text"] = str(value); return self
+		def setBigContentTitle(self, value): self.values["big_title"] = str(value); return self
+		def setSummaryText(self, value): self.values["summary"] = str(value); return self
+
 	class Builder:
 		def __init__(self, *_args): self.values = {}
 		def setContentTitle(self, value): self.values["title"] = str(value); return self
@@ -9671,6 +9677,9 @@ class _DesktopNotification:
 		def setWhen(self, value): self.values["when"] = int(value); return self
 		def setShowWhen(self, value): self.values["show_when"] = bool(value); return self
 		def setOnlyAlertOnce(self, value): self.values["only_alert_once"] = bool(value); return self
+		def setSubText(self, value): self.values["sub_text"] = str(value); return self
+		def setNumber(self, value): self.values["number"] = int(value); return self
+		def setStyle(self, value): self.values["style"] = value; return self
 		def build(self): return _DesktopNotification(self.values)
 	def __init__(self, values=None): self.values = values or {}
 
@@ -9701,6 +9710,9 @@ class _DesktopNotificationManager:
 		self._notifications[int(notification_id)] = notification
 		values = getattr(notification, "values", {})
 		text = values.get("text", "")
+		style = values.get("style")
+		if style is not None:
+			text = getattr(style, "values", {}).get("big_text", text)
 		title = values.get("title")
 		if title:
 			text = f"{title}\n{text}" if text else str(title)
