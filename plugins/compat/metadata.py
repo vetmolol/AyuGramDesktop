@@ -63,6 +63,7 @@ SUPPORTED_PACKAGE_FAMILIES = {
 	"com.google.android.exoplayer2",
 	"androidx.appcompat.widget",
 	"androidx.recyclerview.widget",
+	"de.robv.android.xposed",
 }
 SUPPORTED_ANDROID_CLASSES = {
 	"org.telegram.ui.Adapters.MentionsAdapter",
@@ -114,7 +115,6 @@ UNSUPPORTED_IMPORTS = {
 	"com.exteragram.messenger.plugins.ui": "PluginSettingsActivity opens the native Desktop plugin settings panel; Android activity lifecycle and navigation APIs are unavailable.",
 	"com.exteragram": "ExteraGram APIs outside the bridged plugins package are unavailable.",
 	"dalvik.system": "The Android Dalvik runtime is unavailable on Desktop.",
-	"de.robv.android.xposed": "Native Android Xposed hooks are unavailable on Desktop.",
 	"org.telegram.ui.Adapters": "MentionsAdapter is bridged; other Android Telegram UI adapters remain unavailable.",
 	"org.telegram.ui.ProxyListActivity": "The Android proxy Activity is not hosted on Desktop; use the plugin menu or settings UI instead.",
 }
