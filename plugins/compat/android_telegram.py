@@ -5387,6 +5387,23 @@ class _AndroidContext:
 			return 0
 		os.remove(path)
 		return 1
+
+	def query(self, uri, projection=None, _selection=None, _args=None, _sort=None):
+		uri_text = uri.toString() if callable(getattr(uri, "toString", None)) else str(uri)
+		parsed = urllib.parse.urlsplit(uri_text)
+		if parsed.scheme.lower() != "file" or parsed.netloc not in ("", "localhost"):
+			raise NotImplementedError(
+				"Desktop ContentResolver supports local file URIs only")
+		path = urllib.request.url2pathname(urllib.parse.unquote(parsed.path))
+		if not path or not os.path.isfile(path):
+			return None
+		columns = list(projection or ("_display_name", "_size", "_mime_type"))
+		values = {
+			"_display_name": os.path.basename(path),
+			"_size": os.path.getsize(path),
+			"_mime_type": mimetypes.guess_type(path, strict=False)[0],
+		}
+		return _DesktopCursor(columns, [[values.get(column) for column in columns]])
 	def checkSelfPermission(self, permission): return _DesktopPackageManager.checkPermission(permission, self.getPackageName())
 	def checkCallingOrSelfPermission(self, permission): return self.checkSelfPermission(permission)
 
@@ -12046,6 +12063,50 @@ class _DesktopFileInputStream(_DesktopHttpInputStream):
 		if isinstance(path, _DesktopFile):
 			path = path.path
 		super().__init__(open(os.fspath(path), "rb"))
+
+
+class _DesktopCursor:
+	def __init__(self, columns, rows):
+		self.columns = list(columns)
+		self.rows = list(rows)
+		self.position = -1
+		self.closed = False
+
+	def moveToFirst(self):
+		self.position = 0 if self.rows else -1
+		return bool(self.rows)
+
+	def moveToNext(self):
+		if self.position < len(self.rows):
+			self.position += 1
+		return self.position < len(self.rows)
+
+	def getColumnIndex(self, name):
+		try:
+			return self.columns.index(name)
+		except ValueError:
+			return -1
+
+	def _value(self, index):
+		if self.position < 0 or self.position >= len(self.rows):
+			raise IndexError("Cursor is not positioned on a row")
+		return self.rows[self.position][index]
+
+	def getString(self, index):
+		value = self._value(index)
+		return None if value is None else str(value)
+
+	def getLong(self, index):
+		return int(self._value(index))
+
+	def getCount(self):
+		return len(self.rows)
+
+	def isClosed(self):
+		return self.closed
+
+	def close(self):
+		self.closed = True
 
 
 class _DesktopCompressFormat:
