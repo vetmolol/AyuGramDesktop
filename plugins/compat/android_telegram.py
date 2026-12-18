@@ -11189,8 +11189,24 @@ class _DesktopUri:
 	def parse(cls, value):
 		return cls(value)
 
+	@classmethod
+	def fromFile(cls, file):
+		path = file.getPath() if callable(getattr(file, "getPath", None)) else os.fspath(file)
+		return cls(urllib.parse.urljoin("file:", urllib.request.pathname2url(path)))
+
+	@classmethod
+	def withAppendedPath(cls, base_uri, path_segment):
+		if not isinstance(path_segment, str):
+			raise TypeError("Uri path segment must be a string")
+		base = cls(base_uri)
+		path = base._parsed.path.rstrip("/") + "/" + urllib.parse.quote(path_segment, safe="")
+		return cls(urllib.parse.urlunparse(base._parsed._replace(path=path)))
+
 	def getPath(self):
 		return self._parsed.path
+
+	def getEncodedPath(self):
+		return self._parsed.path or None
 
 	def getScheme(self):
 		return self._parsed.scheme or None
@@ -11198,7 +11214,22 @@ class _DesktopUri:
 	def getAuthority(self):
 		return self._parsed.netloc or None
 
+	def getHost(self):
+		return self._parsed.hostname
+
+	def getPort(self):
+		try:
+			return self._parsed.port
+		except ValueError:
+			return -1
+
+	def getUserInfo(self):
+		return self._parsed.username
+
 	def getQuery(self):
+		return self._parsed.query or None
+
+	def getEncodedQuery(self):
 		return self._parsed.query or None
 
 	def getFragment(self):
@@ -11213,11 +11244,50 @@ class _DesktopUri:
 	def getLastPathSegment(self):
 		return self._parsed.path.rstrip("/").split("/")[-1]
 
+	def getPathSegments(self):
+		return [urllib.parse.unquote(part) for part in self._parsed.path.split("/") if part]
+
 	def getQueryParameter(self, name):
 		return urllib.parse.parse_qs(self._parsed.query).get(name, [None])[0]
 
+	def getQueryParameterNames(self):
+		return set(urllib.parse.parse_qs(self._parsed.query, keep_blank_values=True))
+
+	def isHierarchical(self):
+		return not self._parsed.path.startswith("//")
+
+	def buildUpon(self):
+		return _DesktopUriBuilder(self)
+
 	def __str__(self):
 		return self._value
+
+
+class _DesktopUriBuilder:
+	def __init__(self, uri):
+		self._parts = uri._parsed
+		self._query = urllib.parse.parse_qsl(self._parts.query, keep_blank_values=True)
+
+	def appendQueryParameter(self, name, value):
+		self._query.append((str(name), str(value)))
+		return self
+
+	def appendPath(self, path):
+		self._parts = self._parts._replace(path=(self._parts.path.rstrip("/")
+			+ "/" + urllib.parse.quote(str(path).strip("/"), safe="")))
+		return self
+
+	def clearQuery(self):
+		self._query.clear()
+		return self
+
+	def fragment(self, value):
+		self._parts = self._parts._replace(fragment="" if value is None else str(value))
+		return self
+
+	def build(self):
+		query = urllib.parse.urlencode(self._query, doseq=True)
+		return _DesktopUri(urllib.parse.urlunparse(self._parts._replace(query=query)))
 
 
 class _DesktopMimeTypeMap:
