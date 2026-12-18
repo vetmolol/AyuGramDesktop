@@ -4714,7 +4714,57 @@ class _DesktopPyObject:
 		return str(self.value)
 
 	def callAttr(self, name, *args):
-		return getattr(self.value, str(name))(*args)
+		return _DesktopPyObject(getattr(self.value, str(name))(*_unwrap_pyobjects(args)))
+
+	def call(self, *args):
+		if not callable(self.value):
+			raise TypeError("PyObject value is not callable")
+		return _DesktopPyObject(self.value(*_unwrap_pyobjects(args)))
+
+	def get(self, key):
+		if isinstance(self.value, dict):
+			return _DesktopPyObject(self.value[key])
+		return _DesktopPyObject(self.value[key])
+
+	def asList(self):
+		if self.value is None:
+			return []
+		return list(self.value)
+
+	def asMap(self):
+		if self.value is None:
+			return {}
+		if not hasattr(self.value, "items"):
+			raise TypeError("PyObject value is not a mapping")
+		return dict(self.value)
+
+	def isNone(self):
+		return self.value is None
+
+	def isCallable(self):
+		return callable(self.value)
+
+	def equals(self, other):
+		return self.value == (other.value if isinstance(other, _DesktopPyObject) else other)
+
+	def hashCode(self):
+		return hash(self.value)
+
+	def __getitem__(self, key):
+		return self.get(key)
+
+	def __iter__(self):
+		return iter(self.asList())
+
+	def __len__(self):
+		try:
+			return len(self.value)
+		except TypeError:
+			return 0
+
+
+def _unwrap_pyobjects(values):
+	return tuple(value.value if isinstance(value, _DesktopPyObject) else value for value in values)
 
 
 class _DesktopPyException(Exception):
