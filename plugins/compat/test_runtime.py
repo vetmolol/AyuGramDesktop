@@ -31,6 +31,16 @@ class RuntimeTests(unittest.TestCase):
             inspection = self.runtime.load(source, dependency_requirements=[])
         self.assertEqual(inspection.metadata["id"], "cutemessagesenhanced")
         plugin = self.runtime._plugins["cutemessagesenhanced"][0]
+        root_settings = self.runtime.settings("cutemessagesenhanced")
+        self.assertTrue(any(row.get("key") == "enabled"
+            and row["type"] == "switch" for row in root_settings))
+        main_effects = self.runtime.settings_sub_fragment(
+            "cutemessagesenhanced", [5])
+        self.assertTrue(any(row.get("key") == "emoji_frequency"
+            and row["type"] == "selector" for row in main_effects))
+        self.runtime.set_setting("cutemessagesenhanced", "emoji_frequency",
+            3, settings_path=[5])
+        self.assertEqual(plugin.get_setting("emoji_frequency"), 3)
         plugin.set_setting("enabled", True)
         with collect_effects():
             result = self.runtime.send_message(0, "hello world")
