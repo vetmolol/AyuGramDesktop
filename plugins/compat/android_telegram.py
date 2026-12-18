@@ -7385,6 +7385,13 @@ class _DesktopRLottieDrawable:
 		from elyxcore.assets import Asset, DesktopLottieDrawable
 		if height is None:
 			height = width
+		if isinstance(source, DesktopLottieDrawable):
+			self._drawable = source
+			if auto_repeat:
+				self._drawable.setAutoRepeat(auto_repeat)
+			if callback is not None:
+				self._drawable.setCallback(callback)
+			return
 		path = getattr(source, "path", source)
 		if not isinstance(path, (str, os.PathLike)):
 			raise TypeError("RLottieDrawable expects a Lottie asset path")
@@ -7392,8 +7399,7 @@ class _DesktopRLottieDrawable:
 			# Android resource ids have no desktop file equivalent. Keep the
 			# constructor deterministic and report the unsupported resource.
 			raise FileNotFoundError(os.fspath(path))
-		self._drawable = (source if isinstance(source, DesktopLottieDrawable)
-			else Asset.from_path(path).to_lottie_drawable(int(width), int(height)))
+		self._drawable = Asset.from_path(path).to_lottie_drawable(int(width), int(height))
 		if auto_repeat:
 			self._drawable.setAutoRepeat(auto_repeat)
 		if callback is not None:
