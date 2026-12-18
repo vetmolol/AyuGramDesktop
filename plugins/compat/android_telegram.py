@@ -5188,8 +5188,6 @@ class _AndroidContext:
 		if intent.getAction() == _DesktopIntent.ACTION_SEND:
 			text = intent.getCharSequenceExtra(_DesktopIntent.EXTRA_TEXT)
 			from desktop_effects import emit_effect
-			if isinstance(text, str):
-				emit_effect({"type": "clipboard", "text": text})
 			stream = intent.getParcelableExtra(_DesktopIntent.EXTRA_STREAM)
 			if stream is not None:
 				stream_url = str(stream)
@@ -5203,12 +5201,37 @@ class _AndroidContext:
 				if not stream_url or not os.path.isabs(stream_url):
 					raise ValueError(
 						"ACTION_SEND EXTRA_STREAM must be an absolute local file")
-				emit_effect({
-					"type": "open_file",
-					"path": os.path.normpath(stream_url),
-					"mime_type": intent.getType(),
-					"subject": intent.getStringExtra(_DesktopIntent.EXTRA_SUBJECT),
-				})
+				stream_path = os.path.normpath(stream_url)
+				peer_context = get_peer_context()
+				peer = peer_context.get("dialog_id")
+				if isinstance(peer, int) and not isinstance(peer, bool) and peer:
+					mime_type = intent.getType() or ""
+					media_type = (
+						"photo" if mime_type.startswith("image/") else
+						"video" if mime_type.startswith("video/") else
+						"audio" if mime_type.startswith("audio/") else
+						"document")
+					effect = {
+						"type": "send_media",
+						"peer": peer,
+						"path": stream_path,
+						"media_type": media_type,
+						"caption": text if isinstance(text, str) else "",
+					}
+					account = peer_context.get("_ayu_account")
+					if isinstance(account, int) and not isinstance(account, bool) and account >= 0:
+						effect["account"] = account
+					emit_effect(effect)
+				else:
+					effect = {
+						"type": "open_file",
+						"path": stream_path,
+						"mime_type": intent.getType(),
+						"subject": intent.getStringExtra(_DesktopIntent.EXTRA_SUBJECT),
+					}
+					emit_effect(effect)
+			elif isinstance(text, str):
+				emit_effect({"type": "clipboard", "text": text})
 			if not isinstance(text, str) and stream is None:
 				raise NotImplementedError(
 					"ACTION_SEND requires EXTRA_TEXT or EXTRA_STREAM")
