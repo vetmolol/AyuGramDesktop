@@ -2021,6 +2021,13 @@ class AndroidUtilsTests(unittest.TestCase):
         callback.run("value")
         self.assertEqual(seen, ["value"])
 
+    def test_listener_callbacks_accept_sdk_view_keyword(self):
+        seen = []
+        OnClickListener(seen.append).onClick(_view="view")
+        self.assertEqual(seen, ["view"])
+        self.assertTrue(OnLongClickListener(lambda _view: True).onLongClick(
+            _view="view"))
+
     def test_ui_thread_dispatch_discards_callback_return_value(self):
         with collect_effects() as effects:
             run_on_ui_thread(lambda: object())

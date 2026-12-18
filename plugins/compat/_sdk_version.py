@@ -19,7 +19,8 @@ class SafeModeImporter:
 	I = True
 	E = False
 
-	def c(self):
+	@classmethod
+	def c(cls):
 		"""Keep the SDK initialization guard satisfied in the desktop host."""
 		return None
 

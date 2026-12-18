@@ -142,9 +142,9 @@ class Callback(_Listener):
 
 class OnClickListener(_Listener):
 	"""Python-backed desktop counterpart of View.OnClickListener."""
-	def onClick(self, view):
+	def onClick(self, _view):
 		try:
-			return self.callback(view)
+			return self.callback(_view)
 		except Exception as error:
 			log(f"Error in onClick listener: {error}")
 
@@ -153,11 +153,11 @@ class OnClickListener(_Listener):
 
 class OnLongClickListener(_Listener):
 	"""Python-backed desktop counterpart of View.OnLongClickListener."""
-	def onLongClick(self, view):
+	def onLongClick(self, _view):
 		if self.callback.cancelled:
 			return False
 		try:
-			result = self.callback(view)
+			result = self.callback(_view)
 			return True if result is None else bool(result)
 		except Exception as error:
 			log(f"Error in onLongClick listener: {error}")

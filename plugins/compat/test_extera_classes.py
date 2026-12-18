@@ -19,6 +19,7 @@ class ExteraClassesTests(unittest.TestCase):
 		self.assertEqual(_sdk_version.version, (1, 4, 6, 5))
 		self.assertEqual(_sdk_version.X.BUILD_VERSION, 66999)
 		self.assertIsNone(_sdk_version.Z.c())
+		self.assertIsNone(_sdk_version.SafeModeImporter.c())
 		self.assertTrue(_sdk_version.__start__())
 
 	def test_managed_peer_wraps_python_backed_base_and_calls_parent(self):
