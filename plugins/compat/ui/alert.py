@@ -211,8 +211,24 @@ class AlertDialogBuilder:
 
 	def set_top_animation(self, res_id, size, auto_repeat, background_color,
 			layer_colors=None):
-		raise NotImplementedError(
-			"Android animation resources are unavailable in the Desktop dialog")
+		from android_telegram import _DesktopResources
+		if isinstance(size, bool) or not isinstance(size, int) or size <= 0 or size > 4096:
+			raise ValueError("animation size must be a positive integer up to 4096")
+		if type(auto_repeat) is not bool:
+			raise TypeError("auto_repeat must be a boolean")
+		if isinstance(background_color, bool) or not isinstance(background_color, int):
+			raise TypeError("background_color must be a 32-bit ARGB integer")
+		if not -(1 << 31) <= background_color <= 0xFFFFFFFF:
+			raise ValueError("background_color must be a 32-bit ARGB integer")
+		drawable = _DesktopResources.getDrawable(res_id)
+		if drawable is None:
+			raise ValueError("res_id must identify an Android drawable")
+		from android_views import _image_resource_descriptor
+		self._top_image_data = _image_resource_descriptor(drawable)
+		self._top_background_color = background_color & 0xFFFFFFFF
+		self._top_animation = {"size": size, "auto_repeat": auto_repeat,
+			"layer_colors": layer_colors}
+		return self
 
 	def set_dim_enabled(self, enabled):
 		raise NotImplementedError(
@@ -371,6 +387,7 @@ class AlertDialogBuilder:
 			"message_text_clickable": self.message_text_clickable,
 			"view": view, "view_height": self._view_height,
 			"top_image_data": self._top_image_data,
+			"top_animation": getattr(self, "_top_animation", None),
 			"top_background_color": self._top_background_color})
 		return self
 
