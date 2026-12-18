@@ -31,6 +31,11 @@ def _member_modifiers(owner, name, descriptor=None):
 
 @dataclass(frozen=True)
 class MethodReference:
+	@classmethod
+	def getClass(cls):
+		from android_telegram import _JavaClassReflection
+		return _JavaClassReflection(cls)
+
     owner: type
     name: str
     parameter_types: tuple = ()
@@ -116,6 +121,11 @@ class ConstructorReference:
 
 @dataclass(frozen=True)
 class FieldReference:
+	@classmethod
+	def getClass(cls):
+		from android_telegram import _JavaClassReflection
+		return _JavaClassReflection(cls)
+
     owner: type
     name: str
 
@@ -151,6 +161,11 @@ class FieldReference:
 
 @dataclass(frozen=True)
 class HookHandle:
+	@classmethod
+	def getClass(cls):
+		from android_telegram import _JavaClassReflection
+		return _JavaClassReflection(cls)
+
     owner: type
     name: str
     token: int
@@ -161,6 +176,11 @@ class HookHandle:
 
 class MethodHookParam:
     """The useful, mutable part of Xposed's MethodHookParam contract."""
+
+	@classmethod
+	def getClass(cls):
+		from android_telegram import _JavaClassReflection
+		return _JavaClassReflection(cls)
 
     def __init__(self, method, this_object, args):
         self.method = method
