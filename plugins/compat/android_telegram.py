@@ -5185,9 +5185,16 @@ class _AndroidContext:
 			raise TypeError("Context.startActivity expects an Intent")
 		if options is not None and not isinstance(options, _AndroidBundle):
 			raise TypeError("Context.startActivity options must be a Bundle or None")
+		if intent.getAction() == _DesktopIntent.ACTION_SEND:
+			text = intent.getCharSequenceExtra(_DesktopIntent.EXTRA_TEXT)
+			if not isinstance(text, str):
+				raise ValueError("ACTION_SEND requires EXTRA_TEXT")
+			from desktop_effects import emit_effect
+			emit_effect({"type": "clipboard", "text": text})
+			return None
 		if intent.getAction() != _DesktopIntent.ACTION_VIEW:
 			raise NotImplementedError(
-				"Desktop Context.startActivity supports ACTION_VIEW only")
+				"Desktop Context.startActivity supports ACTION_VIEW and ACTION_SEND")
 		url = intent.getDataString()
 		if not isinstance(url, str) or not url or len(url) > 8192 \
 				or any(ord(character) < 0x20 for character in url):
@@ -11538,6 +11545,7 @@ class _DesktopIntent:
 	ACTION_VIEW = "android.intent.action.VIEW"
 	ACTION_SEND = "android.intent.action.SEND"
 	ACTION_SENDTO = "android.intent.action.SENDTO"
+	EXTRA_TEXT = "android.intent.extra.TEXT"
 
 	def __init__(self, action=None, uri=None):
 		self.action = action
