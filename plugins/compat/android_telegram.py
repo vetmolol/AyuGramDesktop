@@ -8471,6 +8471,18 @@ class _DesktopLocaleUtils:
 		return str(text)
 
 
+class _DesktopAppUtils:
+	@staticmethod
+	def log(message):
+		from android_utils import log
+		return log(str(message))
+
+	@staticmethod
+	def runOnUiThread(runnable):
+		from android_utils import run_on_ui_thread
+		return run_on_ui_thread(runnable)
+
+
 class _DesktopPillList(list):
 	def size(self):
 		return len(self)
@@ -14663,10 +14675,12 @@ def install_modules():
 	exteragram_plugins_ui_components.PluginFileViewer = object
 	exteragram_plugins_ui_components.PluginRequirementsView = object
 	exteragram_plugins_ui_components.RequiredPluginInfo = object
-	exteragram_messenger.ExteraConfig = SimpleNamespace
-	exteragram_utils.AppUtils = object
+	exteragram_messenger.ExteraConfig = SimpleNamespace(
+		pluginsDevMode=False, pluginsSafeMode=False)
+	exteragram_utils.AppUtils = _DesktopAppUtils
 	exteragram_utils.IntentsController = object
-	messenger.BuildVars = SimpleNamespace(DEBUG_VERSION=False, APP_VERSION="Desktop")
+	messenger.BuildVars = SimpleNamespace(DEBUG_VERSION=False, APP_VERSION="Desktop",
+		BUILD_VERSION=70000, BUILD_VERSION_STRING="Desktop")
 	messenger.ImageLoader = _DesktopImageLoader
 	messenger.SvgHelper = object
 	actionbar.AlertDialog = _DesktopDialog
