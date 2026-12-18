@@ -849,6 +849,161 @@ std::optional<MTPInlineButtonType> ParsePluginInlineButtonType(
 	return std::nullopt;
 }
 
+std::optional<MTPChat> ParsePluginChat(const QJsonObject &value) {
+	const auto kind = value.value(QStringLiteral("kind")).toString();
+	const auto toInt32 = [](const QJsonValue &item) -> std::optional<int> {
+		if (!item.isDouble()) return std::nullopt;
+		const auto number = item.toDouble();
+		if (!std::isfinite(number)
+			|| number < std::numeric_limits<std::int32_t>::min()
+			|| number > std::numeric_limits<std::int32_t>::max()
+			|| std::floor(number) != number) {
+			return std::nullopt;
+		}
+		return int(number);
+	};
+	const auto toLong = [](const QJsonValue &item) -> std::optional<qint64> {
+		if (!item.isString()) return std::nullopt;
+		bool valid = false;
+		const auto result = item.toString().toLongLong(&valid);
+		return valid ? std::optional<qint64>(result) : std::nullopt;
+	};
+	const auto id = toLong(value.value(QStringLiteral("id")));
+	if (!id || *id <= 0) return std::nullopt;
+	if (kind == QStringLiteral("chat_empty")) {
+		return MTP_chatEmpty(MTP_long(*id));
+	}
+	if (kind == QStringLiteral("chat_forbidden")) {
+		const auto title = value.value(QStringLiteral("title"));
+		return title.isString()
+			? std::optional<MTPChat>(MTP_chatForbidden(
+				MTP_long(*id), MTP_string(title.toString())))
+			: std::nullopt;
+	}
+	if (kind == QStringLiteral("community_forbidden")) {
+		const auto flags = toInt32(value.value(QStringLiteral("flags")));
+		const auto title = value.value(QStringLiteral("title"));
+		const auto accessHashValue = value.value(QStringLiteral("access_hash"));
+		if (!flags || (*flags & ~8192) || !title.isString()
+			|| (!accessHashValue.isNull() && !accessHashValue.isString())) {
+			return std::nullopt;
+		}
+		const auto accessHash = accessHashValue.isNull()
+			? std::optional<qint64>() : toLong(accessHashValue);
+		if ((*flags & 8192) && !accessHash) return std::nullopt;
+		return MTP_communityForbidden(MTP_flags(static_cast<MTPDcommunityForbidden::Flag>(*flags)), MTP_long(*id),
+			accessHash ? MTP_long(*accessHash) : MTPlong(),
+			MTP_string(title.toString()));
+	}
+	if (kind == QStringLiteral("channel_forbidden")) {
+		const auto flags = toInt32(value.value(QStringLiteral("flags")));
+		const auto accessHash = toLong(value.value(QStringLiteral("access_hash")));
+		const auto title = value.value(QStringLiteral("title"));
+		const auto untilDateValue = value.value(QStringLiteral("until_date"));
+		if (!flags || (*flags & ~67584) || !accessHash || !title.isString()
+			|| (!untilDateValue.isNull() && !untilDateValue.isDouble())) {
+			return std::nullopt;
+		}
+		const auto untilDate = untilDateValue.isNull()
+			? std::optional<int>() : toInt32(untilDateValue);
+		if (((*flags & 65536) && !untilDate)
+			|| (!(*flags & 65536) && untilDate)) {
+			return std::nullopt;
+		}
+		return MTP_channelForbidden(MTP_flags(static_cast<MTPDchannelForbidden::Flag>(*flags)), MTP_long(*id),
+			MTP_long(*accessHash), MTP_string(title.toString()),
+			untilDate ? MTP_int(*untilDate) : MTPint());
+	}
+	const auto flagsValue = value.value(QStringLiteral("flags"));
+	const auto flags = toInt32(flagsValue);
+	const auto title = value.value(QStringLiteral("title"));
+	const auto photoValue = value.value(QStringLiteral("photo"));
+	if (!flags || !title.isString() || !photoValue.isObject()) {
+		return std::nullopt;
+	}
+	const auto photoObject = photoValue.toObject();
+	const auto photoKind = photoObject.value(QStringLiteral("kind")).toString();
+	MTPChatPhoto photo;
+	if (photoKind == QStringLiteral("empty")) {
+		photo = MTP_chatPhotoEmpty();
+	} else if (photoKind == QStringLiteral("photo")) {
+		const auto hasVideo = photoObject.value(QStringLiteral("has_video"));
+		const auto photoId = toLong(photoObject.value(QStringLiteral("photo_id")));
+		const auto thumbValue = photoObject.value(QStringLiteral("stripped_thumb"));
+		const auto dcId = toInt32(photoObject.value(QStringLiteral("dc_id")));
+		if (!hasVideo.isBool() || !photoId || *photoId <= 0
+			|| (!thumbValue.isNull() && !thumbValue.isString()) || !dcId) {
+			return std::nullopt;
+		}
+		auto photoFlags = MTPDchatPhoto::Flags();
+		if (hasVideo.toBool()) photoFlags |= MTPDchatPhoto::Flag::f_has_video;
+		auto thumb = QByteArray();
+		if (thumbValue.isString()) {
+			const auto encoded = thumbValue.toString().toLatin1();
+			thumb = QByteArray::fromBase64(encoded);
+			if (thumb.toBase64() != encoded) return std::nullopt;
+			photoFlags |= MTPDchatPhoto::Flag::f_stripped_thumb;
+		}
+		photo = MTP_chatPhoto(MTP_flags(photoFlags), MTP_long(*photoId),
+			thumbValue.isString() ? MTP_bytes(thumb) : MTPbytes(), MTP_int(*dcId));
+	} else {
+		return std::nullopt;
+	}
+	if (kind == QStringLiteral("chat")) {
+		constexpr auto allowed = (1 << 0) | (1 << 2) | (1 << 5)
+			| (1 << 23) | (1 << 24) | (1 << 25);
+		const auto participants = toInt32(value.value(QStringLiteral("participants_count")));
+		const auto date = toInt32(value.value(QStringLiteral("date")));
+		const auto version = toInt32(value.value(QStringLiteral("version")));
+		if ((*flags & ~allowed) || !participants || *participants < 0 || !date || !version) {
+			return std::nullopt;
+		}
+		return MTP_chat(MTP_flags(static_cast<MTPDchat::Flag>(*flags)), MTP_long(*id),
+			MTP_string(title.toString()), photo, MTP_int(*participants),
+			MTP_int(*date), MTP_int(*version), MTPInputChannel(),
+			MTPChatAdminRights(), MTPChatBannedRights());
+	}
+	if (kind == QStringLiteral("channel")) {
+		const auto flags2 = toInt32(value.value(QStringLiteral("flags2")));
+		const auto accessHashValue = value.value(QStringLiteral("access_hash"));
+		const auto usernameValue = value.value(QStringLiteral("username"));
+		const auto date = toInt32(value.value(QStringLiteral("date")));
+		const auto participantsValue = value.value(QStringLiteral("participants_count"));
+		if (!flags2 || *flags2 != 0 || !date
+			|| ((*flags & (1 << 6))
+				? !usernameValue.isString()
+				: !usernameValue.isNull())
+			|| ((*flags & (1 << 13))
+				? !accessHashValue.isString()
+				: !accessHashValue.isNull())
+			|| ((*flags & (1 << 17))
+				? !participantsValue.isDouble()
+				: !participantsValue.isNull())) {
+			return std::nullopt;
+		}
+		const auto accessHash = accessHashValue.isString()
+			? toLong(accessHashValue) : std::optional<qint64>();
+		const auto participants = participantsValue.isDouble()
+			? toInt32(participantsValue) : std::optional<int>();
+		if ((accessHashValue.isString() && !accessHash)
+			|| (participantsValue.isDouble() && (!participants || *participants < 0))) {
+			return std::nullopt;
+		}
+		return MTP_channel(MTP_flags(static_cast<MTPDchannel::Flag>(*flags)),
+			MTP_long(*id),
+			accessHash ? MTP_long(*accessHash) : MTPlong(),
+			MTP_string(title.toString()),
+			usernameValue.isString() ? MTP_string(usernameValue.toString()) : MTPstring(),
+			photo, MTP_int(*date), MTP_vector<MTPRestrictionReason>(),
+			MTPChatAdminRights(), MTPChatBannedRights(), MTPChatBannedRights(),
+			participants ? MTP_int(*participants) : MTPint(),
+			MTP_vector<MTPUsername>(), MTPRecentStory(), MTPPeerColor(), MTPPeerColor(),
+			MTPEmojiStatus(), MTPint(), MTPint(), MTPlong(), MTPlong(), MTPlong(),
+			MTPlong(), MTPint());
+	}
+	return std::nullopt;
+}
+
 std::optional<MTPPageBlock> ParsePluginPageBlock(
 		const QJsonObject &value,
 		int depth = 0) {
@@ -865,6 +1020,13 @@ std::optional<MTPPageBlock> ParsePluginPageBlock(
 		return int(number);
 	};
 	const auto kind = value.value(QStringLiteral("kind")).toString();
+	if (kind == QStringLiteral("channel")) {
+		const auto chatValue = value.value(QStringLiteral("channel"));
+		if (!chatValue.isObject()) return std::nullopt;
+		const auto chat = ParsePluginChat(chatValue.toObject());
+		return chat ? std::optional<MTPPageBlock>(MTP_pageBlockChannel(*chat))
+			: std::nullopt;
+	}
 	if (kind == QStringLiteral("unsupported")) {
 		return MTP_pageBlockUnsupported();
 	}

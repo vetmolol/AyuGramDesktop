@@ -628,6 +628,51 @@ class ClientUtilsTests(unittest.TestCase):
             "title": "Article", "description": "Summary",
             "photo_id": "913", "author": "Writer", "published_date": 654})
 
+    def test_rich_page_blocks_serialize_chat_and_channel_references(self):
+        from android_telegram import install_modules
+        from client_utils import send_request
+        from unittest.mock import patch
+        install_modules()
+        from org.telegram.tgnet import TLRPC
+
+        request = TLRPC.TL_messages_sendMessage()
+        request.peer = TLRPC.TL_inputPeerUser(55, 987654)
+        request.message = ""
+        request.random_id = 123456
+        request.rich_message = TLRPC.TL_inputRichMessage()
+
+        group_block = TLRPC.TL_pageBlockChannel()
+        group = TLRPC.TL_chatForbidden()
+        group.id = 77
+        group.title = "Private group"
+        group_block.channel = group
+        request.rich_message.blocks.add(group_block)
+
+        channel_block = TLRPC.TL_pageBlockChannel()
+        channel = TLRPC.TL_channel()
+        channel.flags = (1 << 5) | (1 << 13) | (1 << 17)
+        channel.id = 88
+        channel.access_hash = -123
+        channel.title = "Broadcast"
+        channel.photo = TLRPC.TL_chatPhotoEmpty()
+        channel.date = 456
+        channel.participants_count = 901
+        channel_block.channel = channel
+        request.rich_message.blocks.add(channel_block)
+
+        with patch("plugin_settings._plugin", return_value=None):
+            with collect_effects() as effects:
+                send_request(request, lambda _response, _error: None,
+                    account=2)
+        blocks = effects[0]["params"]["rich_message"]["blocks"]
+        self.assertEqual(blocks[0], {"kind": "channel", "channel": {
+            "kind": "chat_forbidden", "id": "77", "title": "Private group"}})
+        self.assertEqual(blocks[1]["channel"], {
+            "kind": "channel", "flags": channel.flags, "flags2": 0,
+            "id": "88", "access_hash": "-123", "title": "Broadcast",
+            "username": None, "photo": {"kind": "empty"}, "date": 456,
+            "participants_count": 901})
+
     def test_set_typing_request_serializes_action_and_topic(self):
         from android_telegram import install_modules
         from client_utils import send_request

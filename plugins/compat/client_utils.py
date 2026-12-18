@@ -400,7 +400,8 @@ def _rpc_rich_message(rich):
 	from android_telegram import (
 		InputUser, _InputDocument, _InputPhoto, _InputRichFile, _InputRichMessageText,
 		_PageBlock, _PageButton, _PageListItem, _PageTableCell, _PageTableRow,
-		_PageRelatedArticle, _KeyboardButtonStyle, _KeyboardInlineButton, _KeyboardInlineButtonRow,
+		_PageRelatedArticle, _ChatObject, _TLChat, _TLChannel, _KeyboardButtonStyle,
+		_KeyboardInlineButton, _KeyboardInlineButtonRow,
 		_ReplyInlineMarkup, _RichButtonStyle, _RichText)
 	if not isinstance(rich, _InputRichMessageText):
 		raise ValueError("rich message must be InputRichMessage, HTML, or Markdown")
@@ -500,6 +501,118 @@ def _rpc_rich_message(rich):
 			return {
 				"text": serialize_text(caption.text) if caption.text is not None else {"kind": "empty"},
 				"credit": serialize_text(caption.credit) if caption.credit is not None else {"kind": "empty"}}
+		def serialize_chat_photo(photo):
+			from android_telegram import _ChatPhoto
+			if not isinstance(photo, _ChatPhoto):
+				raise ValueError("unsupported ChatPhoto constructor")
+			if photo.kind == "empty":
+				return {"kind": "empty"}
+			if photo.kind != "photo" or type(photo.has_video) is not bool:
+				raise ValueError("ChatPhoto fields are invalid")
+			if (isinstance(photo.photo_id, bool) or not isinstance(photo.photo_id, int)
+					or photo.photo_id <= 0 or isinstance(photo.dc_id, bool)
+					or not isinstance(photo.dc_id, int)
+					or not 0 <= photo.dc_id <= 2147483647):
+				raise ValueError("ChatPhoto ID or dc_id is invalid")
+			thumb = photo.stripped_thumb
+			if thumb is not None and not isinstance(thumb, bytes):
+				raise ValueError("ChatPhoto stripped_thumb must be bytes or None")
+			return {"kind": "photo", "has_video": photo.has_video,
+				"photo_id": str(photo.photo_id), "stripped_thumb":
+				b64encode(thumb).decode("ascii") if thumb is not None else None,
+				"dc_id": photo.dc_id}
+		def serialize_chat(chat):
+			if not isinstance(chat, (_ChatObject, _TLChat, _TLChannel)):
+				raise ValueError("PageBlockChannel requires a supported Chat object")
+			kind = chat.kind
+			if kind == "chat_empty":
+				if isinstance(chat.id, bool) or not isinstance(chat.id, int) or chat.id <= 0:
+					raise ValueError("empty chat ID is invalid")
+				return {"kind": kind, "id": str(chat.id)}
+			if kind == "chat_forbidden":
+				if isinstance(chat.id, bool) or not isinstance(chat.id, int) or chat.id <= 0 or not isinstance(chat.title, str):
+					raise ValueError("forbidden chat fields are invalid")
+				return {"kind": kind, "id": str(chat.id), "title": chat.title}
+			if kind == "community_forbidden":
+				if isinstance(chat.id, bool) or not isinstance(chat.id, int) or chat.id <= 0 or not isinstance(chat.title, str):
+					raise ValueError("forbidden community fields are invalid")
+				if type(chat.flags) is not int or chat.flags & ~8192:
+					raise ValueError("forbidden community flags are unsupported")
+				access_hash = None
+				if chat.flags & 8192:
+					if isinstance(chat.access_hash, bool) or not isinstance(chat.access_hash, int):
+						raise ValueError("forbidden community access hash is invalid")
+					access_hash = str(chat.access_hash)
+				return {"kind": kind, "flags": chat.flags,
+					"id": str(chat.id), "access_hash": access_hash, "title": chat.title}
+			if kind == "channel_forbidden":
+				if (type(chat.flags) is not int or chat.flags & ~67584
+						or isinstance(chat.id, bool) or not isinstance(chat.id, int) or chat.id <= 0
+						or isinstance(chat.access_hash, bool) or not isinstance(chat.access_hash, int)
+						or not isinstance(chat.title, str)):
+					raise ValueError("forbidden channel fields are invalid")
+				until_date = chat.until_date if chat.flags & 65536 else None
+				if until_date is not None and (isinstance(until_date, bool)
+						or not isinstance(until_date, int)
+						or not -2147483648 <= until_date <= 2147483647):
+					raise ValueError("forbidden channel until_date is invalid")
+				return {"kind": kind, "flags": chat.flags,
+					"id": str(chat.id), "access_hash": str(chat.access_hash),
+					"title": chat.title, "until_date": until_date}
+			if kind == "chat":
+				mask = sum(1 << bit for bit in (0, 2, 5, 23, 24, 25))
+				if (type(chat.flags) is not int or chat.flags & ~mask
+						or isinstance(chat.id, bool) or not isinstance(chat.id, int) or chat.id <= 0
+						or not isinstance(chat.title, str)):
+					raise ValueError("chat fields or flags are unsupported")
+				if (isinstance(chat.participants_count, bool)
+						or not isinstance(chat.participants_count, int)
+						or not 0 <= chat.participants_count <= 2147483647
+						or isinstance(chat.date, bool) or not isinstance(chat.date, int)
+						or not -2147483648 <= chat.date <= 2147483647
+						or isinstance(chat.version, bool) or not isinstance(chat.version, int)
+						or not -2147483648 <= chat.version <= 2147483647):
+					raise ValueError("chat counts and dates are invalid")
+				return {"kind": kind, "flags": chat.flags, "id": str(chat.id),
+					"title": chat.title, "photo": serialize_chat_photo(chat.photo),
+					"participants_count": chat.participants_count,
+					"date": chat.date, "version": chat.version}
+			if kind == "channel":
+				bool_bits = (0, 2, 5, 7, 8, 11, 12, 19, 20, 21, 22, 23,
+					24, 25, 26, 27, 28, 29, 30)
+				allowed = sum(1 << bit for bit in (*bool_bits, 6, 13, 17))
+				if (type(chat.flags) is not int or chat.flags & ~allowed
+					or type(chat.flags2) is not int or chat.flags2 != 0
+					or isinstance(chat.id, bool)
+						or not isinstance(chat.id, int) or chat.id <= 0
+						or not isinstance(chat.title, str)):
+					raise ValueError("channel fields or optional flags are unsupported")
+				if chat.flags & (1 << 13):
+					if isinstance(chat.access_hash, bool) or not isinstance(chat.access_hash, int):
+						raise ValueError("channel access_hash is invalid")
+				elif chat.access_hash:
+					raise ValueError("channel access_hash requires its flag")
+				if chat.flags & (1 << 6):
+					if not isinstance(chat.username, str):
+						raise ValueError("channel username is invalid")
+				elif chat.username is not None:
+					raise ValueError("channel username requires its flag")
+				if chat.flags & (1 << 17):
+					if (isinstance(chat.participants_count, bool)
+							or not isinstance(chat.participants_count, int)
+							or not 0 <= chat.participants_count <= 2147483647):
+						raise ValueError("channel participant count is invalid")
+				elif chat.participants_count is not None:
+					raise ValueError("channel participant count requires its flag")
+				if (isinstance(chat.date, bool) or not isinstance(chat.date, int)
+						or not -2147483648 <= chat.date <= 2147483647):
+					raise ValueError("channel date is invalid")
+				return {"kind": kind, "flags": chat.flags, "flags2": chat.flags2,
+					"id": str(chat.id), "access_hash": str(chat.access_hash),
+					"title": chat.title, "username": chat.username,
+					"photo": serialize_chat_photo(chat.photo), "date": chat.date,
+					"participants_count": chat.participants_count}
+			raise ValueError("unsupported Chat constructor")
 
 		photos = serialize_media(rich.photos, _InputPhoto, "photos")
 		documents = serialize_media(rich.documents, _InputDocument, "documents")
@@ -529,7 +642,7 @@ def _rpc_rich_message(rich):
 			"thinking", "unsupported", "divider", "anchor", "math",
 			"cover", "details", "blockquote_blocks", "collage", "slideshow",
 			"list", "ordered_list", "table", "audio", "document", "map",
-			"button_row", "embed", "embed_post"}
+			"button_row", "embed", "embed_post", "channel"}
 		allowed_blocks.add("related_articles")
 		block_count = [0]
 		def serialize_block(block, depth=0):
@@ -798,6 +911,8 @@ def _rpc_rich_message(rich):
 						"author": article.author, "published_date": published_date})
 				return {"kind": "related_articles", "title": serialize_text(block.title),
 					"articles": articles}
+			if block.kind == "channel":
+				return {"kind": "channel", "channel": serialize_chat(block.channel)}
 			if block.kind == "photo":
 				photo_id = block.photo_id
 				if (isinstance(photo_id, bool) or not isinstance(photo_id, int)

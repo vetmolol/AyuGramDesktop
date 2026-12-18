@@ -1931,11 +1931,21 @@ class _TLUser(_TLPeerEntity):
 
 
 class _TLChat(_TLPeerEntity):
-	pass
+	def __init__(self, **values):
+		defaults = dict(kind="chat", flags=0, flags2=0, id=0, access_hash=0,
+			title="", username=None, photo=_ChatPhoto("empty"),
+			participants_count=None, date=0, version=0, until_date=None)
+		defaults.update(values)
+		super().__init__(**defaults)
 
 
 class _TLChannel(_TLPeerEntity):
-	pass
+	def __init__(self, **values):
+		defaults = dict(kind="channel", flags=0, flags2=0, id=0, access_hash=0,
+			title="", username=None, photo=_ChatPhoto("empty"),
+			participants_count=None, date=0, version=0, until_date=None)
+		defaults.update(values)
+		super().__init__(**defaults)
 
 
 class MessagesController:
@@ -3062,6 +3072,7 @@ class _PageBlock:
 		self.url = None
 		self.html = None
 		self.poster_photo_id = None
+		self.channel = None
 		self.webpage_id = 0
 		self.author_photo_id = 0
 		self.date = 0
@@ -3111,6 +3122,31 @@ class _PageRelatedArticle:
 		self.photo_id = None
 		self.author = None
 		self.published_date = None
+
+
+class _ChatObject:
+	def __init__(self, kind):
+		self.kind = kind
+		self.flags = 0
+		self.flags2 = 0
+		self.id = 0
+		self.access_hash = 0
+		self.title = ""
+		self.username = None
+		self.photo = _ChatPhoto("empty")
+		self.participants_count = None
+		self.date = 0
+		self.version = 0
+		self.until_date = None
+
+
+class _ChatPhoto:
+	def __init__(self, kind):
+		self.kind = kind
+		self.has_video = False
+		self.photo_id = 0
+		self.stripped_thumb = None
+		self.dc_id = 0
 
 
 class _PageButton:
@@ -11899,6 +11935,7 @@ def install_modules():
 		TL_pageBlockButtonRow=lambda: _PageBlock("button_row"),
 		TL_pageBlockEmbed=lambda: _PageBlock("embed"),
 		TL_pageBlockEmbedPost=lambda: _PageBlock("embed_post"),
+		TL_pageBlockChannel=lambda: _PageBlock("channel"),
 		TL_pageButton=_PageButton,
 		TL_richButtonStyle=_RichButtonStyle,
 		TL_pageListItemText=lambda: _PageListItem("text"),
@@ -11942,6 +11979,12 @@ def install_modules():
 		TL_channelParticipantsContacts=_channel_participants_filter("contacts", True),
 		TL_channelParticipantsMentions=_channel_participants_mentions,
 		TL_inputChannel=InputChannel,
+		TL_chatEmpty=lambda: _ChatObject("chat_empty"),
+		TL_chatForbidden=lambda: _ChatObject("chat_forbidden"),
+		TL_channelForbidden=lambda: _ChatObject("channel_forbidden"),
+		TL_communityForbidden=lambda: _ChatObject("community_forbidden"),
+		TL_chatPhotoEmpty=lambda: _ChatPhoto("empty"),
+		TL_chatPhoto=lambda: _ChatPhoto("photo"),
 		TL_inputPeerSelf=_InputPeerSelf,
 		TL_inputUser=InputUser,
 		TL_inputUserSelf=_InputUserSelf,
