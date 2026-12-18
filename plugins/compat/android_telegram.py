@@ -10286,6 +10286,10 @@ class _DesktopCustomSettingFactory:
 class FileLoader:
 	"""Account-bound file metadata and local-path helpers for plugins."""
 
+	@classmethod
+	def getClass(cls):
+		return _JavaClassReflection(cls)
+
 	_instances = {}
 	_loading = set()
 
@@ -11249,6 +11253,10 @@ class _DesktopPlugin:
 
 
 class AndroidUtilities:
+	@classmethod
+	def getClass(cls):
+		return _JavaClassReflection(cls)
+
 	_callbacks = {}
 	__java_method_signatures__ = {
 		"openForView": {
@@ -14372,7 +14380,8 @@ def install_modules():
 	messenger.DispatchQueue = _DesktopDispatchQueue
 	messenger.Utilities = SimpleNamespace(
 		Callback=_UtilitiesCallback,
-		pluginsQueue=_DesktopPluginsController.pluginsQueue)
+		pluginsQueue=_DesktopPluginsController.pluginsQueue,
+		getClass=lambda: _JavaClassReflection(_UtilitiesCallback))
 	ui.LaunchActivity = LaunchActivity
 	# Telegram exposes ChatActivity as the current chat fragment. AyuGram's
 	# worker bridge supplies a read-only peer fragment with the same portable
