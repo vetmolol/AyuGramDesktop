@@ -5192,9 +5192,19 @@ class _AndroidContext:
 			from desktop_effects import emit_effect
 			emit_effect({"type": "clipboard", "text": text})
 			return None
+		if intent.getAction() == _DesktopIntent.ACTION_SENDTO:
+			url = intent.getDataString()
+			if not isinstance(url, str) or not url:
+				raise ValueError("ACTION_SENDTO requires a URI")
+			parsed = urllib.parse.urlsplit(url)
+			if parsed.scheme.lower() not in {"mailto", "tg"} or not parsed.path:
+				raise ValueError("ACTION_SENDTO URI must use mailto or tg")
+			from desktop_effects import emit_effect
+			emit_effect({"type": "open_url", "url": url})
+			return None
 		if intent.getAction() != _DesktopIntent.ACTION_VIEW:
 			raise NotImplementedError(
-				"Desktop Context.startActivity supports ACTION_VIEW and ACTION_SEND")
+				"Desktop Context.startActivity supports ACTION_VIEW, ACTION_SEND, and ACTION_SENDTO")
 		url = intent.getDataString()
 		if not isinstance(url, str) or not url or len(url) > 8192 \
 				or any(ord(character) < 0x20 for character in url):
