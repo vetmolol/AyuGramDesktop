@@ -6980,9 +6980,21 @@ class _AndroidPaint:
 	FILL = 1
 	STROKE = 2
 	ANTI_ALIAS_FLAG = 1
+	CAP_BUTT = 0
+	CAP_ROUND = 1
+	CAP_SQUARE = 2
+	JOIN_MITER = 0
+	JOIN_ROUND = 1
+	JOIN_BEVEL = 2
+	ALIGN_LEFT = 0
+	ALIGN_CENTER = 1
+	ALIGN_RIGHT = 2
 	def __init__(self, flags=0):
 		self.flags = int(flags); self.color = 0xff000000; self.style = self.FILL
 		self.stroke_width = 1.0; self.text_size = 12.0; self.alpha = 255
+		self.typeface = None; self.stroke_cap = self.CAP_BUTT
+		self.stroke_join = self.JOIN_MITER; self.text_align = self.ALIGN_LEFT
+		self.shader = None
 	def setColor(self, color): self.color = int(color)
 	def getColor(self): return self.color
 	def setStyle(self, style): self.style = style
@@ -6993,6 +7005,16 @@ class _AndroidPaint:
 	def getTextSize(self): return self.text_size
 	def setAlpha(self, alpha): self.alpha = max(0, min(255, int(alpha)))
 	def getAlpha(self): return self.alpha
+	def setTypeface(self, typeface): self.typeface = typeface; return typeface
+	def getTypeface(self): return self.typeface
+	def setStrokeCap(self, cap): self.stroke_cap = cap
+	def getStrokeCap(self): return self.stroke_cap
+	def setStrokeJoin(self, join): self.stroke_join = join
+	def getStrokeJoin(self): return self.stroke_join
+	def setTextAlign(self, align): self.text_align = align
+	def getTextAlign(self): return self.text_align
+	def setShader(self, shader): self.shader = shader; return shader
+	def getShader(self): return self.shader
 
 
 class _AndroidPath:
