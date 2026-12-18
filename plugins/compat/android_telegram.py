@@ -4132,6 +4132,10 @@ class _JavaMapEntry:
 
 
 class _JavaMap(dict):
+	@classmethod
+	def getClass(cls):
+		return _JavaClassReflection(cls)
+
 	_MISSING = object()
 
 	def getOrDefault(self, key, default):
@@ -4431,6 +4435,10 @@ class _AndroidBinder:
 
 
 class _JavaSet(set):
+	@classmethod
+	def getClass(cls):
+		return _JavaClassReflection(cls)
+
 	def add(self, value):
 		if value in self:
 			return False
