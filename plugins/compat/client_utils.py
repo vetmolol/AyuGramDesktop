@@ -396,6 +396,44 @@ def _rpc_media(media):
 		"spoiler": spoiler}
 
 
+def _rpc_rich_message(rich):
+	from android_telegram import _InputRichFile, _InputRichMessageText
+	if not isinstance(rich, _InputRichMessageText):
+		raise ValueError("rich message must be InputRichMessageHTML or Markdown")
+	if not isinstance(rich.text, str):
+		raise ValueError("rich message source must be a string")
+	if type(rich.rtl) is not bool or type(rich.noautolink) is not bool:
+		raise ValueError("rich message options must be booleans")
+	files = []
+	for item in rich.files:
+		if not isinstance(item, _InputRichFile) or item.kind not in ("photo", "document"):
+			raise ValueError("rich message files must be InputRichFilePhoto or Document")
+		placeholder = item.id
+		media = getattr(item, item.kind, None)
+		media_id = getattr(media, "id", None)
+		media_hash = getattr(media, "access_hash", None)
+		file_reference = getattr(media, "file_reference", b"")
+		if (not isinstance(placeholder, str) or not placeholder
+				or isinstance(media_id, bool) or not isinstance(media_id, int)
+				or media_id <= 0 or isinstance(media_hash, bool)
+				or not isinstance(media_hash, int)
+				or not -9223372036854775808 <= media_hash <= 9223372036854775807):
+			raise ValueError("rich message file has an invalid placeholder or input media")
+		if isinstance(file_reference, (bytes, bytearray, memoryview)):
+			file_reference = bytes(file_reference)
+		elif isinstance(file_reference, (list, tuple)) and all(
+				isinstance(value, int) and not isinstance(value, bool)
+				and 0 <= value <= 255 for value in file_reference):
+			file_reference = bytes(file_reference)
+		else:
+			raise ValueError("rich message file_reference must be bytes")
+		files.append({"kind": item.kind, "placeholder": placeholder,
+			"id": media_id, "access_hash": str(media_hash),
+			"file_reference": b64encode(file_reference).decode("ascii")})
+	return {"format": rich.format, "text": rich.text, "rtl": rich.rtl,
+		"noautolink": rich.noautolink, "files": files}
+
+
 def _rpc_entities(values):
 	entities = []
 	for entity in values:
@@ -1223,8 +1261,9 @@ def send_request(request, callback, *, account=None):
 		if isinstance(peer_id, bool) or not isinstance(peer_id, int) or peer_id <= 0:
 			raise ValueError("messages.sendMessage requires a positive peer id")
 		message = getattr(request, "message", None)
-		if not isinstance(message, str) or not message:
-			raise ValueError("messages.sendMessage requires non-empty text")
+		rich_message = getattr(request, "rich_message", None)
+		if not isinstance(message, str) or (not message and rich_message is None):
+			raise ValueError("messages.sendMessage requires text or a rich message")
 		random_id = getattr(request, "random_id", 0)
 		if isinstance(random_id, bool) or not isinstance(random_id, int):
 			raise ValueError("messages.sendMessage random_id must be an integer")
@@ -1234,6 +1273,8 @@ def send_request(request, callback, *, account=None):
 		params = {"peer": {"kind": peer_kind, "id": peer_id,
 			"access_hash": str(getattr(peer, "access_hash", 0))},
 			"message": message, "random_id": str(random_id)}
+		if rich_message is not None:
+			params["rich_message"] = _rpc_rich_message(rich_message)
 		reply_markup = getattr(request, "reply_markup", None)
 		if reply_markup is not None:
 			params["reply_markup"] = _rpc_reply_markup(reply_markup)

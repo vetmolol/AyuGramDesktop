@@ -3026,6 +3026,7 @@ class _SendMessage(TLRequest):
 		self.reply_markup = None
 		self.entities = _MutableVector()
 		self.flags = 0
+		self.rich_message = None
 
 
 class _InputPhoto:

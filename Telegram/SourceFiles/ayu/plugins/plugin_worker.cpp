@@ -4129,7 +4129,9 @@ void ApplyRpcRequestEffect(Worker *worker, const QJsonObject &effect) {
 		const auto randomId = params.value(QStringLiteral("random_id"))
 			.toString().toLongLong(&randomIdValid);
 		if (!peerId || *peerId <= 0 || !hashValid || !message.isString()
-			|| message.toString().isEmpty() || !randomIdValid || !randomId
+			|| (message.toString().isEmpty()
+				&& params.value(QStringLiteral("rich_message")).isUndefined())
+			|| !randomIdValid || !randomId
 			|| (kind != QStringLiteral("user")
 				&& kind != QStringLiteral("chat")
 				&& kind != QStringLiteral("channel"))) {
@@ -4159,6 +4161,76 @@ void ApplyRpcRequestEffect(Worker *worker, const QJsonObject &effect) {
 			Api::ConvertOption::SkipLocal);
 		if (!entities.v.isEmpty()) {
 			sendFlags |= MTPmessages_sendMessage::Flag::f_entities;
+		}
+		auto richMessage = MTPInputRichMessage();
+		const auto richValue = params.value(QStringLiteral("rich_message"));
+		if (!richValue.isUndefined()) {
+			const auto rich = richValue.toObject();
+			const auto richFormat = rich.value(QStringLiteral("format")).toString();
+			const auto richText = rich.value(QStringLiteral("text"));
+			const auto rtl = rich.value(QStringLiteral("rtl"));
+			const auto noautolink = rich.value(QStringLiteral("noautolink"));
+			const auto richFiles = rich.value(QStringLiteral("files"));
+			if ((richFormat != QStringLiteral("html")
+					&& richFormat != QStringLiteral("markdown"))
+				|| !richText.isString() || !rtl.isBool() || !noautolink.isBool()
+				|| !richFiles.isArray()) {
+				complete({}, QStringLiteral("RICH_MESSAGE_PARAMS_INVALID"));
+				return;
+			}
+		auto files = QVector<MTPInputRichFile>();
+			for (const auto &fileValue : richFiles.toArray()) {
+				const auto file = fileValue.toObject();
+				const auto fileKind = file.value(QStringLiteral("kind")).toString();
+				const auto placeholder = file.value(QStringLiteral("placeholder"));
+				const auto fileId = SafeJsonInteger(file.value(QStringLiteral("id")));
+				bool fileHashValid = false;
+				const auto fileHash = file.value(QStringLiteral("access_hash"))
+					.toString().toLongLong(&fileHashValid);
+				const auto referenceValue = file.value(QStringLiteral("file_reference"));
+				if ((fileKind != QStringLiteral("photo")
+						&& fileKind != QStringLiteral("document"))
+					|| !placeholder.isString() || placeholder.toString().isEmpty()
+					|| !fileId || *fileId <= 0 || !fileHashValid
+					|| !referenceValue.isString()) {
+					complete({}, QStringLiteral("RICH_MESSAGE_FILE_INVALID"));
+					return;
+				}
+				const auto reference = QByteArray::fromBase64(
+					referenceValue.toString().toLatin1(),
+					QByteArray::AbortOnBase64DecodingErrors);
+				if (reference.isNull() && !referenceValue.toString().isEmpty()) {
+					complete({}, QStringLiteral("RICH_MESSAGE_FILE_INVALID"));
+					return;
+				}
+				if (fileKind == QStringLiteral("photo")) {
+					files.push_back(MTP_inputRichFilePhoto(
+						MTP_string(placeholder.toString()), MTP_inputPhoto(
+							MTP_long(*fileId), MTP_long(fileHash), MTP_bytes(reference))));
+				} else {
+					files.push_back(MTP_inputRichFileDocument(
+						MTP_string(placeholder.toString()), MTP_inputDocument(
+							MTP_long(*fileId), MTP_long(fileHash), MTP_bytes(reference))));
+				}
+			}
+			if (richFormat == QStringLiteral("html")) {
+				using RichFlag = MTPDinputRichMessageHTML::Flag;
+				auto richFlags = MTPDinputRichMessageHTML::Flags();
+				if (rtl.toBool()) richFlags |= RichFlag::f_rtl;
+				if (noautolink.toBool()) richFlags |= RichFlag::f_noautolink;
+				if (!files.isEmpty()) richFlags |= RichFlag::f_files;
+				richMessage = MTP_inputRichMessageHTML(MTP_flags(richFlags),
+					MTP_string(richText.toString()), MTP_vector<MTPInputRichFile>(files));
+			} else {
+				using RichFlag = MTPDinputRichMessageMarkdown::Flag;
+				auto richFlags = MTPDinputRichMessageMarkdown::Flags();
+				if (rtl.toBool()) richFlags |= RichFlag::f_rtl;
+				if (noautolink.toBool()) richFlags |= RichFlag::f_noautolink;
+				if (!files.isEmpty()) richFlags |= RichFlag::f_files;
+				richMessage = MTP_inputRichMessageMarkdown(MTP_flags(richFlags),
+					MTP_string(richText.toString()), MTP_vector<MTPInputRichFile>(files));
+			}
+			sendFlags |= MTPmessages_sendMessage::Flag::f_rich_message;
 		}
 		const auto markupValue = params.value(QStringLiteral("reply_markup"));
 		auto replyMarkup = parseReplyMarkup(markupValue);
@@ -4195,7 +4267,7 @@ void ApplyRpcRequestEffect(Worker *worker, const QJsonObject &effect) {
 			entities,
 			MTP_int(0), MTP_int(0), MTP_inputPeerEmpty(),
 			MTPInputQuickReplyShortcut(), MTP_long(0), MTP_long(0),
-			MTPSuggestedPost(), MTPInputRichMessage()
+			MTPSuggestedPost(), richMessage
 		)).done([complete, session](const MTPUpdates &result) {
 			session->api().applyUpdates(result);
 			mtpBuffer serialized;
