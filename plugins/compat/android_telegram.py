@@ -10880,10 +10880,30 @@ class _DesktopPluginRequirementsView:
 	def __init__(self, context=None, *args):
 		self.context = context
 		self.requirements = []
+		self.visibility = True
 
 	def setRequirements(self, requirements):
 		self.requirements = list(requirements or [])
+		self.visibility = bool(self.requirements)
 		return self
+
+	@staticmethod
+	def requirementName(requirement):
+		value = str(requirement).strip()
+		match = re.match(r"[A-Za-z0-9][A-Za-z0-9._-]*", value)
+		if not match:
+			return value
+		name = match.group(0)
+		extra = re.match(r"\[[A-Za-z0-9,._\\s-]*\]", value[len(name):])
+		return name + (extra.group(0) if extra else "")
+
+	@staticmethod
+	def requirementUrl(requirement):
+		value = str(requirement).strip()
+		if "://" in value:
+			return None
+		name = re.match(r"[A-Za-z0-9][A-Za-z0-9._-]*", value)
+		return f"https://pypi.org/project/{name.group(0)}/" if name else None
 
 
 class _DesktopPluginCellDelegate:
