@@ -99,6 +99,54 @@ class ClientUtilsTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "progress"):
             send_request(request, lambda _response, _error: None, account=2)
 
+    def test_set_typing_request_serializes_text_draft_action(self):
+        from android_telegram import install_modules
+        from client_utils import send_request
+        from unittest.mock import patch
+        install_modules()
+        from org.telegram.tgnet import TLRPC
+
+        request = TLRPC.TL_messages_setTyping()
+        request.peer = TLRPC.TL_inputPeerChannel(77, 123456)
+        action = TLRPC.TL_sendMessageTextDraftAction()
+        action.can_stop = True
+        action.keep_on_stop = False
+        action.random_id = 987654321
+        action.text = TLRPC.TL_textWithEntities()
+        action.text.text = "draft"
+        action.text.entities.add(TLRPC.TL_messageEntityItalic(0, 5))
+        request.action = action
+        with patch("plugin_settings._plugin", return_value=None):
+            with collect_effects() as effects:
+                send_request(request, lambda _response, _error: None,
+                    account=2)
+        self.assertEqual(effects[0]["params"]["action"], "text_draft")
+        self.assertEqual(effects[0]["params"]["random_id"], "987654321")
+        self.assertEqual(effects[0]["params"]["text"], "draft")
+        self.assertEqual(effects[0]["params"]["entities"], [{
+            "type": "italic", "offset": 0, "length": 5}])
+        self.assertTrue(effects[0]["params"]["can_stop"])
+        self.assertFalse(effects[0]["params"]["keep_on_stop"])
+
+    def test_set_typing_request_serializes_stop_draft_action(self):
+        from android_telegram import install_modules
+        from client_utils import send_request
+        from unittest.mock import patch
+        install_modules()
+        from org.telegram.tgnet import TLRPC
+
+        request = TLRPC.TL_messages_setTyping()
+        request.peer = TLRPC.TL_inputPeerUser(55, 987654)
+        action = TLRPC.TL_sendMessageStopDraftAction()
+        action.random_id = 123456
+        request.action = action
+        with patch("plugin_settings._plugin", return_value=None):
+            with collect_effects() as effects:
+                send_request(request, lambda _response, _error: None,
+                    account=2)
+        self.assertEqual(effects[0]["params"]["action"], "stop_draft")
+        self.assertEqual(effects[0]["params"]["random_id"], "123456")
+
     def test_edit_message_request_serializes_peer_text_and_entities(self):
         from android_telegram import install_modules
         from client_utils import send_request

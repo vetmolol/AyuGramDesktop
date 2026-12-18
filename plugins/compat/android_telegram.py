@@ -2982,6 +2982,16 @@ class _SendMessageAction:
 	def __init__(self, kind, progress=0):
 		self.kind = kind
 		self.progress = int(progress)
+		self.can_stop = False
+		self.keep_on_stop = False
+		self.random_id = 0
+		self.text = None
+
+
+class _TextWithEntities:
+	def __init__(self):
+		self.text = ""
+		self.entities = _MutableVector()
 
 
 class _SendMessage(TLRequest):
@@ -11665,6 +11675,9 @@ def install_modules():
 		TL_sendMessageUploadRoundAction=lambda progress=0: _SendMessageAction("upload_round", progress),
 		TL_sendMessageHistoryImportAction=lambda progress=0: _SendMessageAction("history_import", progress),
 		TL_sendMessageChooseStickerAction=lambda: _SendMessageAction("choose_sticker"),
+		TL_sendMessageTextDraftAction=lambda: _SendMessageAction("text_draft"),
+		TL_sendMessageStopDraftAction=lambda: _SendMessageAction("stop_draft"),
+		TL_textWithEntities=_TextWithEntities,
 		TL_messages_sendMedia=_SendMedia,
 		TL_messages_sendMultiMedia=_SendMultiMedia,
 		TL_inputPhoto=_InputPhoto,

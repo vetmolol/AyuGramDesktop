@@ -2597,7 +2597,9 @@ void ApplyRpcRequestEffect(Worker *worker, const QJsonObject &effect) {
 				&& actionKind != QStringLiteral("record_round")
 				&& actionKind != QStringLiteral("upload_round")
 				&& actionKind != QStringLiteral("history_import")
-				&& actionKind != QStringLiteral("choose_sticker"))) {
+				&& actionKind != QStringLiteral("choose_sticker")
+				&& actionKind != QStringLiteral("text_draft")
+				&& actionKind != QStringLiteral("stop_draft"))) {
 			complete({}, QStringLiteral("SET_TYPING_PARAMS_INVALID"));
 			return;
 		}
@@ -2611,7 +2613,7 @@ void ApplyRpcRequestEffect(Worker *worker, const QJsonObject &effect) {
 			flags |= MTPmessages_SetTyping::Flag::f_top_msg_id;
 		}
 		const auto progressValueMtp = MTP_int(int(*progress));
-		const auto action = [&]() -> MTPsendMessageAction {
+		const auto action = [&]() -> std::optional<MTPsendMessageAction> {
 			if (actionKind == QStringLiteral("typing")) {
 				return MTP_sendMessageTypingAction();
 			} else if (actionKind == QStringLiteral("cancel")) {
@@ -2642,11 +2644,52 @@ void ApplyRpcRequestEffect(Worker *worker, const QJsonObject &effect) {
 				return MTP_sendMessageUploadRoundAction(progressValueMtp);
 			} else if (actionKind == QStringLiteral("history_import")) {
 				return MTP_sendMessageHistoryImportAction(progressValueMtp);
+			} else if (actionKind == QStringLiteral("text_draft")) {
+				const auto textValue = params.value(QStringLiteral("text"));
+				const auto entityValues = params.value(QStringLiteral("entities"));
+				const auto canStop = params.value(QStringLiteral("can_stop"));
+				const auto keepOnStop = params.value(QStringLiteral("keep_on_stop"));
+				bool randomIdValid = false;
+				const auto randomId = params.value(QStringLiteral("random_id"))
+					.toString().toLongLong(&randomIdValid);
+				if (!textValue.isString() || !entityValues.isArray()
+					|| !canStop.isBool() || !keepOnStop.isBool()
+					|| !randomIdValid) {
+					return std::nullopt;
+				}
+				TextWithTags draftText;
+				draftText.text = textValue.toString();
+				if (!AppendTextEntities(draftText, entityValues.toArray())) {
+					return std::nullopt;
+				}
+				auto flags = MTPDsendMessageTextDraftAction::Flags();
+				if (canStop.toBool()) {
+					flags |= MTPDsendMessageTextDraftAction::Flag::f_can_stop;
+				}
+				if (keepOnStop.toBool()) {
+					flags |= MTPDsendMessageTextDraftAction::Flag::f_keep_on_stop;
+				}
+				const auto entities = Api::EntitiesToMTP(session,
+					TextUtilities::ConvertTextTagsToEntities(draftText.tags),
+					Api::ConvertOption::SkipLocal);
+				return MTP_sendMessageTextDraftAction(
+					MTP_flags(flags), MTP_long(randomId),
+					MTP_textWithEntities(MTP_string(draftText.text), entities));
+			} else if (actionKind == QStringLiteral("stop_draft")) {
+				bool randomIdValid = false;
+				const auto randomId = params.value(QStringLiteral("random_id"))
+					.toString().toLongLong(&randomIdValid);
+				if (!randomIdValid) return std::nullopt;
+				return MTP_sendMessageStopDraftAction(MTP_long(randomId));
 			}
 			return MTP_sendMessageChooseStickerAction();
 		}();
+		if (!action) {
+			complete({}, QStringLiteral("SET_TYPING_ACTION_PARAMS_INVALID"));
+			return;
+		}
 		session->api().request(MTPmessages_SetTyping(
-			MTP_flags(flags), peerInput, MTP_int(int(*topicId)), action
+			MTP_flags(flags), peerInput, MTP_int(int(*topicId)), *action
 		)).done([complete](const MTPBool &result) {
 			mtpBuffer serialized;
 			result.write(serialized);
