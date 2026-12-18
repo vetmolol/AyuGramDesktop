@@ -4698,6 +4698,30 @@ class _JavaObject:
 	def getClass(self):
 		return _JavaClassReflection(type(self))
 
+
+class _DesktopPyObject:
+	def __init__(self, value=None):
+		self.value = value
+
+	@classmethod
+	def getClass(cls):
+		return _JavaClassReflection(cls)
+
+	def toJava(self, _type=None):
+		return self.value
+
+	def toString(self):
+		return str(self.value)
+
+	def callAttr(self, name, *args):
+		return getattr(self.value, str(name))(*args)
+
+
+class _DesktopPyException(Exception):
+	@classmethod
+	def getClass(cls):
+		return _JavaClassReflection(cls)
+
 	def equals(self, other):
 		return self is other
 
@@ -15191,6 +15215,12 @@ def install_modules():
 	android_content.SharedPreferences = _DesktopSharedPreferences
 	android_content.Intent = _DesktopIntent
 	com = package("com")
+	chaquo = package("com.chaquo")
+	chaquo_python = package("com.chaquo.python")
+	com.chaquo = chaquo
+	chaquo.python = chaquo_python
+	chaquo_python.PyObject = _DesktopPyObject
+	chaquo_python.PyException = _DesktopPyException
 	exteragram = package("com.exteragram")
 	exteragram_hook = package("com.exteragram.hook")
 	exteragram_messenger = package("com.exteragram.messenger")
@@ -15410,7 +15440,8 @@ def install_modules():
 		"androidx.media3.exoplayer", "com.google", "com.google.android",
 		"com.google.android.exoplayer2", "androidx.fragment", "androidx.fragment.app",
 		"androidx.appcompat", "androidx.appcompat.app",
-		"android.net", "android.net.nsd", "com", "com.exteragram", "com.exteragram.messenger",
+		"android.net", "android.net.nsd", "com", "com.chaquo", "com.chaquo.python",
+		"com.exteragram", "com.exteragram.messenger",
 		"com.exteragram.hook", "com.exteragram.messenger.plugins",
 		"com.exteragram.messenger.plugins.hooks", "com.exteragram.messenger.plugins.pip",
 		"com.exteragram.messenger.plugins.utils", "com.exteragram.messenger.plugins.xposed",
