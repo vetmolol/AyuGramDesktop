@@ -6668,6 +6668,15 @@ class _DesktopContextCompat:
 		return resources.getColor(resource_id)
 
 
+class _DesktopFileProvider:
+	@staticmethod
+	def getUriForFile(_context, _authority, file):
+		path = file.getPath() if callable(getattr(file, "getPath", None)) else os.fspath(file)
+		if not os.path.isfile(path):
+			raise ValueError("FileProvider requires an existing regular file")
+		return _DesktopUri.fromFile(path)
+
+
 class _DesktopLocaleController:
 	isRTL = False
 
@@ -13307,6 +13316,7 @@ def install_modules():
 	google_exoplayer2_mediacodec.MediaCodecInfo = _DesktopExoPlayerCodecInfo
 	google_exoplayer2.DefaultRenderersFactory = _DesktopDefaultRenderersFactory
 	androidx_core_content.ContextCompat = _DesktopContextCompat
+	androidx_core_content.FileProvider = _DesktopFileProvider
 	android_widget.Button = Button
 	android_widget.CheckBox = CheckBox
 	android_widget.CompoundButton = CompoundButton

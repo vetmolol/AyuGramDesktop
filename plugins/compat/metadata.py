@@ -32,6 +32,7 @@ SUPPORTED_ANDROID_SYMBOLS = {
 	"android.media": {"MediaCodecList", "MediaCodec", "MediaFormat", "MediaCodecInfo", "MediaPlayer", "MediaMetadataRetriever"},
 	"android.content": {"ClipData", "Context", "Intent"},
 	"android.content.res": {"ColorStateList"},
+	"androidx.core.content": {"FileProvider"},
 	"android.view": {"View", "Gravity", "MotionEvent"},
 	"androidx.core.widget": {"NestedScrollView"},
 	"com.exteragram.messenger.api.dto": {"BadgeDTO"},
