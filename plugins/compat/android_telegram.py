@@ -2998,6 +2998,27 @@ class _InputRichMessageText:
 		self.rtl = False
 		self.noautolink = False
 		self.files = _MutableVector()
+		self.blocks = _MutableVector()
+		self.photos = _MutableVector()
+		self.documents = _MutableVector()
+		self.users = _MutableVector()
+
+
+class _RichText:
+	def __init__(self, kind):
+		self.kind = kind
+		self.text = "" if kind == "plain" else None
+		self.url = ""
+		self.email = ""
+		self.webpage_id = 0
+		self.texts = _MutableVector()
+
+
+class _PageBlock:
+	def __init__(self, kind):
+		self.kind = kind
+		self.text = None
+		self.language = ""
 
 
 class _InputRichFile:
@@ -11701,8 +11722,30 @@ def install_modules():
 		TL_sendMessageStopDraftAction=lambda: _SendMessageAction("stop_draft"),
 		TL_inputRichMessageHTML=lambda: _InputRichMessageText("html"),
 		TL_inputRichMessageMarkdown=lambda: _InputRichMessageText("markdown"),
+		TL_inputRichMessage=lambda: _InputRichMessageText("blocks"),
 		TL_inputRichFilePhoto=lambda: _InputRichFile("photo"),
 		TL_inputRichFileDocument=lambda: _InputRichFile("document"),
+		TL_textEmpty=lambda: _RichText("empty"),
+		TL_textPlain=lambda: _RichText("plain"),
+		TL_textBold=lambda: _RichText("bold"),
+		TL_textItalic=lambda: _RichText("italic"),
+		TL_textUnderline=lambda: _RichText("underline"),
+		TL_textStrike=lambda: _RichText("strike"),
+		TL_textFixed=lambda: _RichText("fixed"),
+		TL_textUrl=lambda: _RichText("url"),
+		TL_textEmail=lambda: _RichText("email"),
+		TL_textConcat=lambda: _RichText("concat"),
+		TL_textSubscript=lambda: _RichText("subscript"),
+		TL_textSuperscript=lambda: _RichText("superscript"),
+		TL_textMarked=lambda: _RichText("marked"),
+		TL_textSpoiler=lambda: _RichText("spoiler"),
+		TL_pageBlockParagraph=lambda: _PageBlock("paragraph"),
+		TL_pageBlockTitle=lambda: _PageBlock("title"),
+		TL_pageBlockSubtitle=lambda: _PageBlock("subtitle"),
+		TL_pageBlockHeader=lambda: _PageBlock("header"),
+		TL_pageBlockSubheader=lambda: _PageBlock("subheader"),
+		TL_pageBlockPreformatted=lambda: _PageBlock("preformatted"),
+		TL_pageBlockFooter=lambda: _PageBlock("footer"),
 		TL_textWithEntities=_TextWithEntities,
 		TL_messages_sendMedia=_SendMedia,
 		TL_messages_sendMultiMedia=_SendMultiMedia,

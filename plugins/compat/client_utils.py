@@ -397,13 +397,67 @@ def _rpc_media(media):
 
 
 def _rpc_rich_message(rich):
-	from android_telegram import _InputRichFile, _InputRichMessageText
+	from android_telegram import _InputRichFile, _InputRichMessageText, _PageBlock, _RichText
 	if not isinstance(rich, _InputRichMessageText):
-		raise ValueError("rich message must be InputRichMessageHTML or Markdown")
-	if not isinstance(rich.text, str):
-		raise ValueError("rich message source must be a string")
+		raise ValueError("rich message must be InputRichMessage, HTML, or Markdown")
 	if type(rich.rtl) is not bool or type(rich.noautolink) is not bool:
 		raise ValueError("rich message options must be booleans")
+	if rich.format == "blocks":
+		if len(rich.files) or len(rich.photos) or len(rich.documents) or len(rich.users):
+			raise ValueError("InputRichMessage block media and user references are unsupported")
+		def serialize_text(value, depth=0):
+			if depth > 32 or not isinstance(value, _RichText):
+				raise ValueError("rich text tree is invalid or too deep")
+			if value.kind == "empty":
+				return {"kind": "empty"}
+			if value.kind == "plain":
+				if not isinstance(value.text, str):
+					raise ValueError("plain rich text must be a string")
+				return {"kind": "plain", "text": value.text}
+			if value.kind == "concat":
+				if len(value.texts) > 1000:
+					raise ValueError("rich text concat contains too many parts")
+				return {"kind": "concat", "texts": [
+					serialize_text(child, depth + 1) for child in value.texts]}
+			if value.kind in {"bold", "italic", "underline", "strike", "fixed",
+					"subscript", "superscript", "marked", "spoiler"}:
+				return {"kind": value.kind,
+					"text": serialize_text(value.text, depth + 1)}
+			if value.kind == "url":
+				webpage_id = value.webpage_id
+				if (not isinstance(value.url, str)
+						or isinstance(webpage_id, bool)
+						or not isinstance(webpage_id, int)
+						or not -9223372036854775808 <= webpage_id <= 9223372036854775807):
+					raise ValueError("rich URL target must be a string")
+				return {"kind": "url", "url": value.url,
+					"webpage_id": str(webpage_id),
+					"text": serialize_text(value.text, depth + 1)}
+			if value.kind == "email":
+				if not isinstance(value.email, str):
+					raise ValueError("rich email target must be a string")
+				return {"kind": "email", "email": value.email,
+					"text": serialize_text(value.text, depth + 1)}
+			raise ValueError("unsupported RichText constructor")
+
+		blocks = []
+		if len(rich.blocks) > 500:
+			raise ValueError("rich message has too many blocks")
+		allowed_blocks = {"paragraph", "title", "subtitle", "header",
+			"subheader", "preformatted", "footer"}
+		for block in rich.blocks:
+			if not isinstance(block, _PageBlock) or block.kind not in allowed_blocks:
+				raise ValueError("unsupported PageBlock constructor")
+			part = {"kind": block.kind, "text": serialize_text(block.text)}
+			if block.kind == "preformatted":
+				if not isinstance(block.language, str):
+					raise ValueError("preformatted block language must be a string")
+				part["language"] = block.language
+			blocks.append(part)
+		return {"format": "blocks", "blocks": blocks, "rtl": rich.rtl,
+			"noautolink": rich.noautolink, "files": []}
+	if not isinstance(rich.text, str):
+		raise ValueError("rich message source must be a string")
 	files = []
 	for item in rich.files:
 		if not isinstance(item, _InputRichFile) or item.kind not in ("photo", "document"):
@@ -833,12 +887,8 @@ def send_request(request, callback, *, account=None):
 				raise ValueError("stop draft random_id must be a signed 64-bit integer")
 			params["random_id"] = str(random_id)
 		elif action_kind == "rich_draft":
-			from android_telegram import _InputRichFile
 			rich = getattr(action, "rich_message", None)
-			format_name = getattr(rich, "format", None)
-			rich_text = getattr(rich, "text", None)
-			if format_name not in ("html", "markdown") or not isinstance(rich_text, str):
-				raise ValueError("rich draft requires InputRichMessageHTML or Markdown")
+			payload = _rpc_rich_message(rich)
 			can_stop = getattr(action, "can_stop", False)
 			keep_on_stop = getattr(action, "keep_on_stop", False)
 			random_id = getattr(action, "random_id", 0)
@@ -847,41 +897,14 @@ def send_request(request, callback, *, account=None):
 			if (isinstance(random_id, bool) or not isinstance(random_id, int)
 					or not -9223372036854775808 <= random_id <= 9223372036854775807):
 				raise ValueError("rich draft random_id must be a signed 64-bit integer")
-			rtl = getattr(rich, "rtl", False)
-			noautolink = getattr(rich, "noautolink", False)
-			if type(rtl) is not bool or type(noautolink) is not bool:
-				raise ValueError("rich draft options must be booleans")
-			files = []
-			for item in getattr(rich, "files", ()):
-				if not isinstance(item, _InputRichFile):
-					raise ValueError("rich draft files must be InputRichFilePhoto or Document")
-				placeholder = getattr(item, "id", None)
-				media = getattr(item, item.kind, None)
-				media_id = getattr(media, "id", None)
-				media_hash = getattr(media, "access_hash", None)
-				file_reference = getattr(media, "file_reference", b"")
-				if (item.kind not in ("photo", "document")
-						or not isinstance(placeholder, str) or not placeholder
-						or isinstance(media_id, bool) or not isinstance(media_id, int)
-						or media_id <= 0 or isinstance(media_hash, bool)
-						or not isinstance(media_hash, int)
-						or not -9223372036854775808 <= media_hash <= 9223372036854775807):
-					raise ValueError("rich draft file has an invalid placeholder or input media")
-				if isinstance(file_reference, (bytes, bytearray, memoryview)):
-					file_reference = bytes(file_reference)
-				elif isinstance(file_reference, (list, tuple)) and all(
-						isinstance(value, int) and not isinstance(value, bool)
-						and 0 <= value <= 255 for value in file_reference):
-					file_reference = bytes(file_reference)
-				else:
-					raise ValueError("rich draft file_reference must be bytes")
-				files.append({"kind": item.kind, "placeholder": placeholder,
-					"id": media_id, "access_hash": str(media_hash),
-					"file_reference": b64encode(file_reference).decode("ascii")})
 			params.update({"can_stop": can_stop, "keep_on_stop": keep_on_stop,
-				"random_id": str(random_id), "rich_format": format_name,
-				"rich_text": rich_text, "rtl": rtl, "noautolink": noautolink,
-				"files": files})
+				"random_id": str(random_id), "rich_format": payload["format"],
+				"rtl": payload["rtl"], "noautolink": payload["noautolink"],
+				"files": payload["files"]})
+			if "text" in payload:
+				params["rich_text"] = payload["text"]
+			if "blocks" in payload:
+				params["rich_blocks"] = payload["blocks"]
 		if top_msg_id:
 			params["top_msg_id"] = top_msg_id
 	elif request.method == "channels.getMessages":

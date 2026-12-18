@@ -659,6 +659,76 @@ bool AppendTextEntities(TextWithTags &text, const QJsonArray &entities) {
 	return true;
 }
 
+std::optional<MTPRichText> ParsePluginRichText(const QJsonObject &value, int depth = 0) {
+	if (depth > 32) return std::nullopt;
+	const auto kind = value.value(QStringLiteral("kind")).toString();
+	if (kind == QStringLiteral("empty")) return MTP_textEmpty();
+	if (kind == QStringLiteral("plain")) {
+		const auto text = value.value(QStringLiteral("text"));
+		return text.isString()
+			? std::optional<MTPRichText>(MTP_textPlain(MTP_string(text.toString())))
+			: std::nullopt;
+	}
+	const auto childValue = value.value(QStringLiteral("text")).toObject();
+	const auto child = ParsePluginRichText(childValue, depth + 1);
+	if (kind == QStringLiteral("concat")) {
+		const auto values = value.value(QStringLiteral("texts"));
+		if (!values.isArray() || values.toArray().size() > 1000) return std::nullopt;
+		auto children = QVector<MTPRichText>();
+		for (const auto &item : values.toArray()) {
+			if (!item.isObject()) return std::nullopt;
+			const auto parsed = ParsePluginRichText(item.toObject(), depth + 1);
+			if (!parsed) return std::nullopt;
+			children.push_back(*parsed);
+		}
+		return MTP_textConcat(MTP_vector<MTPRichText>(std::move(children)));
+	}
+	if (!child) return std::nullopt;
+	if (kind == QStringLiteral("bold")) return MTP_textBold(*child);
+	if (kind == QStringLiteral("italic")) return MTP_textItalic(*child);
+	if (kind == QStringLiteral("underline")) return MTP_textUnderline(*child);
+	if (kind == QStringLiteral("strike")) return MTP_textStrike(*child);
+	if (kind == QStringLiteral("fixed")) return MTP_textFixed(*child);
+	if (kind == QStringLiteral("subscript")) return MTP_textSubscript(*child);
+	if (kind == QStringLiteral("superscript")) return MTP_textSuperscript(*child);
+	if (kind == QStringLiteral("marked")) return MTP_textMarked(*child);
+	if (kind == QStringLiteral("spoiler")) return MTP_textSpoiler(*child);
+	if (kind == QStringLiteral("url")) {
+		const auto url = value.value(QStringLiteral("url"));
+		bool valid = false;
+		const auto webpageId = value.value(QStringLiteral("webpage_id"))
+			.toString().toLongLong(&valid);
+		if (!url.isString() || !valid) return std::nullopt;
+		return MTP_textUrl(*child, MTP_string(url.toString()), MTP_long(webpageId));
+	}
+	if (kind == QStringLiteral("email")) {
+		const auto email = value.value(QStringLiteral("email"));
+		if (!email.isString()) return std::nullopt;
+		return MTP_textEmail(*child, MTP_string(email.toString()));
+	}
+	return std::nullopt;
+}
+
+std::optional<MTPPageBlock> ParsePluginPageBlock(const QJsonObject &value) {
+	const auto kind = value.value(QStringLiteral("kind")).toString();
+	const auto richText = value.value(QStringLiteral("text"));
+	if (!richText.isObject()) return std::nullopt;
+	const auto text = ParsePluginRichText(richText.toObject());
+	if (!text) return std::nullopt;
+	if (kind == QStringLiteral("paragraph")) return MTP_pageBlockParagraph(*text);
+	if (kind == QStringLiteral("title")) return MTP_pageBlockTitle(*text);
+	if (kind == QStringLiteral("subtitle")) return MTP_pageBlockSubtitle(*text);
+	if (kind == QStringLiteral("header")) return MTP_pageBlockHeader(*text);
+	if (kind == QStringLiteral("subheader")) return MTP_pageBlockSubheader(*text);
+	if (kind == QStringLiteral("footer")) return MTP_pageBlockFooter(*text);
+	if (kind == QStringLiteral("preformatted")) {
+		const auto language = value.value(QStringLiteral("language"));
+		if (!language.isString()) return std::nullopt;
+		return MTP_pageBlockPreformatted(*text, MTP_string(language.toString()));
+	}
+	return std::nullopt;
+}
+
 void ApplyBulletinEffect(Worker *worker, const QJsonObject &effect);
 void ApplyAlertDialogEffect(Worker *worker, const QJsonObject &effect);
 void DismissAlertDialogEffect(const QJsonObject &effect);
@@ -2678,6 +2748,7 @@ void ApplyRpcRequestEffect(Worker *worker, const QJsonObject &effect) {
 			} else if (actionKind == QStringLiteral("rich_draft")) {
 				const auto richText = params.value(QStringLiteral("rich_text"));
 				const auto format = params.value(QStringLiteral("rich_format"));
+				const auto richBlocks = params.value(QStringLiteral("rich_blocks"));
 			const auto fileValues = params.value(QStringLiteral("files"));
 				const auto rtl = params.value(QStringLiteral("rtl"));
 				const auto noautolink = params.value(QStringLiteral("noautolink"));
@@ -2686,9 +2757,12 @@ void ApplyRpcRequestEffect(Worker *worker, const QJsonObject &effect) {
 				bool randomIdValid = false;
 				const auto randomId = params.value(QStringLiteral("random_id"))
 					.toString().toLongLong(&randomIdValid);
-				if (!richText.isString() || !format.isString() || !fileValues.isArray()
-					|| (format.toString() != QStringLiteral("html")
+				const auto isBlocks = (format.toString() == QStringLiteral("blocks"));
+				if (!format.isString() || !fileValues.isArray()
+					|| (!isBlocks && !richText.isString())
+					|| (!isBlocks && format.toString() != QStringLiteral("html")
 						&& format.toString() != QStringLiteral("markdown"))
+					|| (isBlocks && !richBlocks.isArray())
 					|| !rtl.isBool() || !noautolink.isBool()
 					|| !canStop.isBool() || !keepOnStop.isBool()
 					|| !randomIdValid) {
@@ -2731,8 +2805,36 @@ void ApplyRpcRequestEffect(Worker *worker, const QJsonObject &effect) {
 							MTP_long(*id), MTP_long(accessHash), MTP_bytes(reference))));
 				}
 			}
+			auto richBlocksValid = true;
 			const auto richMessage = [&] {
 				const auto serializedFiles = MTP_vector<MTPInputRichFile>(files);
+				if (isBlocks) {
+					if (richBlocks.toArray().size() > 500) {
+						richBlocksValid = false;
+						return MTPInputRichMessage();
+					}
+					auto blocks = QVector<MTPPageBlock>();
+					for (const auto &blockValue : richBlocks.toArray()) {
+						if (!blockValue.isObject()) {
+							richBlocksValid = false;
+							return MTPInputRichMessage();
+						}
+						const auto block = ParsePluginPageBlock(blockValue.toObject());
+						if (!block) {
+							richBlocksValid = false;
+							return MTPInputRichMessage();
+						}
+						blocks.push_back(*block);
+					}
+					using RichFlag = MTPDinputRichMessage::Flag;
+					auto richFlags = MTPDinputRichMessage::Flags();
+					if (rtl.toBool()) richFlags |= RichFlag::f_rtl;
+					if (noautolink.toBool()) richFlags |= RichFlag::f_noautolink;
+					return MTPInputRichMessage(MTP_inputRichMessage(
+						MTP_flags(richFlags), MTP_vector<MTPPageBlock>(std::move(blocks)),
+						MTP_vector<MTPInputPhoto>(), MTP_vector<MTPInputDocument>(),
+						MTP_vector<MTPInputUser>()));
+				}
 				if (format.toString() == QStringLiteral("html")) {
 					using RichFlag = MTPDinputRichMessageHTML::Flag;
 					auto richFlags = MTPDinputRichMessageHTML::Flags();
@@ -2749,7 +2851,8 @@ void ApplyRpcRequestEffect(Worker *worker, const QJsonObject &effect) {
 				if (!files.isEmpty()) richFlags |= RichFlag::f_files;
 				return MTPInputRichMessage(MTP_inputRichMessageMarkdown(
 					MTP_flags(richFlags), MTP_string(richText.toString()), serializedFiles));
-			}();
+				}();
+			if (!richBlocksValid) return std::nullopt;
 			return MTP_inputSendMessageRichMessageDraftAction(
 				MTP_flags(flags), MTP_long(randomId), richMessage);
 			} else if (actionKind == QStringLiteral("stop_draft")) {
@@ -4168,12 +4271,15 @@ void ApplyRpcRequestEffect(Worker *worker, const QJsonObject &effect) {
 			const auto rich = richValue.toObject();
 			const auto richFormat = rich.value(QStringLiteral("format")).toString();
 			const auto richText = rich.value(QStringLiteral("text"));
+			const auto richBlocks = rich.value(QStringLiteral("blocks"));
 			const auto rtl = rich.value(QStringLiteral("rtl"));
 			const auto noautolink = rich.value(QStringLiteral("noautolink"));
 			const auto richFiles = rich.value(QStringLiteral("files"));
-			if ((richFormat != QStringLiteral("html")
+			const auto isBlocks = (richFormat == QStringLiteral("blocks"));
+			if ((!isBlocks && richFormat != QStringLiteral("html")
 					&& richFormat != QStringLiteral("markdown"))
-				|| !richText.isString() || !rtl.isBool() || !noautolink.isBool()
+				|| (isBlocks ? !richBlocks.isArray() : !richText.isString())
+				|| !rtl.isBool() || !noautolink.isBool()
 				|| !richFiles.isArray()) {
 				complete({}, QStringLiteral("RICH_MESSAGE_PARAMS_INVALID"));
 				return;
@@ -4213,7 +4319,33 @@ void ApplyRpcRequestEffect(Worker *worker, const QJsonObject &effect) {
 							MTP_long(*fileId), MTP_long(fileHash), MTP_bytes(reference))));
 				}
 			}
-			if (richFormat == QStringLiteral("html")) {
+			if (isBlocks) {
+				if (richBlocks.toArray().size() > 500) {
+					complete({}, QStringLiteral("RICH_MESSAGE_BLOCKS_INVALID"));
+					return;
+				}
+				auto blocks = QVector<MTPPageBlock>();
+				for (const auto &blockValue : richBlocks.toArray()) {
+					if (!blockValue.isObject()) {
+						complete({}, QStringLiteral("RICH_MESSAGE_BLOCKS_INVALID"));
+						return;
+					}
+					const auto block = ParsePluginPageBlock(blockValue.toObject());
+					if (!block) {
+						complete({}, QStringLiteral("RICH_MESSAGE_BLOCKS_INVALID"));
+						return;
+					}
+					blocks.push_back(*block);
+				}
+				using RichFlag = MTPDinputRichMessage::Flag;
+				auto richFlags = MTPDinputRichMessage::Flags();
+				if (rtl.toBool()) richFlags |= RichFlag::f_rtl;
+				if (noautolink.toBool()) richFlags |= RichFlag::f_noautolink;
+				richMessage = MTP_inputRichMessage(MTP_flags(richFlags),
+					MTP_vector<MTPPageBlock>(std::move(blocks)),
+					MTP_vector<MTPInputPhoto>(), MTP_vector<MTPInputDocument>(),
+					MTP_vector<MTPInputUser>());
+			} else if (richFormat == QStringLiteral("html")) {
 				using RichFlag = MTPDinputRichMessageHTML::Flag;
 				auto richFlags = MTPDinputRichMessageHTML::Flags();
 				if (rtl.toBool()) richFlags |= RichFlag::f_rtl;
