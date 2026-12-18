@@ -12865,6 +12865,49 @@ class _DesktopFileInputStream(_DesktopHttpInputStream):
 		super().__init__(open(os.fspath(path), "rb"))
 
 
+class _DesktopByteArrayOutputStream:
+	"""In-memory java.io.ByteArrayOutputStream used by export plugins."""
+
+	def __init__(self, _size=32):
+		self._buffer = bytearray()
+
+	def write(self, data, offset=None, length=None):
+		if isinstance(data, int):
+			if not 0 <= data <= 255:
+				raise ValueError("byte value must be in range 0..255")
+			self._buffer.append(data)
+			return None
+		value = bytes(data)
+		if offset is not None or length is not None:
+			if offset is None or length is None or offset < 0 or length < 0:
+				raise ValueError("byte range must be non-negative")
+			if offset + length > len(value):
+				raise ValueError("byte range is out of bounds")
+			value = value[offset:offset + length]
+		self._buffer.extend(value)
+
+	def writeBytes(self, data, offset=0, length=None):
+		self.write(data, offset, len(data) - offset if length is None else length)
+
+	def toByteArray(self):
+		return bytes(self._buffer)
+
+	def toString(self, encoding="utf-8"):
+		return self.toByteArray().decode(encoding)
+
+	def size(self):
+		return len(self._buffer)
+
+	def reset(self):
+		self._buffer.clear()
+
+	def flush(self):
+		return None
+
+	def close(self):
+		return None
+
+
 class _DesktopParcelFileDescriptor:
 	class AutoCloseInputStream(_DesktopHttpInputStream):
 		def __init__(self, descriptor):
@@ -14114,6 +14157,7 @@ def install_modules():
 	java_io.File = _DesktopFile
 	java_io.FileInputStream = _DesktopFileInputStream
 	java_io.FileOutputStream = _DesktopFileOutputStream
+	java_io.ByteArrayOutputStream = _DesktopByteArrayOutputStream
 	java_net = package("java.net")
 	java.net = java_net
 	java_net.URL = _DesktopUrl
