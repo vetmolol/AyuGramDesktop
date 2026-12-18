@@ -6,10 +6,10 @@ import sys
 from xposed import ConstructorReference, FieldReference, MethodReference
 
 
-def find_class(name):
-    if not isinstance(name, str) or not name:
+def find_class(class_name):
+    if not isinstance(class_name, str) or not class_name:
         return None
-    dotted = name.replace("$", ".")
+    dotted = class_name.replace("$", ".")
     parts = dotted.split(".")
     for boundary in range(len(parts), 0, -1):
         module = sys.modules.get(".".join(parts[:boundary]))
@@ -23,7 +23,7 @@ def find_class(name):
             continue
         if isinstance(value, type):
             from android_telegram import _JavaClassAdapter
-            return _JavaClassAdapter(value, name)
+            return _JavaClassAdapter(value, class_name)
         return value
     return None
 
@@ -110,11 +110,12 @@ def _owner(value):
     return getattr(value, "_target", value)
 
 
-def get_method(clazz, name, *parameter_types):
+def get_method(clazz, method_name, *param_types):
     owner = _owner(clazz)
-    if owner is None or not isinstance(name, str) or not name:
+    if owner is None or not isinstance(method_name, str) or not method_name:
         return None
-    overloads = getattr(owner, "__java_method_overloads__", {}).get(name)
+    parameter_types = param_types
+    overloads = getattr(owner, "__java_method_overloads__", {}).get(method_name)
     if overloads:
         def type_name(value):
             resolved = java_class(value)
@@ -127,12 +128,12 @@ def get_method(clazz, name, *parameter_types):
                 continue
             if not parameter_types and overload is not overloads[0]:
                 continue
-            return MethodReference(owner, name, tuple(parameter_types),
+            return MethodReference(owner, method_name, tuple(parameter_types),
                 overload.get("return", "void"), names,
                 overload.get("declaring_class"))
         return None
     try:
-        descriptor = inspect.getattr_static(owner, name)
+        descriptor = inspect.getattr_static(owner, method_name)
     except (AttributeError, TypeError):
         return None
     function = descriptor.__func__ if isinstance(descriptor, (staticmethod, classmethod)) else descriptor
@@ -149,15 +150,16 @@ def get_method(clazz, name, *parameter_types):
             parameters = parameters[1:]
         if len(parameters) != len(parameter_types):
             return None
-    signature = getattr(owner, "__java_method_signatures__", {}).get(name)
+    signature = getattr(owner, "__java_method_signatures__", {}).get(method_name)
     if signature is None:
-        return MethodReference(owner, name, tuple(parameter_types))
-    return MethodReference(owner, name, tuple(parameter_types),
+        return MethodReference(owner, method_name, tuple(parameter_types))
+    return MethodReference(owner, method_name, tuple(parameter_types),
         signature["return"], tuple(signature["parameters"]),
         signature.get("declaring_class"))
 
 
-def get_constructor(clazz, *parameter_types):
+def get_constructor(clazz, *param_types):
+    parameter_types = param_types
     owner = _owner(clazz)
     if not isinstance(owner, type):
         return None
@@ -190,14 +192,14 @@ def get_constructor(clazz, *parameter_types):
     return ConstructorReference(owner, tuple(parameter_types))
 
 
-def get_field(clazz, name):
+def get_field(clazz, field_name):
     owner = _owner(clazz)
-    if owner is None or not isinstance(name, str) or not name:
+    if owner is None or not isinstance(field_name, str) or not field_name:
         return None
     annotations = getattr(owner, "__annotations__", {})
-    if name not in annotations and not hasattr(owner, name):
+    if field_name not in annotations and not hasattr(owner, field_name):
         return None
-    return FieldReference(owner, name)
+    return FieldReference(owner, field_name)
 
 
 def get_private_field(obj, field_name):
@@ -209,7 +211,7 @@ def get_private_field(obj, field_name):
         return None
 
 
-def set_private_field(obj, field_name, value):
+def set_private_field(obj, field_name, new_value):
     if not isinstance(field_name, str) or not field_name:
         raise TypeError("field_name must be a non-empty string")
     try:
@@ -217,7 +219,7 @@ def set_private_field(obj, field_name, value):
     except AttributeError:
         return False
     try:
-        setattr(obj, field_name, value)
+        setattr(obj, field_name, new_value)
         return True
     except (AttributeError, TypeError):
         return False
@@ -227,8 +229,8 @@ def get_static_private_field(clazz, field_name):
     return get_private_field(_owner(clazz), field_name)
 
 
-def set_static_private_field(clazz, field_name, value):
-    return set_private_field(_owner(clazz), field_name, value)
+def set_static_private_field(clazz, field_name, new_value):
+    return set_private_field(_owner(clazz), field_name, new_value)
 
 
 def hooking_available():

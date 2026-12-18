@@ -1,10 +1,30 @@
 import unittest
 
-from hook_utils import (get_private_field, get_static_private_field,
-    set_private_field, set_static_private_field)
+from hook_utils import (find_class, get_constructor, get_field, get_method,
+    get_private_field, get_static_private_field, set_private_field,
+    set_static_private_field)
 
 
 class HookUtilsCompatibilityTests(unittest.TestCase):
+    def test_reflection_helpers_accept_sdk_keyword_names(self):
+        class Sample:
+            field = 1
+
+            def __init__(self, value=None):
+                self.field = 1 if value is None else value
+
+            def method(self, value):
+                return value
+
+        value = Sample(2)
+        self.assertIsNotNone(find_class(class_name="builtins.str"))
+        self.assertIsNotNone(get_field(clazz=Sample, field_name="field"))
+        self.assertIsNotNone(get_method(clazz=Sample, method_name="method"))
+        self.assertIsNotNone(get_constructor(clazz=Sample))
+        self.assertTrue(set_private_field(obj=value, field_name="field",
+            new_value=3))
+        self.assertEqual(value.field, 3)
+
     def test_private_field_helpers_match_documented_missing_field_results(self):
         class Parent:
             _private_value = "inherited"

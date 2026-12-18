@@ -9,10 +9,10 @@ _ui_callbacks = {}
 _ui_callbacks_lock = RLock()
 
 
-def log(*values):
+def log(data=None, *values):
 	from log_utils import LogLevel, get_logger
 	logger = get_logger()
-	for value in values:
+	for value in (data, *values):
 		if value is None or isinstance(value, (bool, int, float, str)):
 			logger.debug("%s", value)
 		else:
@@ -28,9 +28,9 @@ def copy_to_clipboard(text):
 		"kind": "success", "duration": 2500})
 
 
-def run_on_ui_thread(callback, delay=0):
+def run_on_ui_thread(func, delay=0):
 	"""Queue a callback on AyuGram's Qt UI thread after a millisecond delay."""
-	if not callable(callback):
+	if not callable(func):
 		raise TypeError("UI callback must be callable")
 	if isinstance(delay, bool) or not isinstance(delay, (int, float)):
 		raise TypeError("UI callback delay must be a number of milliseconds")
@@ -43,7 +43,7 @@ def run_on_ui_thread(callback, delay=0):
 	elif delay > 2147483647:
 		raise ValueError("UI callback delay must not exceed 2147483647 ms")
 	from desktop_effects import emit_effect
-	callback_id, managed = register_ui_callback(callback)
+	callback_id, managed = register_ui_callback(func)
 	def cancel():
 		with _ui_callbacks_lock:
 			_ui_callbacks.pop(callback_id, None)

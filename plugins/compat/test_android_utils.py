@@ -2000,13 +2000,19 @@ class AndroidUtilsTests(unittest.TestCase):
     def test_ui_thread_zero_delay_runs_asynchronously_on_host_dispatch(self):
         seen = []
         with collect_effects() as effects:
-            handle = run_on_ui_thread(lambda: seen.append("done"))
+            handle = run_on_ui_thread(func=lambda: seen.append("done"))
         self.assertEqual(seen, [])
         self.assertEqual(effects[0]["type"], "schedule_ui_callback")
         self.assertEqual(effects[0]["delay_ms"], 0)
         self.assertIsNone(dispatch_ui_callback(effects[0]["callback_id"]))
         self.assertEqual(seen, ["done"])
         self.assertFalse(handle.cancelled)
+
+    def test_android_utils_log_accepts_sdk_data_keyword(self):
+        from android_utils import log
+        with patch("log_utils.get_logger") as get_logger:
+            log(data="sdk keyword")
+        get_logger.return_value.debug.assert_called_once_with("%s", "sdk keyword")
 
     def test_android_utils_callback_forwards_java_run_argument(self):
         from android_utils import Callback
