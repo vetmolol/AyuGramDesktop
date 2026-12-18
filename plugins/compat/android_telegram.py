@@ -7514,6 +7514,9 @@ class _DesktopClassProxy:
 			self.mvelCode = mvelCode
 			self.argumentNames = argumentNames
 
+		def isMvel(self):
+			return self.implementation == "mvel" and self.mvelCode is not None
+
 	class FieldMethodSpec:
 		def __init__(self, name, modifiers=0, getter=False):
 			self.name = name
@@ -7524,6 +7527,7 @@ class _DesktopClassProxy:
 		def __init__(self, name, fieldType=None, modifiers=0, methods=None):
 			self.name = name
 			self.fieldType = fieldType
+			self.type = fieldType
 			self.modifiers = modifiers
 			self.methods = methods or []
 
