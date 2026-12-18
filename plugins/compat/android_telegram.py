@@ -2899,6 +2899,31 @@ class _GetMessageReactionsList(TLRequest):
 		self.limit = 100
 
 
+class _GetUnreadReactions(TLRequest):
+	method = "messages.getUnreadReactions"
+
+	def __init__(self):
+		super().__init__()
+		self.peer = None
+		self.top_msg_id = 0
+		self.saved_peer_id = None
+		self.offset_id = 0
+		self.add_offset = 0
+		self.limit = 100
+		self.max_id = 0
+		self.min_id = 0
+
+
+class _ReadReactions(TLRequest):
+	method = "messages.readReactions"
+
+	def __init__(self):
+		super().__init__()
+		self.peer = None
+		self.top_msg_id = 0
+		self.saved_peer_id = None
+
+
 class _GetMessageReadParticipants(TLRequest):
 	method = "messages.getMessageReadParticipants"
 
@@ -12131,6 +12156,8 @@ def install_modules():
 		TL_messages_getPeerDialogs=_GetPeerDialogs,
 		TL_messages_getPinnedDialogs=_GetPinnedDialogs,
 		TL_messages_getMessageReactionsList=_GetMessageReactionsList,
+		TL_messages_getUnreadReactions=_GetUnreadReactions,
+		TL_messages_readReactions=_ReadReactions,
 		TL_messages_getMessageReadParticipants=_GetMessageReadParticipants,
 		TL_messages_getMessagesViews=_GetMessagesViews,
 		TL_messages_getAvailableReactions=_GetAvailableReactions,

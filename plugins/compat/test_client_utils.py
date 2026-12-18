@@ -1008,6 +1008,61 @@ class ClientUtilsTests(unittest.TestCase):
                     "text": "Open", "kind": "url",
                     "url": "https://example.test"}]]}}})
 
+    def test_unread_reaction_requests_serialize_peer_and_topic_fields(self):
+        from android_telegram import install_modules
+        from client_utils import send_request
+        from unittest.mock import patch
+        install_modules()
+        from org.telegram.tgnet import TLRPC
+
+        request = TLRPC.TL_messages_getUnreadReactions()
+        request.peer = TLRPC.TL_inputPeerChannel(77, 123456)
+        request.top_msg_id = 9
+        request.saved_peer_id = TLRPC.TL_inputPeerUser(55, 987654)
+        request.offset_id = 10
+        request.add_offset = -2
+        request.limit = 25
+        request.max_id = 30
+        request.min_id = 4
+        with patch("plugin_settings._plugin", return_value=None):
+            with collect_effects() as effects:
+                send_request(request, lambda _response, _error: None, account=3)
+        self.assertEqual(effects[0]["method"], "messages.getUnreadReactions")
+        self.assertEqual(effects[0]["params"], {
+            "peer": {"kind": "channel", "id": 77, "access_hash": "123456"},
+            "top_msg_id": 9,
+            "saved_peer_id": {"kind": "user", "id": 55,
+                "access_hash": "987654"},
+            "offset_id": 10, "add_offset": -2, "limit": 25,
+            "max_id": 30, "min_id": 4})
+
+        request = TLRPC.TL_messages_readReactions()
+        request.peer = TLRPC.TL_inputPeerChannel(77, 123456)
+        request.top_msg_id = 9
+        request.saved_peer_id = None
+        with patch("plugin_settings._plugin", return_value=None):
+            with collect_effects() as effects:
+                send_request(request, lambda _response, _error: None, account=3)
+        self.assertEqual(effects[0]["method"], "messages.readReactions")
+        self.assertEqual(effects[0]["params"], {
+            "peer": {"kind": "channel", "id": 77, "access_hash": "123456"},
+            "top_msg_id": 9, "saved_peer_id": None})
+
+    def test_send_reaction_rejects_paid_reaction_on_non_paid_method(self):
+        from android_telegram import install_modules
+        from client_utils import send_request
+        from unittest.mock import patch
+        install_modules()
+        from org.telegram.tgnet import TLRPC
+
+        request = TLRPC.TL_messages_sendReaction()
+        request.peer = TLRPC.TL_inputPeerUser(55, 987654)
+        request.msg_id = 42
+        request.reaction.add(TLRPC.TL_reactionPaid())
+        with patch("plugin_settings._plugin", return_value=None):
+            with self.assertRaisesRegex(ValueError, "unsupported reaction"):
+                send_request(request, lambda _response, _error: None, account=3)
+
     def test_account_client_identity(self):
         first = get_client(6)
         same = get_client(6)

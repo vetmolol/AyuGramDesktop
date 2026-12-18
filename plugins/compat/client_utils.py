@@ -2209,6 +2209,42 @@ def send_request(request, fn, *, account=None):
 				raise ValueError("messages.getMessageReactionsList reaction is unsupported")
 		params = {"peer": peer, "id": message_id, "reaction": reaction,
 			"offset": offset, "limit": limit}
+	elif request.method == "messages.getUnreadReactions":
+		peer = _rpc_input_peer(getattr(request, "peer", None),
+			"messages.getUnreadReactions")
+		top_msg_id = getattr(request, "top_msg_id", 0)
+		if (isinstance(top_msg_id, bool) or not isinstance(top_msg_id, int)
+				or not 0 <= top_msg_id <= 2147483647):
+			raise ValueError("messages.getUnreadReactions top_msg_id is invalid")
+		saved_peer = getattr(request, "saved_peer_id", None)
+		if saved_peer is not None:
+			saved_peer = _rpc_input_peer(saved_peer,
+				"messages.getUnreadReactions saved_peer_id")
+		params = {"peer": peer, "top_msg_id": top_msg_id,
+			"saved_peer_id": saved_peer}
+		for field in ("offset_id", "add_offset", "limit", "max_id", "min_id"):
+			value = getattr(request, field, 0)
+			if (isinstance(value, bool) or not isinstance(value, int)
+					or not -2147483648 <= value <= 2147483647):
+				raise ValueError(f"messages.getUnreadReactions {field} is invalid")
+			params[field] = value
+		if params["offset_id"] < 0 or params["max_id"] < 0 or params["min_id"] < 0:
+			raise ValueError("messages.getUnreadReactions message IDs must be non-negative")
+		if not 1 <= params["limit"] <= 100:
+			raise ValueError("messages.getUnreadReactions limit must be between 1 and 100")
+	elif request.method == "messages.readReactions":
+		peer = _rpc_input_peer(getattr(request, "peer", None),
+			"messages.readReactions")
+		top_msg_id = getattr(request, "top_msg_id", 0)
+		if (isinstance(top_msg_id, bool) or not isinstance(top_msg_id, int)
+				or not 0 <= top_msg_id <= 2147483647):
+			raise ValueError("messages.readReactions top_msg_id is invalid")
+		saved_peer = getattr(request, "saved_peer_id", None)
+		if saved_peer is not None:
+			saved_peer = _rpc_input_peer(saved_peer,
+				"messages.readReactions saved_peer_id")
+		params = {"peer": peer, "top_msg_id": top_msg_id,
+			"saved_peer_id": saved_peer}
 	elif request.method == "messages.getMessageReadParticipants":
 		peer = _rpc_input_peer(getattr(request, "peer", None),
 			"messages.getMessageReadParticipants")
@@ -2260,8 +2296,6 @@ def send_request(request, fn, *, account=None):
 						or not 0 < document_id <= 9223372036854775807):
 					raise ValueError("messages.sendReaction custom emoji id is invalid")
 				reactions.append({"kind": kind, "document_id": str(document_id)})
-			elif kind == "paid":
-				reactions.append({"kind": kind})
 			else:
 				raise ValueError("messages.sendReaction contains an unsupported reaction")
 		params = {"peer": peer, "msg_id": message_id, "reaction": reactions,
