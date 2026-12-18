@@ -115,7 +115,7 @@ UNSUPPORTED_IMPORTS = {
 	"com.exteragram": "ExteraGram APIs outside the bridged plugins package are unavailable.",
 	"dalvik.system": "The Android Dalvik runtime is unavailable on Desktop.",
 	"de.robv.android.xposed": "Native Android Xposed hooks are unavailable on Desktop.",
-	"org.telegram.ui.Adapters": "Android Telegram UI adapters are not bridged.",
+	"org.telegram.ui.Adapters": "MentionsAdapter is bridged; other Android Telegram UI adapters remain unavailable.",
 	"org.telegram.ui.ProxyListActivity": "The Android proxy Activity is not hosted on Desktop; use the plugin menu or settings UI instead.",
 }
 
