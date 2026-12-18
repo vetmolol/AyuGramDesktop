@@ -12,6 +12,8 @@ Supported compatibility areas include
 - Android widgets used by plugin settings, including AppCompat and RecyclerView shims
 - Java and exteraGram class proxy helpers exposed by the compatibility package
 - Elyx and Python plugin loading with managed dependencies
+- Partial ExteraHook targets, ClassProxy dynamic methods and fields, and isolated PipController dependencies
+- Plugin requirement views, plugin cell delegates, RLottie drawables, and desktop file viewing facades
 
 Desktop-specific behavior
 
