@@ -531,6 +531,59 @@ class ClientUtilsTests(unittest.TestCase):
         self.assertTrue(block["buttons"][0]["style"]["link"])
         self.assertEqual(block["buttons"][1]["kind"], "callback")
 
+    def test_rich_page_blocks_serialize_embed_and_embed_post(self):
+        from android_telegram import install_modules
+        from client_utils import send_request
+        from unittest.mock import patch
+        install_modules()
+        from org.telegram.tgnet import TLRPC
+
+        request = TLRPC.TL_messages_sendMessage()
+        request.peer = TLRPC.TL_inputPeerUser(55, 987654)
+        request.message = ""
+        request.random_id = 123456
+        request.rich_message = TLRPC.TL_inputRichMessage()
+        photo = TLRPC.TL_inputPhoto()
+        photo.id = 912
+        photo.access_hash = 43
+        request.rich_message.photos.add(photo)
+
+        embed = TLRPC.TL_pageBlockEmbed()
+        embed.full_width = True
+        embed.allow_scrolling = True
+        embed.url = "https://example.test/embed"
+        embed.html = "<iframe></iframe>"
+        embed.poster_photo_id = 912
+        embed.width = 640
+        embed.height = 360
+        request.rich_message.blocks.add(embed)
+
+        embed_post = TLRPC.TL_pageBlockEmbedPost()
+        embed_post.url = "https://example.test/post"
+        embed_post.webpage_id = 123
+        embed_post.author_photo_id = 912
+        embed_post.author = "Author"
+        embed_post.date = 456
+        nested = TLRPC.TL_pageBlockParagraph()
+        plain = TLRPC.TL_textPlain()
+        plain.text = "embedded content"
+        nested.text = plain
+        embed_post.blocks.add(nested)
+        request.rich_message.blocks.add(embed_post)
+
+        with patch("plugin_settings._plugin", return_value=None):
+            with collect_effects() as effects:
+                send_request(request, lambda _response, _error: None,
+                    account=2)
+        rich = effects[0]["params"]["rich_message"]
+        self.assertEqual(rich["blocks"][0]["kind"], "embed")
+        self.assertTrue(rich["blocks"][0]["full_width"])
+        self.assertEqual(rich["blocks"][0]["poster_photo_id"], "912")
+        self.assertEqual(rich["blocks"][0]["width"], 640)
+        self.assertEqual(rich["blocks"][1]["kind"], "embed_post")
+        self.assertEqual(rich["blocks"][1]["author"], "Author")
+        self.assertEqual(rich["blocks"][1]["blocks"][0]["kind"], "paragraph")
+
     def test_set_typing_request_serializes_action_and_topic(self):
         from android_telegram import install_modules
         from client_utils import send_request

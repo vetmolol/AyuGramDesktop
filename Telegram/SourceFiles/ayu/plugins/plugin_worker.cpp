@@ -1257,6 +1257,96 @@ std::optional<MTPPageBlock> ParsePluginPageBlock(
 		return MTP_pageBlockButtonRow(MTP_flags(flags),
 			MTP_vector<MTPPageButton>(std::move(buttons)));
 	}
+	if (kind == QStringLiteral("embed")) {
+		const auto fullWidth = value.value(QStringLiteral("full_width"));
+		const auto allowScrolling = value.value(QStringLiteral("allow_scrolling"));
+		const auto url = value.value(QStringLiteral("url"));
+		const auto html = value.value(QStringLiteral("html"));
+		const auto poster = value.value(QStringLiteral("poster_photo_id"));
+		const auto width = value.value(QStringLiteral("width"));
+		const auto height = value.value(QStringLiteral("height"));
+		const auto caption = value.value(QStringLiteral("caption"));
+		if (!fullWidth.isBool() || !allowScrolling.isBool()
+			|| (!url.isNull() && !url.isString())
+			|| (!html.isNull() && !html.isString())
+			|| (!poster.isNull() && !poster.isString())
+			|| (!width.isNull() && !width.isDouble())
+			|| (!height.isNull() && !height.isDouble())
+			|| !caption.isObject()) {
+			return std::nullopt;
+		}
+		const auto parsedWidth = width.isNull()
+			? std::optional<int>() : toInt32(width);
+		const auto parsedHeight = height.isNull()
+			? std::optional<int>() : toInt32(height);
+		if ((!parsedWidth != !parsedHeight)
+			|| (parsedWidth && (*parsedWidth <= 0 || *parsedHeight <= 0))) {
+			return std::nullopt;
+		}
+		bool posterValid = poster.isNull();
+		qint64 posterId = 0;
+		if (!poster.isNull()) posterId = poster.toString().toLongLong(&posterValid);
+		if (!posterValid || (!poster.isNull() && posterId <= 0)) {
+			return std::nullopt;
+		}
+		const auto captionObject = caption.toObject();
+		const auto captionText = ParsePluginRichText(
+			captionObject.value(QStringLiteral("text")).toObject());
+		const auto captionCredit = ParsePluginRichText(
+			captionObject.value(QStringLiteral("credit")).toObject());
+		if (!captionText || !captionCredit) return std::nullopt;
+		auto flags = MTPDpageBlockEmbed::Flags();
+		if (fullWidth.toBool()) flags |= MTPDpageBlockEmbed::Flag::f_full_width;
+		if (allowScrolling.toBool()) flags |= MTPDpageBlockEmbed::Flag::f_allow_scrolling;
+		if (url.isString()) flags |= MTPDpageBlockEmbed::Flag::f_url;
+		if (html.isString()) flags |= MTPDpageBlockEmbed::Flag::f_html;
+		if (!poster.isNull()) flags |= MTPDpageBlockEmbed::Flag::f_poster_photo_id;
+		if (parsedWidth) flags |= MTPDpageBlockEmbed::Flag::f_w;
+		return MTP_pageBlockEmbed(MTP_flags(flags),
+			url.isString() ? MTP_string(url.toString()) : MTPstring(),
+			html.isString() ? MTP_string(html.toString()) : MTPstring(),
+			poster.isNull() ? MTPlong() : MTP_long(posterId),
+			parsedWidth ? MTP_int(*parsedWidth) : MTPint(),
+			parsedHeight ? MTP_int(*parsedHeight) : MTPint(),
+			MTP_pageCaption(*captionText, *captionCredit));
+	}
+	if (kind == QStringLiteral("embed_post")) {
+		const auto url = value.value(QStringLiteral("url"));
+		const auto webpageIdValue = value.value(QStringLiteral("webpage_id"));
+		const auto authorPhotoValue = value.value(QStringLiteral("author_photo_id"));
+		const auto author = value.value(QStringLiteral("author"));
+		const auto date = toInt32(value.value(QStringLiteral("date")));
+		const auto nestedValue = value.value(QStringLiteral("blocks"));
+		const auto caption = value.value(QStringLiteral("caption"));
+		bool webpageIdValid = false, authorPhotoValid = false;
+		const auto webpageId = webpageIdValue.toString().toLongLong(&webpageIdValid);
+		const auto authorPhotoId = authorPhotoValue.toString().toLongLong(&authorPhotoValid);
+		if (!url.isString() || !webpageIdValue.isString()
+			|| !authorPhotoValue.isString()
+			|| !author.isString() || !date || !nestedValue.isArray()
+			|| nestedValue.toArray().size() > 500 || !caption.isObject()) {
+			return std::nullopt;
+		}
+		if (!webpageIdValid || !authorPhotoValid) return std::nullopt;
+		const auto captionObject = caption.toObject();
+		const auto captionText = ParsePluginRichText(
+			captionObject.value(QStringLiteral("text")).toObject());
+		const auto captionCredit = ParsePluginRichText(
+			captionObject.value(QStringLiteral("credit")).toObject());
+		if (!captionText || !captionCredit) return std::nullopt;
+		auto nested = QVector<MTPPageBlock>();
+		for (const auto &child : nestedValue.toArray()) {
+			if (!child.isObject()) return std::nullopt;
+			const auto parsed = ParsePluginPageBlock(child.toObject(), depth + 1);
+			if (!parsed) return std::nullopt;
+			nested.push_back(*parsed);
+		}
+		return MTP_pageBlockEmbedPost(MTP_string(url.toString()),
+			MTP_long(webpageId), MTP_long(authorPhotoId),
+			MTP_string(author.toString()), MTP_int(*date),
+			MTP_vector<MTPPageBlock>(std::move(nested)),
+			MTP_pageCaption(*captionText, *captionCredit));
+	}
 	if (kind == QStringLiteral("blockquote")
 		|| kind == QStringLiteral("pullquote")) {
 		const auto richText = value.value(QStringLiteral("text"));

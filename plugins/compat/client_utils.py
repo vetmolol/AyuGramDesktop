@@ -529,7 +529,7 @@ def _rpc_rich_message(rich):
 			"thinking", "unsupported", "divider", "anchor", "math",
 			"cover", "details", "blockquote_blocks", "collage", "slideshow",
 			"list", "ordered_list", "table", "audio", "document", "map",
-			"button_row"}
+			"button_row", "embed", "embed_post"}
 		block_count = [0]
 		def serialize_block(block, depth=0):
 			if depth > 32:
@@ -717,6 +717,54 @@ def _rpc_rich_message(rich):
 					buttons.append(encoded)
 				return {"kind": "button_row", "alignment": block.alignment,
 					"buttons": buttons}
+			if block.kind == "embed":
+				if type(block.full_width) is not bool or type(block.allow_scrolling) is not bool:
+					raise ValueError("embed flags must be booleans")
+				for field in ("url", "html"):
+					if getattr(block, field) is not None and not isinstance(getattr(block, field), str):
+						raise ValueError("embed URL and HTML must be strings or None")
+				poster = block.poster_photo_id
+				if poster is not None and (isinstance(poster, bool)
+						or not isinstance(poster, int) or poster <= 0
+						or poster not in photo_ids):
+					raise ValueError("embed poster must reference an uploaded photo")
+				if (isinstance(block.width, bool) or not isinstance(block.width, int)
+						or isinstance(block.height, bool) or not isinstance(block.height, int)
+						or not 0 <= block.width <= 2147483647
+						or not 0 <= block.height <= 2147483647):
+					raise ValueError("embed dimensions must be non-negative signed 32-bit values")
+				if block.width == 0 and block.height == 0:
+					width = height = None
+				elif block.width == 0 or block.height == 0:
+					raise ValueError("embed width and height must be a positive signed 32-bit pair")
+				else:
+					width, height = block.width, block.height
+				return {"kind": "embed", "full_width": block.full_width,
+					"allow_scrolling": block.allow_scrolling, "url": block.url,
+					"html": block.html,
+					"poster_photo_id": str(poster) if poster is not None else None,
+					"width": width, "height": height,
+					"caption": serialize_caption(block.caption)}
+			if block.kind == "embed_post":
+				if not isinstance(block.url, str) or not isinstance(block.author, str):
+					raise ValueError("embedded post URL and author must be strings")
+				for identity in (block.webpage_id, block.author_photo_id):
+					if (isinstance(identity, bool) or not isinstance(identity, int)
+							or not -9223372036854775808 <= identity <= 9223372036854775807):
+						raise ValueError("embedded post IDs must be signed 64-bit integers")
+				if (isinstance(block.date, bool) or not isinstance(block.date, int)
+						or not -2147483648 <= block.date <= 2147483647):
+					raise ValueError("embedded post date must be signed 32-bit")
+				if block.author_photo_id > 0 and block.author_photo_id not in photo_ids:
+					raise ValueError("embedded post author photo must reference an uploaded photo")
+				if len(block.blocks) > 500:
+					raise ValueError("embedded post has too many blocks")
+				return {"kind": "embed_post", "url": block.url,
+					"webpage_id": str(block.webpage_id),
+					"author_photo_id": str(block.author_photo_id),
+					"author": block.author, "date": block.date,
+					"blocks": [serialize_block(child, depth + 1) for child in block.blocks],
+					"caption": serialize_caption(block.caption)}
 			if block.kind == "photo":
 				photo_id = block.photo_id
 				if (isinstance(photo_id, bool) or not isinstance(photo_id, int)

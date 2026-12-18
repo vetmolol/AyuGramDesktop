@@ -3056,6 +3056,14 @@ class _PageBlock:
 		self.zoom = 0
 		self.width = 0
 		self.height = 0
+		self.full_width = False
+		self.allow_scrolling = False
+		self.url = None
+		self.html = None
+		self.poster_photo_id = None
+		self.webpage_id = 0
+		self.author_photo_id = 0
+		self.date = 0
 		self.spoiler = False
 		self.autoplay = False
 		self.loop = False
@@ -11875,6 +11883,8 @@ def install_modules():
 		TL_pageBlockOrderedList=lambda: _PageBlock("ordered_list"),
 		TL_pageBlockTable=lambda: _PageBlock("table"),
 		TL_pageBlockButtonRow=lambda: _PageBlock("button_row"),
+		TL_pageBlockEmbed=lambda: _PageBlock("embed"),
+		TL_pageBlockEmbedPost=lambda: _PageBlock("embed_post"),
 		TL_pageButton=_PageButton,
 		TL_richButtonStyle=_RichButtonStyle,
 		TL_pageListItemText=lambda: _PageListItem("text"),
