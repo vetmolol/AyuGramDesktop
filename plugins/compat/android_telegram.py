@@ -8363,11 +8363,34 @@ class _DesktopMediaCodecVideoRenderer:
 	def onCodecError(self, *_args): return None
 
 
+class _DesktopExoPlayerCodecInfo:
+	"""ExoPlayer decoder metadata (distinct from android.media.MediaCodecInfo)."""
+	def __init__(self, name, mime_type):
+		self.name = str(name)
+		self.mimeType = str(mime_type)
+		self.codecMimeType = str(mime_type)
+		self.capabilities = None
+		self.hardwareAccelerated = False
+		self.softwareOnly = True
+		self.vendor = False
+		self.passthrough = False
+		self.forceDisableAdaptive = False
+		self.forceSecure = False
+
+	def getCapabilitiesForType(self, _mime_type): return self.capabilities
+	def isSeamlessAdaptationSupported(self, *_args): return False
+	def isCodecSupported(self, *_args): return True
+
+
 class _DesktopMediaCodecUtil:
 	"""ExoPlayer's decoder query surface, backed by desktop codec discovery."""
 	@staticmethod
-	def getDecoderInfos(mime_type, *_args):
-		return [_DesktopMediaCodecInfo(info.getName(), (str(mime_type),))
+	def getDecoderInfos(mime_type, secure, tunneling):
+		# These flags are accepted to preserve ExoPlayer's Java signature. The
+		# desktop FFmpeg decoder facade has no secure or tunneled codec modes.
+		if secure or tunneling:
+			return []
+		return [_DesktopExoPlayerCodecInfo(info.getName(), mime_type)
 			for info in _DesktopMediaCodecList.getCodecInfos()
 			if str(mime_type).lower() in info.getSupportedTypes()]
 
@@ -12436,6 +12459,7 @@ def install_modules():
 	androidx_media3_exoplayer.ExoPlayer = _DesktopExoPlayer
 	androidx_media3_exoplayer_video.MediaCodecVideoRenderer = _DesktopMediaCodecVideoRenderer
 	androidx_media3_exoplayer_mediacodec.MediaCodecUtil = _DesktopMediaCodecUtil
+	androidx_media3_exoplayer_mediacodec.MediaCodecInfo = _DesktopExoPlayerCodecInfo
 	androidx_media3_exoplayer.DefaultRenderersFactory = _DesktopDefaultRenderersFactory
 	androidx.fragment = androidx_fragment
 	androidx.fragment.app = androidx_fragment_app
@@ -12455,6 +12479,7 @@ def install_modules():
 	google_exoplayer2.Player = _Media3Player
 	google_exoplayer2_video.MediaCodecVideoRenderer = _DesktopMediaCodecVideoRenderer
 	google_exoplayer2_mediacodec.MediaCodecUtil = _DesktopMediaCodecUtil
+	google_exoplayer2_mediacodec.MediaCodecInfo = _DesktopExoPlayerCodecInfo
 	google_exoplayer2.DefaultRenderersFactory = _DesktopDefaultRenderersFactory
 	androidx_core_content.ContextCompat = _DesktopContextCompat
 	android_widget.Button = Button

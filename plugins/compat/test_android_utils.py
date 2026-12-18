@@ -257,7 +257,7 @@ class AndroidUtilsTests(unittest.TestCase):
         install_modules()
         from java.lang import Class
         from androidx.media3.exoplayer.video import MediaCodecVideoRenderer
-        from androidx.media3.exoplayer.mediacodec import MediaCodecUtil
+        from androidx.media3.exoplayer.mediacodec import MediaCodecUtil, MediaCodecInfo
         from androidx.media3.exoplayer import DefaultRenderersFactory
         from com.google.android.exoplayer2.video import MediaCodecVideoRenderer as LegacyRenderer
         from com.google.android.exoplayer2.mediacodec import MediaCodecUtil as LegacyCodecUtil
@@ -281,9 +281,18 @@ class AndroidUtilsTests(unittest.TestCase):
             self.assertIs(reflected.target, expected_type)
             for method in methods:
                 self.assertIsNotNone(reflected.getDeclaredMethod(method))
+        codec_util = Class.forName("androidx.media3.exoplayer.mediacodec.MediaCodecUtil")
+        self.assertIsNotNone(codec_util.getDeclaredMethod(
+            "getDecoderInfos", str, bool, bool))
         factory = DefaultRenderersFactory()
         self.assertFalse(factory.enableDecoderFallback)
-        self.assertTrue(MediaCodecUtil.getDecoderInfos("video/av01"))
+        infos = MediaCodecUtil.getDecoderInfos("video/av01", False, False)
+        self.assertTrue(infos)
+        self.assertIsInstance(infos[0], MediaCodecInfo)
+        self.assertEqual(infos[0].name, "c2.ffmpeg.av1.decoder")
+        self.assertTrue(infos[0].softwareOnly)
+        self.assertFalse(infos[0].hardwareAccelerated)
+        self.assertEqual(MediaCodecUtil.getDecoderInfos("video/av01", True, False), [])
 
     def test_android_audio_manager_volume_and_focus_facade(self):
         from android_telegram import install_modules
