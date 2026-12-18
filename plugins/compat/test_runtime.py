@@ -55,6 +55,23 @@ class RuntimeTests(unittest.TestCase):
             "TL_messages_sendMessage", 0, {"__tl_dump__": dump})
         self.assertEqual(hook["plugins"], ["cutemessagesenhanced"])
         self.assertIn((5, 901), plugin._undo_cache)
+        item = next(item for item in self.runtime.menu_items("message_context_menu")
+            if item["item_id"] == plugin._cutify_menu_item)
+        context = {"account": 0, "dialog_id": 5, "message_id": 901,
+            "message": {"id": 901, "dialog_id": 5, "out": True,
+                "text": result["message"], "entities": []}}
+        with collect_effects() as scheduled:
+            self.runtime.invoke_menu_item(item["plugin_id"], item["item_id"],
+                context)
+        from android_utils import dispatch_ui_callback
+        follow_up = []
+        for effect in scheduled:
+            if effect.get("type") == "schedule_ui_callback":
+                with collect_effects() as callback_effects:
+                    dispatch_ui_callback(effect["callback_id"])
+                follow_up.extend(callback_effects)
+        self.assertTrue(any(effect.get("type") == "edit_message"
+            for effect in follow_up), follow_up)
 
     def test_desktop_message_exposes_tl_peer_objects(self):
         from org.telegram.tgnet import TLRPC
