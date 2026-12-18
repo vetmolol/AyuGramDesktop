@@ -10834,6 +10834,59 @@ class _DesktopElyxEngine:
 		return self._controller.showInstallDialog(fragment, path, True)
 
 
+class _DesktopRequiredPluginInfo:
+	STATE_MISSING = 0
+	STATE_DISABLED = 1
+	STATE_OUTDATED = 2
+	STATE_SATISFIED = 3
+
+	def __init__(self, plugin_id):
+		self.id = str(plugin_id)
+		self.name = None
+		self.requiredVersion = None
+		self.currentVersion = None
+		self.downloadUrl = None
+		self.state = self.STATE_MISSING
+
+	@property
+	def isSatisfied(self):
+		return self.state == self.STATE_SATISFIED
+
+	def title(self):
+		return self.name or self.id
+
+	def contentKey(self):
+		return f"{self.state}|{self.name}|{self.currentVersion}|{self.requiredVersion}"
+
+
+class _DesktopPluginRequirementsView:
+	def __init__(self, context=None, *args):
+		self.context = context
+		self.requirements = []
+
+	def setRequirements(self, requirements):
+		self.requirements = list(requirements or [])
+		return self
+
+
+class _DesktopPluginCellDelegate:
+	def onPluginClick(self, info):
+		return None
+
+
+class _DesktopPluginFileViewer:
+	@staticmethod
+	def openExternally(_fragment, archive, _name=None):
+		path = getattr(archive, "path", archive)
+		if isinstance(path, (str, os.PathLike)) and os.name == "nt":
+			try:
+				os.startfile(os.fspath(path))
+			except OSError:
+				return False
+			return True
+		return False
+
+
 class _DesktopInstallPluginBottomSheet:
 	class PluginInstallParams:
 		def __init__(self, file_path, _from_plugin=False):
@@ -14987,10 +15040,10 @@ def install_modules():
 	exteragram_plugins_ui.PluginsInfoActivity = _DesktopPluginSettingsActivity
 	exteragram_plugins_ui_components.InstallPluginBottomSheet = (
 		_DesktopInstallPluginBottomSheet)
-	exteragram_plugins_ui_components.PluginCellDelegate = object
-	exteragram_plugins_ui_components.PluginFileViewer = object
-	exteragram_plugins_ui_components.PluginRequirementsView = object
-	exteragram_plugins_ui_components.RequiredPluginInfo = object
+	exteragram_plugins_ui_components.PluginCellDelegate = _DesktopPluginCellDelegate
+	exteragram_plugins_ui_components.PluginFileViewer = _DesktopPluginFileViewer
+	exteragram_plugins_ui_components.PluginRequirementsView = _DesktopPluginRequirementsView
+	exteragram_plugins_ui_components.RequiredPluginInfo = _DesktopRequiredPluginInfo
 	exteragram_messenger.ExteraConfig = SimpleNamespace(
 		pluginsDevMode=False, pluginsSafeMode=False)
 	exteragram_utils.AppUtils = _DesktopAppUtils
