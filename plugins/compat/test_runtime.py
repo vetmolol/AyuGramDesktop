@@ -428,6 +428,13 @@ class Plugin(BasePlugin):
         request.reply_markup = markup
         send_request(request, lambda response, error: None, account=3)
 
+        geo = TLRPC.TL_inputMediaGeoPoint()
+        geo.geo_point.lat, geo.geo_point._long = 55.7558, 37.6173
+        geo_request = TLRPC.TL_messages_sendMedia()
+        geo_request.peer = TLRPC.TL_inputPeerUser(42, 43)
+        geo_request.media, geo_request.message = geo, "meet here"
+        send_request(geo_request, lambda response, error: None, account=3)
+
         document = TLRPC.TL_inputMediaDocument()
         document.id = TLRPC.TL_inputDocument()
         document.id.id, document.id.access_hash = 321, 654
@@ -443,7 +450,7 @@ class Plugin(BasePlugin):
         with collect_effects() as effects:
             self.runtime.load(path)
         self.assertEqual([effect["method"] for effect in effects], [
-            "messages.sendMedia", "messages.sendMultiMedia"])
+			"messages.sendMedia", "messages.sendMedia", "messages.sendMultiMedia"])
         self.assertEqual(effects[0]["params"]["peer"], {
             "kind": "channel", "id": 77, "access_hash": "88"})
         self.assertEqual(effects[0]["params"]["media"], {
@@ -455,7 +462,10 @@ class Plugin(BasePlugin):
             "kind": "inline", "rows": [[
                 {"text": "Open", "kind": "url",
                     "url": "https://example.test"}]]})
-        self.assertEqual(effects[1]["params"]["multi_media"][0]["media"], {
+        self.assertEqual(effects[1]["params"]["media"], {
+            "kind": "geo", "latitude": 55.7558, "longitude": 37.6173})
+        self.assertEqual(effects[1]["params"]["message"], "meet here")
+        self.assertEqual(effects[2]["params"]["multi_media"][0]["media"], {
             "kind": "document", "id": 321, "access_hash": "654",
             "file_reference": "ZG9j", "spoiler": False})
 

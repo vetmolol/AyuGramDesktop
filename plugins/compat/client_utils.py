@@ -368,10 +368,23 @@ def _rpc_input_peer(peer, field):
 
 
 def _rpc_media(media):
-	from android_telegram import _InputMediaDocument, _InputMediaPhoto
+	from android_telegram import (
+		_InputMediaDocument, _InputMediaGeoPoint, _InputMediaPhoto)
 	from base64 import b64encode
+	if isinstance(media, _InputMediaGeoPoint):
+		point = getattr(media, "geo_point", None)
+		latitude = getattr(point, "lat", None)
+		longitude = getattr(point, "_long", getattr(point, "longitude", None))
+		if (isinstance(latitude, bool) or not isinstance(latitude, (int, float))
+				or not -90 <= latitude <= 90):
+			raise ValueError("InputMediaGeoPoint latitude must be between -90 and 90")
+		if (isinstance(longitude, bool) or not isinstance(longitude, (int, float))
+				or not -180 <= longitude <= 180):
+			raise ValueError("InputMediaGeoPoint longitude must be between -180 and 180")
+		return {"kind": "geo", "latitude": float(latitude),
+			"longitude": float(longitude)}
 	if not isinstance(media, (_InputMediaPhoto, _InputMediaDocument)):
-		raise ValueError("sendMedia supports InputMediaPhoto and InputMediaDocument")
+		raise ValueError("sendMedia supports InputMediaPhoto, InputMediaDocument, and InputMediaGeoPoint")
 	item = getattr(media, "id", None)
 	item_id = getattr(item, "id", None)
 	access_hash = getattr(item, "access_hash", None)

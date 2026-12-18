@@ -6158,6 +6158,21 @@ void ApplyRpcRequestEffect(Worker *worker, const QJsonObject &effect) {
 		const auto parseMedia = [](const QJsonObject &media)
 			-> std::optional<MTPInputMedia> {
 			const auto kind = media.value(QStringLiteral("kind")).toString();
+			if (kind == QStringLiteral("geo")) {
+				const auto latitude = media.value(QStringLiteral("latitude"));
+				const auto longitude = media.value(QStringLiteral("longitude"));
+				if (!latitude.isDouble() || !longitude.isDouble()
+						|| !std::isfinite(latitude.toDouble())
+						|| !std::isfinite(longitude.toDouble())
+						|| latitude.toDouble() < -90. || latitude.toDouble() > 90.
+						|| longitude.toDouble() < -180. || longitude.toDouble() > 180.) {
+					return std::nullopt;
+				}
+				return MTP_inputMediaGeoPoint(
+					MTP_inputGeoPoint(MTP_flags(0),
+						MTP_double(latitude.toDouble()),
+						MTP_double(longitude.toDouble()), MTPint()));
+			}
 			const auto id = SafeJsonInteger(media.value(QStringLiteral("id")));
 			bool hashValid = false;
 			const auto hash = media.value(QStringLiteral("access_hash"))

@@ -3357,6 +3357,26 @@ class _InputMediaDocument:
 		self.query = ""
 
 
+class _InputGeoPoint:
+	def __init__(self):
+		self.lat = 0.0
+		self._long = 0.0
+		self.accuracy_radius = 0
+
+	@property
+	def longitude(self):
+		return self._long
+
+	@longitude.setter
+	def longitude(self, value):
+		self._long = float(value)
+
+
+class _InputMediaGeoPoint:
+	def __init__(self):
+		self.geo_point = _InputGeoPoint()
+
+
 class _InputSingleMedia:
 	def __init__(self):
 		self.media = None
@@ -12168,6 +12188,8 @@ def install_modules():
 		TL_inputDocument=_InputDocument,
 		TL_inputMediaPhoto=_InputMediaPhoto,
 		TL_inputMediaDocument=_InputMediaDocument,
+		TL_inputGeoPoint=_InputGeoPoint,
+		TL_inputMediaGeoPoint=_InputMediaGeoPoint,
 		TL_inputSingleMedia=_InputSingleMedia,
 		TL_messageEntityBold=_entity_constructor("bold"),
 		TL_messageEntityItalic=_entity_constructor("italic"),
