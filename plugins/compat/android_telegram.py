@@ -7495,6 +7495,75 @@ class _DesktopExteraHook:
 		return _DesktopPartialHookBuilder(target)
 
 
+class _DesktopClassProxy:
+	"""Python subclass bridge for exteraGram's dynamic ClassProxy API."""
+
+	class DexMakerHook:
+		pass
+
+	class ProxyMethodSpec:
+		def __init__(self, name, returnType=None, parameterTypes=None,
+				modifiers=0, overrideExisting=False):
+			self.name = name
+			self.returnType = returnType
+			self.parameterTypes = parameterTypes or []
+			self.modifiers = modifiers
+			self.overrideExisting = overrideExisting
+
+	class FieldMethodSpec:
+		def __init__(self, name, modifiers=0, getter=False):
+			self.name = name
+			self.modifiers = modifiers
+			self.getter = getter
+
+	class FieldSpec:
+		def __init__(self, name, fieldType=None, modifiers=0, methods=None):
+			self.name = name
+			self.fieldType = fieldType
+			self.modifiers = modifiers
+			self.methods = methods or []
+
+	class TypeHelper:
+		@staticmethod
+		def getClass():
+			return _DesktopClassProxy
+
+	@staticmethod
+	def getClass():
+		return _JavaClassReflection(_DesktopClassProxy)
+
+	@staticmethod
+	def createProxyClass(baseClass, handler, *args, **kwargs):
+		if not isinstance(baseClass, type):
+			raise TypeError("ClassProxy baseClass must be a Python class")
+		methods = []
+		for value in args:
+			if isinstance(value, (list, tuple)):
+				methods.extend(value)
+		method_specs = kwargs.get("methodSpecs") or kwargs.get("method_specs") or []
+		methods.extend(method_specs)
+		namespace = {}
+		seen = set()
+		for spec in methods:
+			name = getattr(spec, "name", None)
+			if not name or name in seen or not callable(getattr(baseClass, name, None)):
+				continue
+			seen.add(name)
+			original = getattr(baseClass, name)
+			def proxy(self, *call_args, _name=name, _original=original):
+				if callable(handler):
+					return handler(self, _name, list(call_args))
+				method = getattr(handler, "invoke", None)
+				if callable(method):
+					return method(self, _name, list(call_args))
+				return _original(self, *call_args)
+			namespace[name] = proxy
+		proxy_name = kwargs.get("customName") or kwargs.get("custom_name")
+		if not proxy_name:
+			proxy_name = f"{baseClass.__name__}DesktopProxy"
+		return type(proxy_name, (baseClass,), namespace)
+
+
 class _DesktopBottomSheet:
 	"""BottomSheet facade rendered through the native plugin dialog surface."""
 
@@ -14852,7 +14921,7 @@ def install_modules():
 	exteragram_plugins_hooks.HookFilter = object
 	exteragram_plugins_hooks.PluginsHooks = object
 	exteragram_plugins_pip.PipController = object
-	exteragram_plugins_utils.ClassProxy = object
+	exteragram_plugins_utils.ClassProxy = _DesktopClassProxy
 	from base_plugin import MethodHook, MethodReplacement
 	exteragram_plugins_xposed.PyMethodHook = MethodHook
 	exteragram_plugins_xposed.PyMethodReplacement = MethodReplacement
