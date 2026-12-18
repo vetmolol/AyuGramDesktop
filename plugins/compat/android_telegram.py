@@ -10606,6 +10606,14 @@ class _DesktopPluginsController:
 		return repository.install(plugin, self._registry, self._runtime,
 			enable=bool(enable))
 
+	def getRepositoryUpdates(self, repository):
+		if self._registry is None:
+			raise RuntimeError("Plugin registry is not active")
+		updates = getattr(repository, "updates_for", None)
+		if not callable(updates):
+			raise TypeError("repository must be a validated RepositoryIndex")
+		return updates(self._registry)
+
 
 class _DesktopPlugin:
 	"""Metadata model exposed by exteraGram's PluginsController API."""

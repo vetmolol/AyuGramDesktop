@@ -134,6 +134,17 @@ class RepositoryIndex:
 	def plugin(self, plugin_id: str) -> RepositoryPlugin | None:
 		return next((item for item in self.plugins if item.plugin_id == plugin_id), None)
 
+	def updates_for(self, registry) -> tuple[RepositoryPlugin, ...]:
+		"""Return catalog entries newer than the registered plugin versions."""
+		entries = getattr(registry, "entries", {}) if registry is not None else {}
+		result = []
+		for plugin in self.plugins:
+			current = entries.get(plugin.plugin_id, {})
+			current_version = (current.get("metadata") or {}).get("version")
+			if current_version is None or version_key(plugin.version) > version_key(current_version):
+				result.append(plugin)
+		return tuple(result)
+
 	def plugin_url(self, plugin: RepositoryPlugin) -> str:
 		return _https_url(urljoin(self.source_url, plugin.data["file"]))
 
