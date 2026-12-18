@@ -1459,6 +1459,39 @@ class CheckBox(CompoundButton):
 	pass
 
 
+class CheckBox2(CheckBox):
+	"""Telegram's themed checkbox surface used by exteraGram settings."""
+	_view_type = "check_box"
+
+	def __init__(self, context=None, size=21, resource_provider=None):
+		super().__init__(context)
+		self.size = int(size) if isinstance(size, (int, float)) else 21
+		self.resource_provider = resource_provider
+		self.colors = ()
+		self.draw_unchecked = False
+		self.background_arc = None
+
+	def setChecked(self, checked, animated=None):
+		return super().setChecked(checked)
+
+	def setColor(self, *colors):
+		self.colors = tuple(colors)
+		self._changed(colors=list(self.colors))
+
+	def setDrawUnchecked(self, value):
+		self.draw_unchecked = bool(value)
+		self._changed(draw_unchecked=self.draw_unchecked)
+
+	def setDrawBackgroundAsArc(self, radius):
+		self.background_arc = radius
+		self._changed(background_arc=radius)
+
+	def _serialize_fields(self):
+		return {**super()._serialize_fields(), "size": self.size,
+			"colors": list(self.colors), "draw_unchecked": self.draw_unchecked,
+			"background_arc": self.background_arc}
+
+
 class RadioButton(CompoundButton):
 	_view_type = "radio_button"
 

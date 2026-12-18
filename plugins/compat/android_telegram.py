@@ -32,7 +32,7 @@ from windows_dns_sd import WindowsDnsSd
 
 from client_utils import (get_account_context, get_hook_account,
 	get_peer_context, get_selected_account)
-from android_views import (BackupImageView, Button, CheckBox, ColorStateList,
+from android_views import (BackupImageView, Button, CheckBox, CheckBox2, ColorStateList,
 	CompoundButton, EditText, FrameLayout, Gravity, HorizontalScrollView,
 	AdapterView, ArrayAdapter, BaseAdapter, ImageButton, LinearLayout, ListView, PopupWindow, RadioButton, RecyclerView,
 	ScrollView, Space, Spinner, Switch,
@@ -13615,6 +13615,7 @@ def install_modules():
 	components.EffectsTextView = TextView
 	components.BulletinFactory = _DesktopBulletinFactory
 	components.BackupImageView = BackupImageView
+	components.CheckBox2 = CheckBox2
 	components.EditTextBoldCursor = EditText
 	components.RLottieImageView = _DesktopRlottieImageView
 	premium.StarParticlesView = _DesktopStarParticlesView
