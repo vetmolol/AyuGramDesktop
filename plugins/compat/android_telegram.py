@@ -5187,10 +5187,30 @@ class _AndroidContext:
 			raise TypeError("Context.startActivity options must be a Bundle or None")
 		if intent.getAction() == _DesktopIntent.ACTION_SEND:
 			text = intent.getCharSequenceExtra(_DesktopIntent.EXTRA_TEXT)
-			if not isinstance(text, str):
-				raise ValueError("ACTION_SEND requires EXTRA_TEXT")
 			from desktop_effects import emit_effect
-			emit_effect({"type": "clipboard", "text": text})
+			if isinstance(text, str):
+				emit_effect({"type": "clipboard", "text": text})
+			stream = intent.getParcelableExtra(_DesktopIntent.EXTRA_STREAM)
+			if stream is not None:
+				stream_url = str(stream)
+				if stream_url.startswith("file://"):
+					parsed_stream = urllib.parse.urlsplit(stream_url)
+					if parsed_stream.netloc not in ("", "localhost"):
+						raise ValueError(
+							"ACTION_SEND EXTRA_STREAM must use a local file URI")
+					stream_url = urllib.request.url2pathname(
+						urllib.parse.unquote(parsed_stream.path))
+				if not stream_url or not os.path.isabs(stream_url):
+					raise ValueError(
+						"ACTION_SEND EXTRA_STREAM must be an absolute local file")
+				emit_effect({
+					"type": "open_file",
+					"path": os.path.normpath(stream_url),
+					"mime_type": intent.getType(),
+					"subject": intent.getStringExtra(_DesktopIntent.EXTRA_SUBJECT),
+				})
+			if not isinstance(text, str) and stream is None:
+				raise ValueError("ACTION_SEND requires EXTRA_TEXT or EXTRA_STREAM")
 			return None
 		if intent.getAction() == _DesktopIntent.ACTION_SENDTO:
 			url = intent.getDataString()

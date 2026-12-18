@@ -2181,6 +2181,17 @@ void ApplyEffects(Worker *worker, const QJsonObject &response) {
 			if (const auto clipboard = QGuiApplication::clipboard()) {
 				clipboard->setText(effect.value(QStringLiteral("text")).toString());
 			}
+		} else if (type == QStringLiteral("open_file")) {
+			const auto pathValue = effect.value(QStringLiteral("path"));
+			if (!pathValue.isString()) {
+				continue;
+			}
+			const auto path = QDir::cleanPath(pathValue.toString());
+			const auto info = QFileInfo(path);
+			if (path.isEmpty() || !info.isAbsolute() || !info.isFile()) {
+				continue;
+			}
+			File::OpenUrl(QUrl::fromLocalFile(path).toString());
 		} else if (type == QStringLiteral("notification_setting")) {
 			const auto key = effect.value(QStringLiteral("key"));
 			const auto value = effect.value(QStringLiteral("value"));
