@@ -5151,14 +5151,20 @@ class _DesktopWebChromeClient: pass
 
 class _DesktopWebView(View):
 	def __init__(self, context=None):
-		super().__init__(context); self._settings = _DesktopWebSettings(); self._url = None; self._history = []; self._client = None; self._destroyed = False
+		super().__init__(context); self._settings = _DesktopWebSettings(); self._url = None; self._history = []; self._client = None; self._chrome = None; self._javascript_interfaces = {}; self._destroyed = False
 	def getSettings(self): return self._settings
 	def setWebViewClient(self, client): self._client = client
-	def setWebChromeClient(self, _client): return None
+	def setWebChromeClient(self, client): self._chrome = client
+	def addJavascriptInterface(self, object, name):
+		if not isinstance(name, str) or not name:
+			raise ValueError("Javascript interface name must be non-empty")
+		self._javascript_interfaces[name] = object
+	def removeJavascriptInterface(self, name): self._javascript_interfaces.pop(str(name), None)
 	def loadUrl(self, url, *_args):
 		self._url = str(url); self._history.append(self._url)
 	def loadDataWithBaseURL(self, base_url, *_args): self.loadUrl(base_url or "about:blank")
 	def getUrl(self): return self._url
+	def getOriginalUrl(self): return self._history[0] if self._history else None
 	def reload(self):
 		if self._url is not None: self.loadUrl(self._url)
 	def stopLoading(self): return None
@@ -5168,6 +5174,9 @@ class _DesktopWebView(View):
 	def evaluateJavascript(self, script, callback=None):
 		if callback is not None and callable(getattr(callback, "onReceiveValue", None)): callback.onReceiveValue("null")
 	def clearCache(self, *_args): return None
+	def clearHistory(self): self._history = [self._url] if self._url else []
+	def onPause(self): return None
+	def onResume(self): return None
 	def destroy(self): self._destroyed = True
 
 
