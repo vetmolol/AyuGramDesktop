@@ -2459,6 +2459,20 @@ class _DesktopUniversalFragment:
 		return None
 
 
+class _DesktopOutlineTextContainerView(FrameLayout):
+	def __init__(self, context=None):
+		super().__init__(context)
+		self.text = ""
+		self.error = 0
+		self.selection = 0
+	def setText(self, text): self.text = str(text)
+	def animateError(self, value): self.error = int(value); return self
+	def animateSelection(self, value, *_args): self.selection = int(value); return self
+	def attachEditText(self, edit_text):
+		if edit_text.getParent() is None: self.addView(edit_text)
+		return self
+
+
 class _DesktopBulletin:
 	def __init__(self, text, kind="info", duration=2500):
 		self.text = str(text)
@@ -9708,6 +9722,19 @@ class _DesktopDialogFragment(_DesktopFragment):
 
 
 class _DesktopDialog:
+	class Builder:
+		def __init__(self, *_args):
+			self._dialog = _DesktopDialog()
+		def setView(self, view): self._dialog.setContentView(view); return self
+		def setTitle(self, _title): return self
+		def setMessage(self, _message): return self
+		def setPositiveButton(self, *_args): return self
+		def setNegativeButton(self, *_args): return self
+		def setNeutralButton(self, *_args): return self
+		def setCancelable(self, _value): return self
+		def create(self): return self._dialog
+		def show(self): self._dialog.show(); return self._dialog
+
 	def __init__(self, *_args): self._showing = False; self._content = None
 	def setContentView(self, view): self._content = view
 	def show(self): self._showing = True
@@ -14714,7 +14741,7 @@ def install_modules():
 	actionbar.BaseFragment = DesktopFragment
 	components.Bulletin = _DesktopBulletin
 	components.MediaActionDrawable = object
-	components.OutlineTextContainerView = TextView
+	components.OutlineTextContainerView = _DesktopOutlineTextContainerView
 	components.RLottieDrawable = object
 	components.UniversalAdapter = object
 	from exteragram_badges import install_modules as install_badge_modules
