@@ -3290,6 +3290,13 @@ void ApplyAlertDialogEffect(Worker *worker, const QJsonObject &effect) {
 	dialog->setAttribute(Qt::WA_DeleteOnClose);
 	const auto cancelable = effect.value(QStringLiteral("cancelable")).toBool(true);
 	dialog->setWindowFlag(Qt::WindowCloseButtonHint, cancelable);
+	const auto dimEnabled = effect.value(QStringLiteral("dim_enabled"));
+	if (dimEnabled.isBool() && !dimEnabled.toBool()) {
+		// Android's setDimEnabled(false) keeps the dialog usable without
+		// darkening the host window.  Qt's non-modal window gives the same
+		// desktop behavior while preserving the normal modal default.
+		dialog->setWindowModality(Qt::NonModal);
+	}
 	if (messageDialog && buttons.isEmpty()) {
 		messageDialog->addButton(QMessageBox::Ok)->setProperty(
 			"ayugramWhich", -1);
