@@ -40,6 +40,7 @@ Compatibility inventory
 - SDK template dynamic audit resolves all 34 literal class lookups in the packaged Release runtime.
 - The full SDK Templates module imports successfully from the packaged Release runtime.
 - Isolated AyuGram startup smoke with the packaged Release runtime reaches `QRhi: SurfaceRhi created` without a crash.
+- The SDK developer-server module imports successfully from the packaged Release runtime.
 
 The indexed count is intentionally larger than the runtime export count because
 it includes qualified classes and compatibility aliases used by plugin source
