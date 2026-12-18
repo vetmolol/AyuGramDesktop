@@ -7373,6 +7373,35 @@ class _DesktopBottomSheet:
 		return None
 
 
+class _DesktopShareAlert(_DesktopBottomSheet):
+	"""ShareAlert constructor and delegate surface used by export plugins."""
+
+	def __init__(self, context=None, *args):
+		super().__init__(context, *args)
+		self._delegate = None
+
+	def setDelegate(self, delegate):
+		self._delegate = delegate
+		return self
+
+
+class _DesktopGiftSheet:
+	"""Safe GiftSheet facade for plugins that offer a support action."""
+
+	def __init__(self, context=None, account=0, user_id=0, *args):
+		self.context = context
+		self.account = account
+		self.user_id = user_id
+		self._shown = False
+
+	def show(self):
+		self._shown = True
+		return self
+
+	def dismiss(self):
+		self._shown = False
+
+
 class ApplicationLoader:
 	applicationContext = _DesktopApplicationContext()
 
@@ -13618,8 +13647,9 @@ def install_modules():
 	components.CheckBox2 = CheckBox2
 	components.EditTextBoldCursor = EditText
 	components.RLottieImageView = _DesktopRlottieImageView
+	components.ShareAlert = _DesktopShareAlert
 	premium.StarParticlesView = _DesktopStarParticlesView
-	gifts.GiftSheet = type("GiftSheet", (), {})
+	gifts.GiftSheet = _DesktopGiftSheet
 	messenger.ChatObject = ChatObject
 	messenger.UserObject = UserObject
 	messenger.DialogObject = DialogObject
