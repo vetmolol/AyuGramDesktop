@@ -1,3 +1,4 @@
+import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -19,6 +20,23 @@ class RuntimeTests(unittest.TestCase):
         controller._registry = None
         controller.pluginsDir = _DesktopFile(get_plugins_dir())
         self.directory.cleanup()
+
+    @unittest.skipUnless(os.environ.get("AYUGRAM_REAL_CUTE_PLUGIN"),
+        "Set AYUGRAM_REAL_CUTE_PLUGIN to the real CuteMessages plugin source")
+    def test_real_exteragram_cute_messages_plugin_loads_and_transforms_text(self):
+        from desktop_effects import collect_effects
+
+        source = Path(os.environ["AYUGRAM_REAL_CUTE_PLUGIN"])
+        with collect_effects():
+            inspection = self.runtime.load(source, dependency_requirements=[])
+        self.assertEqual(inspection.metadata["id"], "cutemessagesenhanced")
+        plugin = self.runtime._plugins["cutemessagesenhanced"][0]
+        plugin.set_setting("enabled", True)
+        with collect_effects():
+            result = self.runtime.send_message(0, "hello world")
+        self.assertFalse(result["cancelled"])
+        self.assertNotEqual(result["message"], "hello world")
+        self.assertIn("hello", result["message"])
 
     def test_desktop_message_exposes_tl_peer_objects(self):
         from org.telegram.tgnet import TLRPC
