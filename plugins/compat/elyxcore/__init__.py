@@ -15,6 +15,41 @@ from elyxcore.localization import Strings
 from elyxcore.settings import SettingsController
 from elyxcore.utils import LazyDict, gen, gen2, mvel_execute
 
+
+class ElyxEngine:
+	"""Import-compatible facade for the SDK Elyx engine registration point."""
+
+	ID = "elyx"
+	instance = None
+
+	def __init__(self):
+		self.plugins_instances = {}
+		self.java = self
+		ElyxEngine.instance = self
+
+	@classmethod
+	def new_instance(cls):
+		return cls()
+
+	@classmethod
+	def getClass(cls):
+		from android_telegram import _JavaClassReflection
+		return _JavaClassReflection(cls)
+
+	def init(self, *_args):
+		return self
+
+	def checkDevServer(self):
+		return None
+
+	def shutdown(self, *_args):
+		self.plugins_instances.clear()
+		if ElyxEngine.instance is self:
+			ElyxEngine.instance = None
+
+	def getClassLoader(self):
+		return None
+
 class Callback:
 	"""Callable adapter for Telegram's one-argument Utilities.Callback."""
 	def __init__(self, callback):
