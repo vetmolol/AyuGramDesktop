@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+import zlib
 from io import BytesIO
 from itertools import count
 
@@ -1128,6 +1129,8 @@ class BackupImageView(View):
 		super().__init__(context)
 		self.round_radius = 0
 		self.image_token = None
+		self.avatar_label = None
+		self.avatar_color = None
 
 	def setRoundRadius(self, radius):
 		if isinstance(radius, bool) or not isinstance(radius, int):
@@ -1143,9 +1146,27 @@ class BackupImageView(View):
 		document = getattr(location, "document", None)
 		self.setImageToken("document", getattr(document, "id", None))
 
+	def setForUserOrChat(self, user_or_chat, avatar_drawable=None):
+		"""Render the common Telegram avatar fallback as initials on Desktop."""
+		name = " ".join(str(getattr(user_or_chat, field, "") or "")
+			for field in ("first_name", "last_name")).strip()
+		if not name:
+			name = str(getattr(user_or_chat, "title", "") or "")
+		if not name:
+			name = str(getattr(user_or_chat, "username", "") or "?")
+		self.avatar_label = "".join(part[0] for part in name.split()[:2]).upper()
+		identity = getattr(user_or_chat, "id", None) or name
+		palette = ("#5689c7", "#e17076", "#46a27b", "#b078c3",
+			"#d18b45", "#489da5", "#777fc1", "#c25d93")
+		self.avatar_color = palette[zlib.crc32(str(identity).encode("utf-8")) % len(palette)]
+		self.setImageToken("user", identity)
+		self._changed(avatar_label=self.avatar_label,
+			avatar_color=self.avatar_color)
+
 	def _serialize_fields(self):
 		return {**super()._serialize_fields(), "round_radius": self.round_radius,
-			"image_token": list(self.image_token) if self.image_token else None}
+			"image_token": list(self.image_token) if self.image_token else None,
+			"avatar_label": self.avatar_label, "avatar_color": self.avatar_color}
 
 
 class ImageView(View):

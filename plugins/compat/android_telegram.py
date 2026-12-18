@@ -26,6 +26,7 @@ import re
 import zlib
 import struct
 import uuid
+import platform
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -7081,9 +7082,36 @@ class _AndroidKeyEvent:
 		return self.repeat
 
 
+class _DesktopAvatarDrawable:
+	"""Identity-backed placeholder used by Telegram BackupImageView avatars."""
+
+	def __init__(self, user_or_chat=None):
+		self.user_or_chat = user_or_chat
+		self.alpha = 255
+
+	def setInfo(self, user_or_chat, *_args):
+		self.user_or_chat = user_or_chat
+
+	def setAlpha(self, alpha):
+		self.alpha = max(0, min(255, int(alpha)))
+
+	def getAlpha(self):
+		return self.alpha
+
+
 class _AndroidBuild:
 	MODEL = "AyuGram Desktop"
 	MANUFACTURER = "AyuGram"
+	_machine = (os.environ.get("PROCESSOR_ARCHITEW6432")
+		or os.environ.get("PROCESSOR_ARCHITECTURE") or platform.machine()).lower()
+	_abi = {"amd64": "x86_64", "x64": "x86_64", "x86_64": "x86_64",
+		"arm64": "arm64-v8a", "aarch64": "arm64-v8a",
+		"x86": "x86", "i386": "x86", "i686": "x86"}.get(_machine, _machine)
+	SUPPORTED_ABIS = (_abi,)
+	SUPPORTED_32_BIT_ABIS = ("x86",) if _abi == "x86_64" else ()
+	SUPPORTED_64_BIT_ABIS = (_abi,) if _abi in {"x86_64", "arm64-v8a"} else ()
+	CPU_ABI = _abi
+	CPU_ABI2 = ""
 
 	class VERSION_CODES:
 		BASE = 1
@@ -14576,6 +14604,7 @@ def install_modules():
 	components.EffectsTextView = TextView
 	components.BulletinFactory = _DesktopBulletinFactory
 	components.BackupImageView = BackupImageView
+	components.AvatarDrawable = _DesktopAvatarDrawable
 	components.CheckBox2 = CheckBox2
 	components.EditTextBoldCursor = EditText
 	components.RLottieImageView = _DesktopRlottieImageView

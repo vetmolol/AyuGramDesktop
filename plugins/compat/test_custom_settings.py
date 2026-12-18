@@ -149,6 +149,23 @@ class CustomViewPlugin(BasePlugin):
 		self.assertEqual(self.runtime._plugins["custom_view"][0].get_setting(
 			"advanced_clicked"), "Advanced argument")
 
+	def test_telegram_avatar_fallback_and_host_abi_are_available(self):
+		from android_telegram import _AndroidBuild
+		from org.telegram.ui.Components import AvatarDrawable
+		class User:
+			id = 42
+			first_name = "Ada"
+			last_name = "Lovelace"
+		user = User()
+		image = __import__("android_views").BackupImageView()
+		image.setForUserOrChat(user, AvatarDrawable(user))
+		spec = image.serialize()
+		self.assertEqual(spec["avatar_label"], "AL")
+		self.assertRegex(spec["avatar_color"], r"^#[0-9a-f]{6}$")
+		self.assertEqual(spec["image_token"], ["user", 42])
+		self.assertTrue(_AndroidBuild.SUPPORTED_ABIS)
+		self.assertEqual(_AndroidBuild.CPU_ABI, _AndroidBuild.SUPPORTED_ABIS[0])
+
 	def test_custom_view_action_rejects_bad_path_and_target(self):
 		with self.assertRaisesRegex(IndexError, "out of range"):
 			self.runtime.invoke_custom_setting_view_action(

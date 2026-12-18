@@ -2890,6 +2890,15 @@ QWidget *BuildAlertView(
 			AppendPluginViewStyle(image,
 				QStringLiteral("border-radius: %1px;").arg(radius));
 		}
+		const auto avatarLabel = spec.value(QStringLiteral("avatar_label")).toString();
+		if (!avatarLabel.isEmpty()) {
+			image->setText(avatarLabel);
+			const auto color = spec.value(QStringLiteral("avatar_color")).toString();
+			image->setStyleSheet(QStringLiteral(
+				"background-color: %1; color: white; font-weight: 600; "
+				"border-radius: %2px;").arg(color,
+					QString::number(radius > 0 ? radius : 24)));
+		}
 		widget = image;
 	} else if (type == QStringLiteral("progress_bar")) {
 		auto bar = new QProgressBar();

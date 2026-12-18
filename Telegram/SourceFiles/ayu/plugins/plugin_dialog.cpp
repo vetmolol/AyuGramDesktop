@@ -1544,12 +1544,24 @@ private:
 					}
 					widget = seekBar;
 				} else if (type == QStringLiteral("image_view")) {
-					auto image = new QLabel(QStringLiteral("□"), content);
+					auto image = new QLabel(content);
 					image->setAlignment(Qt::AlignCenter);
 					image->setMinimumSize(48, 48);
 					const auto radius = spec.value(QStringLiteral("round_radius")).toInt();
+					const auto avatarLabel = spec.value(QStringLiteral("avatar_label")).toString();
+					image->setText(avatarLabel.isEmpty()
+						? QStringLiteral("□") : avatarLabel);
+					if (!avatarLabel.isEmpty()) {
+						image->setStyleSheet(QStringLiteral(
+							"background-color: %1; color: white; font-weight: 600; "
+							"border-radius: %2px;").arg(
+								spec.value(QStringLiteral("avatar_color")).toString(),
+								QString::number(radius > 0 ? radius : 24)));
+					}
 					if (radius > 0) {
-						image->setStyleSheet(QStringLiteral("border-radius: %1px;").arg(radius));
+						if (avatarLabel.isEmpty()) {
+							image->setStyleSheet(QStringLiteral("border-radius: %1px;").arg(radius));
+						}
 					}
 					widget = image;
 				} else if (type == QStringLiteral("check_box")) {
