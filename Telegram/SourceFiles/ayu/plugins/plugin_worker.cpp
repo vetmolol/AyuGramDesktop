@@ -949,19 +949,68 @@ std::optional<MTPChat> ParsePluginChat(const QJsonObject &value) {
 	} else {
 		return std::nullopt;
 	}
+	const auto parseAdminRights = [&](const QJsonValue &item)
+		-> std::optional<MTPChatAdminRights> {
+		if (!item.isObject()) return std::nullopt;
+		const auto flags = toInt32(item.toObject().value(QStringLiteral("flags")));
+		constexpr auto allowed = (1 << 0) | (1 << 1) | (1 << 2) | (1 << 3)
+			| (1 << 4) | (1 << 5) | (1 << 7) | (1 << 9) | (1 << 10)
+			| (1 << 11) | (1 << 12) | (1 << 13) | (1 << 14) | (1 << 15)
+			| (1 << 16) | (1 << 17) | (1 << 18) | (1 << 19) | (1 << 20);
+		if (!flags || (*flags & ~allowed)) return std::nullopt;
+		return MTP_chatAdminRights(
+			MTP_flags(static_cast<MTPDchatAdminRights::Flag>(*flags)));
+	};
+	const auto parseBannedRights = [&](const QJsonValue &item)
+		-> std::optional<MTPChatBannedRights> {
+		if (!item.isObject()) return std::nullopt;
+		const auto object = item.toObject();
+		const auto flags = toInt32(object.value(QStringLiteral("flags")));
+		const auto until = toInt32(object.value(QStringLiteral("until_date")));
+		constexpr auto allowed = (1 << 0) | (1 << 1) | (1 << 2) | (1 << 3)
+			| (1 << 4) | (1 << 5) | (1 << 6) | (1 << 7) | (1 << 8)
+			| (1 << 10) | (1 << 15) | (1 << 17) | (1 << 18) | (1 << 19)
+			| (1 << 20) | (1 << 21) | (1 << 22) | (1 << 23) | (1 << 24)
+			| (1 << 25) | (1 << 26) | (1 << 27) | (1 << 28);
+		if (!flags || (*flags & ~allowed) || !until) return std::nullopt;
+		return MTP_chatBannedRights(
+			MTP_flags(static_cast<MTPDchatBannedRights::Flag>(*flags)),
+			MTP_int(*until));
+	};
 	if (kind == QStringLiteral("chat")) {
-		constexpr auto allowed = (1 << 0) | (1 << 2) | (1 << 5)
-			| (1 << 23) | (1 << 24) | (1 << 25);
+		constexpr auto allowed = (1 << 0) | (1 << 2) | (1 << 5) | (1 << 6)
+			| (1 << 14) | (1 << 18) | (1 << 23) | (1 << 24) | (1 << 25);
 		const auto participants = toInt32(value.value(QStringLiteral("participants_count")));
 		const auto date = toInt32(value.value(QStringLiteral("date")));
 		const auto version = toInt32(value.value(QStringLiteral("version")));
-		if ((*flags & ~allowed) || !participants || *participants < 0 || !date || !version) {
+		const auto migratedValue = value.value(QStringLiteral("migrated_to"));
+		const auto adminValue = value.value(QStringLiteral("admin_rights"));
+		const auto defaultBannedValue = value.value(QStringLiteral("default_banned_rights"));
+		if ((*flags & ~allowed) || !participants || *participants < 0 || !date || !version
+			|| ((*flags & (1 << 6)) ? !migratedValue.isObject() : !migratedValue.isNull())
+			|| ((*flags & (1 << 14)) ? !adminValue.isObject() : !adminValue.isNull())
+			|| ((*flags & (1 << 18)) ? !defaultBannedValue.isObject() : !defaultBannedValue.isNull())) {
+			return std::nullopt;
+		}
+		auto migrated = MTPInputChannel();
+		if (migratedValue.isObject()) {
+			const auto object = migratedValue.toObject();
+			const auto channelId = toLong(object.value(QStringLiteral("channel_id")));
+			const auto accessHash = toLong(object.value(QStringLiteral("access_hash")));
+			if (!channelId || *channelId <= 0 || !accessHash) return std::nullopt;
+			migrated = MTP_inputChannel(MTP_long(*channelId), MTP_long(*accessHash));
+		}
+		const auto admin = adminValue.isObject() ? parseAdminRights(adminValue) : std::optional<MTPChatAdminRights>();
+		const auto defaultBanned = defaultBannedValue.isObject()
+			? parseBannedRights(defaultBannedValue) : std::optional<MTPChatBannedRights>();
+		if ((adminValue.isObject() && !admin) || (defaultBannedValue.isObject() && !defaultBanned)) {
 			return std::nullopt;
 		}
 		return MTP_chat(MTP_flags(static_cast<MTPDchat::Flag>(*flags)), MTP_long(*id),
 			MTP_string(title.toString()), photo, MTP_int(*participants),
-			MTP_int(*date), MTP_int(*version), MTPInputChannel(),
-			MTPChatAdminRights(), MTPChatBannedRights());
+			MTP_int(*date), MTP_int(*version), migrated,
+			admin ? *admin : MTPChatAdminRights(),
+			defaultBanned ? *defaultBanned : MTPChatBannedRights());
 	}
 	if (kind == QStringLiteral("channel")) {
 		const auto flags2 = toInt32(value.value(QStringLiteral("flags2")));
@@ -974,6 +1023,10 @@ std::optional<MTPChat> ParsePluginChat(const QJsonObject &value) {
 		const auto colorValue = value.value(QStringLiteral("color"));
 		const auto profileColorValue = value.value(QStringLiteral("profile_color"));
 		const auto emojiStatusValue = value.value(QStringLiteral("emoji_status"));
+		const auto restrictionValue = value.value(QStringLiteral("restriction_reason"));
+		const auto adminRightsValue = value.value(QStringLiteral("admin_rights"));
+		const auto bannedRightsValue = value.value(QStringLiteral("banned_rights"));
+		const auto defaultBannedValue = value.value(QStringLiteral("default_banned_rights"));
 		const auto optionalIntMatches = [&](int bit, const QString &key) {
 			const auto field = value.value(key);
 			return (*flags2 & (1 << bit)) ? field.isDouble() : field.isNull();
@@ -988,6 +1041,12 @@ std::optional<MTPChat> ParsePluginChat(const QJsonObject &value) {
 			| (1 << 10) | (1 << 11) | (1 << 13) | (1 << 14)
 			| (1 << 18) | (1 << 20) | (1 << 22);
 		if (!flags2 || (*flags2 & ~(flags2BooleanMask | payloadMask)) || !date
+			|| (*flags & ~((1 << 0) | (1 << 2) | (1 << 5) | (1 << 6) | (1 << 7)
+				| (1 << 8) | (1 << 9) | (1 << 11) | (1 << 12) | (1 << 13)
+				| (1 << 14) | (1 << 15) | (1 << 17) | (1 << 18) | (1 << 19)
+				| (1 << 20) | (1 << 21) | (1 << 22) | (1 << 23) | (1 << 24)
+				| (1 << 25) | (1 << 26) | (1 << 27) | (1 << 28) | (1 << 29)
+				| (1 << 30)))
 			|| ((*flags2 & 1)
 				? !usernamesValue.isArray()
 				: !usernamesValue.isNull())
@@ -1007,6 +1066,14 @@ std::optional<MTPChat> ParsePluginChat(const QJsonObject &value) {
 			|| !optionalLongMatches(18, QStringLiteral("linked_monoforum_id"))
 			|| !optionalLongMatches(20, QStringLiteral("linked_community_id"))
 			|| !optionalIntMatches(22, QStringLiteral("pinned_msg_id"))
+			|| ((*flags & (1 << 9))
+				? !restrictionValue.isArray() : !restrictionValue.isNull())
+			|| ((*flags & (1 << 14))
+				? !adminRightsValue.isObject() : !adminRightsValue.isNull())
+			|| ((*flags & (1 << 15))
+				? !bannedRightsValue.isObject() : !bannedRightsValue.isNull())
+			|| ((*flags & (1 << 18))
+				? !defaultBannedValue.isObject() : !defaultBannedValue.isNull())
 			|| ((*flags & (1 << 6))
 				? !usernameValue.isString()
 				: !usernameValue.isNull())
@@ -1024,6 +1091,35 @@ std::optional<MTPChat> ParsePluginChat(const QJsonObject &value) {
 			? toInt32(participantsValue) : std::optional<int>();
 		if ((accessHashValue.isString() && !accessHash)
 			|| (participantsValue.isDouble() && (!participants || *participants < 0))) {
+			return std::nullopt;
+		}
+		auto restrictions = QVector<MTPRestrictionReason>();
+		if (restrictionValue.isArray()) {
+			const auto values = restrictionValue.toArray();
+			if (values.size() > 100) return std::nullopt;
+			for (const auto &item : values) {
+				if (!item.isObject()) return std::nullopt;
+				const auto object = item.toObject();
+				const auto platform = object.value(QStringLiteral("platform"));
+				const auto reason = object.value(QStringLiteral("reason"));
+				const auto text = object.value(QStringLiteral("text"));
+				if (!platform.isString() || !reason.isString() || !text.isString()) {
+					return std::nullopt;
+				}
+				restrictions.push_back(MTP_restrictionReason(
+					MTP_string(platform.toString()), MTP_string(reason.toString()),
+					MTP_string(text.toString())));
+			}
+		}
+		const auto adminRights = adminRightsValue.isObject()
+			? parseAdminRights(adminRightsValue) : std::optional<MTPChatAdminRights>();
+		const auto bannedRights = bannedRightsValue.isObject()
+			? parseBannedRights(bannedRightsValue) : std::optional<MTPChatBannedRights>();
+		const auto defaultBannedRights = defaultBannedValue.isObject()
+			? parseBannedRights(defaultBannedValue) : std::optional<MTPChatBannedRights>();
+		if ((adminRightsValue.isObject() && !adminRights)
+			|| (bannedRightsValue.isObject() && !bannedRights)
+			|| (defaultBannedValue.isObject() && !defaultBannedRights)) {
 			return std::nullopt;
 		}
 		const auto level = (*flags2 & (1 << 10))
@@ -1222,8 +1318,10 @@ std::optional<MTPChat> ParsePluginChat(const QJsonObject &value) {
 			accessHash ? MTP_long(*accessHash) : MTPlong(),
 			MTP_string(title.toString()),
 			usernameValue.isString() ? MTP_string(usernameValue.toString()) : MTPstring(),
-			photo, MTP_int(*date), MTP_vector<MTPRestrictionReason>(),
-			MTPChatAdminRights(), MTPChatBannedRights(), MTPChatBannedRights(),
+			photo, MTP_int(*date), MTP_vector<MTPRestrictionReason>(std::move(restrictions)),
+			adminRights ? *adminRights : MTPChatAdminRights(),
+			bannedRights ? *bannedRights : MTPChatBannedRights(),
+			defaultBannedRights ? *defaultBannedRights : MTPChatBannedRights(),
 			participants ? MTP_int(*participants) : MTPint(),
 			MTP_vector<MTPUsername>(std::move(usernames)), storiesMaxId,
 			color ? *color : MTPPeerColor(),

@@ -402,6 +402,7 @@ def _rpc_rich_message(rich):
 		_PageBlock, _PageButton, _PageListItem, _PageTableCell, _PageTableRow,
 		_PageRelatedArticle, _ChatObject, _ChatUsername, _RecentStory,
 		_PeerColor, _EmojiStatus, _TLChat, _TLChannel, _KeyboardButtonStyle,
+		_ChatRights, _RestrictionReason, InputChannel,
 		_KeyboardInlineButton, _KeyboardInlineButtonRow,
 		_ReplyInlineMarkup, _RichButtonStyle, _RichText)
 	if not isinstance(rich, _InputRichMessageText):
@@ -636,6 +637,37 @@ def _rpc_rich_message(rich):
 				raise ValueError("channel emoji status until requires its flag")
 			return {"kind": "emoji", "flags": status.flags,
 				"document_id": str(status.document_id), "until": until}
+		def serialize_admin_rights(rights):
+			if not isinstance(rights, _ChatRights) or rights.kind != "admin":
+				raise ValueError("chat admin rights constructor is invalid")
+			allowed = sum(1 << bit for bit in (0, 1, 2, 3, 4, 5, 7, 9, 10,
+				11, 12, 13, 14, 15, 16, 17, 18, 19, 20))
+			if type(rights.flags) is not int or rights.flags & ~allowed:
+				raise ValueError("chat admin rights flags are invalid")
+			return {"flags": rights.flags}
+		def serialize_banned_rights(rights):
+			if not isinstance(rights, _ChatRights) or rights.kind != "banned":
+				raise ValueError("chat banned rights constructor is invalid")
+			allowed = sum(1 << bit for bit in (0, 1, 2, 3, 4, 5, 6, 7, 8,
+				10, 15, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28))
+			if (type(rights.flags) is not int or rights.flags & ~allowed
+					or isinstance(rights.until_date, bool)
+					or not isinstance(rights.until_date, int)
+					or not -2147483648 <= rights.until_date <= 2147483647):
+				raise ValueError("chat banned rights fields are invalid")
+			return {"flags": rights.flags, "until_date": rights.until_date}
+		def serialize_restrictions(reasons):
+			if not isinstance(reasons, (list, tuple)) or len(reasons) > 100:
+				raise ValueError("channel restriction reasons are invalid")
+			result = []
+			for reason in reasons:
+				if (not isinstance(reason, _RestrictionReason)
+						or not all(isinstance(getattr(reason, key), str)
+							for key in ("platform", "reason", "text"))):
+					raise ValueError("channel restriction reason fields are invalid")
+				result.append({"platform": reason.platform,
+					"reason": reason.reason, "text": reason.text})
+			return result
 		def serialize_chat(chat):
 			if not isinstance(chat, (_ChatObject, _TLChat, _TLChannel)):
 				raise ValueError("PageBlockChannel requires a supported Chat object")
@@ -675,7 +707,7 @@ def _rpc_rich_message(rich):
 					"id": str(chat.id), "access_hash": str(chat.access_hash),
 					"title": chat.title, "until_date": until_date}
 			if kind == "chat":
-				mask = sum(1 << bit for bit in (0, 2, 5, 23, 24, 25))
+				mask = sum(1 << bit for bit in (0, 2, 5, 6, 14, 18, 23, 24, 25))
 				if (type(chat.flags) is not int or chat.flags & ~mask
 						or isinstance(chat.id, bool) or not isinstance(chat.id, int) or chat.id <= 0
 						or not isinstance(chat.title, str)):
@@ -688,14 +720,36 @@ def _rpc_rich_message(rich):
 						or isinstance(chat.version, bool) or not isinstance(chat.version, int)
 						or not -2147483648 <= chat.version <= 2147483647):
 					raise ValueError("chat counts and dates are invalid")
+				migrated_to = None
+				if chat.flags & (1 << 6):
+					if not isinstance(chat.migrated_to, InputChannel):
+						raise ValueError("chat migrated_to channel is invalid")
+					if (isinstance(chat.migrated_to.channel_id, bool)
+							or not isinstance(chat.migrated_to.channel_id, int)
+							or chat.migrated_to.channel_id <= 0
+							or isinstance(chat.migrated_to.access_hash, bool)
+							or not isinstance(chat.migrated_to.access_hash, int)):
+						raise ValueError("chat migrated_to fields are invalid")
+					migrated_to = {"channel_id": str(chat.migrated_to.channel_id),
+						"access_hash": str(chat.migrated_to.access_hash)}
+				elif chat.migrated_to is not None:
+					raise ValueError("chat migrated_to requires its flag")
+				admin_rights = serialize_admin_rights(chat.admin_rights) if chat.flags & (1 << 14) else None
+				default_banned = serialize_banned_rights(chat.default_banned_rights) if chat.flags & (1 << 18) else None
+				if not chat.flags & (1 << 14) and chat.admin_rights is not None:
+					raise ValueError("chat admin rights require their flag")
+				if not chat.flags & (1 << 18) and chat.default_banned_rights is not None:
+					raise ValueError("chat default banned rights require their flag")
 				return {"kind": kind, "flags": chat.flags, "id": str(chat.id),
 					"title": chat.title, "photo": serialize_chat_photo(chat.photo),
 					"participants_count": chat.participants_count,
-					"date": chat.date, "version": chat.version}
+					"date": chat.date, "version": chat.version,
+					"migrated_to": migrated_to, "admin_rights": admin_rights,
+					"default_banned_rights": default_banned}
 			if kind == "channel":
-				bool_bits = (0, 2, 5, 7, 8, 11, 12, 19, 20, 21, 22, 23,
+				bool_bits = (0, 2, 5, 7, 8, 9, 11, 12, 19, 20, 21, 22, 23,
 					24, 25, 26, 27, 28, 29, 30)
-				allowed = sum(1 << bit for bit in (*bool_bits, 6, 13, 17))
+				allowed = sum(1 << bit for bit in (*bool_bits, 6, 13, 14, 15, 17, 18))
 				flags2_bool_bits = (1, 2, 3, 12, 15, 16, 17, 19, 21, 23)
 				flags2_allowed = sum(1 << bit for bit in flags2_bool_bits)
 				flags2_allowed |= sum(1 << bit for bit in (0, 4, 7, 8, 9, 10, 11, 13, 14, 18, 20, 22))
@@ -768,6 +822,18 @@ def _rpc_rich_message(rich):
 					emoji_status = serialize_emoji_status(chat.emoji_status)
 				elif chat.emoji_status is not None:
 					raise ValueError("channel emoji status requires flags2.9")
+				restrictions = serialize_restrictions(chat.restriction_reason) if chat.flags & (1 << 9) else None
+				admin_rights = serialize_admin_rights(chat.admin_rights) if chat.flags & (1 << 14) else None
+				banned_rights = serialize_banned_rights(chat.banned_rights) if chat.flags & (1 << 15) else None
+				default_banned = serialize_banned_rights(chat.default_banned_rights) if chat.flags & (1 << 18) else None
+				if not chat.flags & (1 << 9) and chat.restriction_reason is not None:
+					raise ValueError("channel restriction reasons require the restricted flag")
+				if not chat.flags & (1 << 14) and chat.admin_rights is not None:
+					raise ValueError("channel admin rights require their flag")
+				if not chat.flags & (1 << 15) and chat.banned_rights is not None:
+					raise ValueError("channel banned rights require their flag")
+				if not chat.flags & (1 << 18) and chat.default_banned_rights is not None:
+					raise ValueError("channel default banned rights require their flag")
 				optional_values = {}
 				for bit, attr, width in (
 						(10, "level", 32), (11, "subscription_until_date", 32),
@@ -796,7 +862,11 @@ def _rpc_rich_message(rich):
 					"usernames": usernames, "stories_max_id": stories_max_id,
 					"color": peer_colors.get("color"),
 					"profile_color": peer_colors.get("profile_color"),
-					"emoji_status": emoji_status, **optional_values}
+					"emoji_status": emoji_status, **optional_values,
+					"restriction_reason": restrictions,
+					"admin_rights": admin_rights,
+					"banned_rights": banned_rights,
+					"default_banned_rights": default_banned}
 			raise ValueError("unsupported Chat constructor")
 
 		photos = serialize_media(rich.photos, _InputPhoto, "photos")

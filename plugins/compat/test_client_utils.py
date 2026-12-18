@@ -648,9 +648,28 @@ class ClientUtilsTests(unittest.TestCase):
         group_block.channel = group
         request.rich_message.blocks.add(group_block)
 
+        full_group_block = TLRPC.TL_pageBlockChannel()
+        full_group = TLRPC.TL_chat()
+        full_group.flags = (1 << 6) | (1 << 14) | (1 << 18)
+        full_group.id = 78
+        full_group.title = "Migrated group"
+        full_group.photo = TLRPC.TL_chatPhotoEmpty()
+        full_group.participants_count = 12
+        full_group.date = 456
+        full_group.version = 3
+        full_group.migrated_to = TLRPC.TL_inputChannel(99, 999)
+        full_group.admin_rights = TLRPC.TL_chatAdminRights()
+        full_group.admin_rights.flags = (1 << 1) | (1 << 4)
+        full_group.default_banned_rights = TLRPC.TL_chatBannedRights()
+        full_group.default_banned_rights.flags = (1 << 1) | (1 << 2)
+        full_group.default_banned_rights.until_date = 1700000000
+        full_group_block.channel = full_group
+        request.rich_message.blocks.add(full_group_block)
+
         channel_block = TLRPC.TL_pageBlockChannel()
         channel = TLRPC.TL_channel()
-        channel.flags = (1 << 5) | (1 << 13) | (1 << 17)
+        channel.flags = ((1 << 5) | (1 << 9) | (1 << 13) | (1 << 14)
+            | (1 << 15) | (1 << 17) | (1 << 18))
         channel.flags2 = ((1 << 0) | (1 << 1) | (1 << 4)
             | (1 << 7) | (1 << 8) | (1 << 9) | (1 << 10)
             | (1 << 11) | (1 << 13) | (1 << 14) | (1 << 18)
@@ -689,6 +708,18 @@ class ClientUtilsTests(unittest.TestCase):
         channel.photo = TLRPC.TL_chatPhotoEmpty()
         channel.date = 456
         channel.participants_count = 901
+        channel.restriction_reason = [TLRPC.TL_restrictionReason()]
+        channel.restriction_reason[0].platform = "all"
+        channel.restriction_reason[0].reason = "test"
+        channel.restriction_reason[0].text = "Unavailable"
+        channel.admin_rights = TLRPC.TL_chatAdminRights()
+        channel.admin_rights.flags = (1 << 1) | (1 << 11)
+        channel.banned_rights = TLRPC.TL_chatBannedRights()
+        channel.banned_rights.flags = (1 << 1) | (1 << 3)
+        channel.banned_rights.until_date = 1700000100
+        channel.default_banned_rights = TLRPC.TL_chatBannedRights()
+        channel.default_banned_rights.flags = 1 << 1
+        channel.default_banned_rights.until_date = 1700000200
         channel_block.channel = channel
         request.rich_message.blocks.add(channel_block)
 
@@ -722,6 +753,15 @@ class ClientUtilsTests(unittest.TestCase):
         self.assertEqual(blocks[0], {"kind": "channel", "channel": {
             "kind": "chat_forbidden", "id": "77", "title": "Private group"}})
         self.assertEqual(blocks[1]["channel"], {
+            "kind": "chat", "flags": full_group.flags, "id": "78",
+            "title": "Migrated group", "photo": {"kind": "empty"},
+            "participants_count": 12, "date": 456, "version": 3,
+            "migrated_to": {"channel_id": "99", "access_hash": "999"},
+            "admin_rights": {"flags": full_group.admin_rights.flags},
+            "default_banned_rights": {
+                "flags": full_group.default_banned_rights.flags,
+                "until_date": 1700000000}})
+        self.assertEqual(blocks[2]["channel"], {
             "kind": "channel", "flags": channel.flags,
             "flags2": ((1 << 0) | (1 << 1) | (1 << 4)
                 | (1 << 7) | (1 << 8) | (1 << 9) | (1 << 10)
@@ -744,8 +784,16 @@ class ClientUtilsTests(unittest.TestCase):
             "level": 4, "subscription_until_date": 1700000000,
             "bot_verification_icon": "999", "send_paid_messages_stars": "500",
             "linked_monoforum_id": "700", "linked_community_id": "701",
-            "pinned_msg_id": 66})
-        self.assertEqual(blocks[2]["channel"]["emoji_status"], {
+            "pinned_msg_id": 66,
+            "restriction_reason": [{"platform": "all", "reason": "test",
+                "text": "Unavailable"}],
+            "admin_rights": {"flags": channel.admin_rights.flags},
+            "banned_rights": {"flags": channel.banned_rights.flags,
+                "until_date": 1700000100},
+            "default_banned_rights": {
+                "flags": channel.default_banned_rights.flags,
+                "until_date": 1700000200}})
+        self.assertEqual(blocks[3]["channel"]["emoji_status"], {
             "kind": "collectible", "flags": 0,
             "collectible_id": "890", "document_id": "891",
             "title": "Collectible", "slug": "collectible-status",

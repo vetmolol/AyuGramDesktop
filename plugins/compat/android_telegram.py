@@ -1938,6 +1938,8 @@ class _TLChat(_TLPeerEntity):
 			emoji_status=None, level=None, subscription_until_date=None,
 			bot_verification_icon=None, send_paid_messages_stars=None,
 			linked_monoforum_id=None, linked_community_id=None, pinned_msg_id=None,
+			migrated_to=None, admin_rights=None, banned_rights=None,
+			default_banned_rights=None, restriction_reason=None,
 			participants_count=None, date=0, version=0, until_date=None)
 		defaults.update(values)
 		super().__init__(**defaults)
@@ -1951,6 +1953,8 @@ class _TLChannel(_TLPeerEntity):
 			emoji_status=None, level=None, subscription_until_date=None,
 			bot_verification_icon=None, send_paid_messages_stars=None,
 			linked_monoforum_id=None, linked_community_id=None, pinned_msg_id=None,
+			migrated_to=None, admin_rights=None, banned_rights=None,
+			default_banned_rights=None, restriction_reason=None,
 			participants_count=None, date=0, version=0, until_date=None)
 		defaults.update(values)
 		super().__init__(**defaults)
@@ -3151,6 +3155,11 @@ class _ChatObject:
 		self.date = 0
 		self.version = 0
 		self.until_date = None
+		self.migrated_to = None
+		self.admin_rights = None
+		self.banned_rights = None
+		self.default_banned_rights = None
+		self.restriction_reason = None
 
 
 class _ChatPhoto:
@@ -3203,6 +3212,20 @@ class _EmojiStatus:
 		self.edge_color = 0
 		self.pattern_color = 0
 		self.text_color = 0
+
+
+class _ChatRights:
+	def __init__(self, kind):
+		self.kind = kind
+		self.flags = 0
+		self.until_date = 0
+
+
+class _RestrictionReason:
+	def __init__(self):
+		self.platform = ""
+		self.reason = ""
+		self.text = ""
 
 
 class _PageButton:
@@ -12048,6 +12071,9 @@ def install_modules():
 		TL_emojiStatusEmpty=lambda: _EmojiStatus("empty"),
 		TL_emojiStatus=lambda: _EmojiStatus("emoji"),
 		TL_emojiStatusCollectible=lambda: _EmojiStatus("collectible"),
+		TL_chatAdminRights=lambda: _ChatRights("admin"),
+		TL_chatBannedRights=lambda: _ChatRights("banned"),
+		TL_restrictionReason=_RestrictionReason,
 		TL_inputPeerSelf=_InputPeerSelf,
 		TL_inputUser=InputUser,
 		TL_inputUserSelf=_InputUserSelf,
