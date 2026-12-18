@@ -5210,7 +5210,8 @@ class _AndroidContext:
 					"subject": intent.getStringExtra(_DesktopIntent.EXTRA_SUBJECT),
 				})
 			if not isinstance(text, str) and stream is None:
-				raise ValueError("ACTION_SEND requires EXTRA_TEXT or EXTRA_STREAM")
+				raise NotImplementedError(
+					"ACTION_SEND requires EXTRA_TEXT or EXTRA_STREAM")
 			return None
 		if intent.getAction() == _DesktopIntent.ACTION_SENDTO:
 			url = intent.getDataString()
