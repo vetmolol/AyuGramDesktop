@@ -252,6 +252,39 @@ class AndroidUtilsTests(unittest.TestCase):
         self.assertEqual(codec.dequeueOutputBuffer({}, 0), MediaCodec.INFO_TRY_AGAIN_LATER)
         codec.stop(); codec.release()
 
+    def test_exoplayer_decoder_classes_are_available_to_java_reflection(self):
+        from android_telegram import install_modules
+        install_modules()
+        from java.lang import Class
+        from androidx.media3.exoplayer.video import MediaCodecVideoRenderer
+        from androidx.media3.exoplayer.mediacodec import MediaCodecUtil
+        from androidx.media3.exoplayer import DefaultRenderersFactory
+        from com.google.android.exoplayer2.video import MediaCodecVideoRenderer as LegacyRenderer
+        from com.google.android.exoplayer2.mediacodec import MediaCodecUtil as LegacyCodecUtil
+        from com.google.android.exoplayer2 import DefaultRenderersFactory as LegacyFactory
+
+        for class_name, expected_type, methods in (
+            ("androidx.media3.exoplayer.video.MediaCodecVideoRenderer",
+                MediaCodecVideoRenderer, ("supportsFormat", "onCodecInitialized", "onCodecError")),
+            ("androidx.media3.exoplayer.mediacodec.MediaCodecUtil",
+                MediaCodecUtil, ("getDecoderInfos",)),
+            ("androidx.media3.exoplayer.DefaultRenderersFactory",
+                DefaultRenderersFactory, ()),
+            ("com.google.android.exoplayer2.video.MediaCodecVideoRenderer",
+                LegacyRenderer, ("supportsFormat", "onCodecInitialized", "onCodecError")),
+            ("com.google.android.exoplayer2.mediacodec.MediaCodecUtil",
+                LegacyCodecUtil, ("getDecoderInfos",)),
+            ("com.google.android.exoplayer2.DefaultRenderersFactory",
+                LegacyFactory, ()),
+        ):
+            reflected = Class.forName(class_name)
+            self.assertIs(reflected.target, expected_type)
+            for method in methods:
+                self.assertIsNotNone(reflected.getDeclaredMethod(method))
+        factory = DefaultRenderersFactory()
+        self.assertFalse(factory.enableDecoderFallback)
+        self.assertTrue(MediaCodecUtil.getDecoderInfos("video/av01"))
+
     def test_android_audio_manager_volume_and_focus_facade(self):
         from android_telegram import install_modules
         install_modules()

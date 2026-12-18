@@ -8356,6 +8356,28 @@ class _DesktopExoPlayer(_Media3Player):
 	def clearVideoTextureView(self, view): self.clearVideoSurface(view)
 
 
+class _DesktopMediaCodecVideoRenderer:
+	"""Reflection target used by ExoPlayer decoder compatibility plugins."""
+	def supportsFormat(self, *_args): return 0
+	def onCodecInitialized(self, *_args): return None
+	def onCodecError(self, *_args): return None
+
+
+class _DesktopMediaCodecUtil:
+	"""ExoPlayer's decoder query surface, backed by desktop codec discovery."""
+	@staticmethod
+	def getDecoderInfos(mime_type, *_args):
+		return [_DesktopMediaCodecInfo(info.getName(), (str(mime_type),))
+			for info in _DesktopMediaCodecList.getCodecInfos()
+			if str(mime_type).lower() in info.getSupportedTypes()]
+
+
+class _DesktopDefaultRenderersFactory:
+	"""Constructor and mutable fallback flag exposed for renderer hooks."""
+	def __init__(self, *_args):
+		self.enableDecoderFallback = False
+
+
 class _DesktopViewTreeObserver:
 	"""Python callback interface types; native layout observation is unavailable."""
 	OnGlobalLayoutListener = _ViewTreeGlobalLayoutListener
@@ -12343,9 +12365,13 @@ def install_modules():
 	androidx_media3 = package("androidx.media3")
 	androidx_media3_common = package("androidx.media3.common")
 	androidx_media3_exoplayer = package("androidx.media3.exoplayer")
+	androidx_media3_exoplayer_video = package("androidx.media3.exoplayer.video")
+	androidx_media3_exoplayer_mediacodec = package("androidx.media3.exoplayer.mediacodec")
 	google = package("com.google")
 	google_android = package("com.google.android")
 	google_exoplayer2 = package("com.google.android.exoplayer2")
+	google_exoplayer2_video = package("com.google.android.exoplayer2.video")
+	google_exoplayer2_mediacodec = package("com.google.android.exoplayer2.mediacodec")
 	android.graphics = android_graphics
 	android.media = android_media
 	android.widget = android_widget
@@ -12401,11 +12427,16 @@ def install_modules():
 	androidx.media3 = androidx_media3
 	androidx_media3.common = androidx_media3_common
 	androidx_media3.exoplayer = androidx_media3_exoplayer
+	androidx_media3_exoplayer.video = androidx_media3_exoplayer_video
+	androidx_media3_exoplayer.mediacodec = androidx_media3_exoplayer_mediacodec
 	androidx_media3_common.MediaItem = _Media3MediaItem
 	androidx_media3_common.MediaFormat = _Media3Format
 	androidx_media3_common.MimeTypes = SimpleNamespace(VIDEO_AV1="video/av01", VIDEO_H264="video/avc", VIDEO_H265="video/hevc")
 	androidx_media3_common.Player = _Media3Player
 	androidx_media3_exoplayer.ExoPlayer = _DesktopExoPlayer
+	androidx_media3_exoplayer_video.MediaCodecVideoRenderer = _DesktopMediaCodecVideoRenderer
+	androidx_media3_exoplayer_mediacodec.MediaCodecUtil = _DesktopMediaCodecUtil
+	androidx_media3_exoplayer.DefaultRenderersFactory = _DesktopDefaultRenderersFactory
 	androidx.fragment = androidx_fragment
 	androidx.fragment.app = androidx_fragment_app
 	androidx_fragment_app.Fragment = _DesktopFragment
@@ -12417,9 +12448,14 @@ def install_modules():
 	androidx_appcompat_app.AppCompatActivity = _DesktopFragmentActivity
 	google.android = google_android
 	google_android.exoplayer2 = google_exoplayer2
+	google_exoplayer2.video = google_exoplayer2_video
+	google_exoplayer2.mediacodec = google_exoplayer2_mediacodec
 	google_exoplayer2.ExoPlayer = _DesktopExoPlayer
 	google_exoplayer2.MediaItem = _Media3MediaItem
 	google_exoplayer2.Player = _Media3Player
+	google_exoplayer2_video.MediaCodecVideoRenderer = _DesktopMediaCodecVideoRenderer
+	google_exoplayer2_mediacodec.MediaCodecUtil = _DesktopMediaCodecUtil
+	google_exoplayer2.DefaultRenderersFactory = _DesktopDefaultRenderersFactory
 	androidx_core_content.ContextCompat = _DesktopContextCompat
 	android_widget.Button = Button
 	android_widget.CheckBox = CheckBox
