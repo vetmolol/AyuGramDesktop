@@ -93,6 +93,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 // AyuGram includes
 #include "ayu/ayu_settings.h"
 #include "ayu/ui/context_menu/context_menu.h"
+#include "ayu/plugins/plugin_dialog.h"
 #include "ayu/plugins/plugin_manager.h"
 #include "ayu/plugins/plugin_service.h"
 #include "ayu/utils/telegram_helpers.h"
@@ -1042,9 +1043,16 @@ void MainMenu::setupMenu() {
 					QStringLiteral("item_id")).toString();
 				const auto title = item.value(
 					QStringLiteral("text")).toString();
-				const auto longPress = [guard, manager, pluginId, itemId, context] {
+				const auto hasLongClick = item.value(
+					QStringLiteral("has_long_click")).toBool();
+				const auto longPress = [guard, manager, pluginId, itemId,
+						context, hasLongClick] {
 					if (guard) {
 						guard->hide();
+					}
+					if (!hasLongClick) {
+						Ayu::Plugins::ShowManager(cWorkingDir());
+						return;
 					}
 					if (manager->active()) {
 						manager->invokeMenuItem(pluginId, itemId, context, true,
