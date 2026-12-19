@@ -10812,6 +10812,29 @@ class _DesktopAccelerateInterpolator:
 		return value ** (2.0 * self.factor)
 
 
+class _DesktopAccelerateDecelerateInterpolator:
+	def getInterpolation(self, value):
+		value = float(value)
+		return (math.cos((value + 1.0) * math.pi) / 2.0) + 0.5
+
+
+class _DesktopCycleInterpolator:
+	def __init__(self, cycles=1.0):
+		self.cycles = float(cycles)
+
+	def getInterpolation(self, value):
+		return math.sin(2.0 * self.cycles * math.pi * float(value))
+
+
+class _DesktopOvershootInterpolator:
+	def __init__(self, tension=2.0):
+		self.tension = float(tension)
+
+	def getInterpolation(self, value):
+		value = float(value) - 1.0
+		return value * value * ((self.tension + 1.0) * value + self.tension) + 1.0
+
+
 class _MediaPlayerPreparedListener:
 	def onPrepared(self, player):
 		raise NotImplementedError
@@ -16418,6 +16441,9 @@ def install_modules():
 	android_view_animation.TranslateAnimation = TranslateAnimation
 	android_view_animation.DecelerateInterpolator = _DesktopDecelerateInterpolator
 	android_view_animation.AccelerateInterpolator = _DesktopAccelerateInterpolator
+	android_view_animation.AccelerateDecelerateInterpolator = _DesktopAccelerateDecelerateInterpolator
+	android_view_animation.CycleInterpolator = _DesktopCycleInterpolator
+	android_view_animation.OvershootInterpolator = _DesktopOvershootInterpolator
 	android_view_inputmethod.EditorInfo = SimpleNamespace(
 		IME_ACTION_SEARCH=3, IME_ACTION_DONE=6)
 	android_view_inputmethod.InputMethodManager = _DesktopInputMethodManager
