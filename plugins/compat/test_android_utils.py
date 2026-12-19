@@ -159,6 +159,8 @@ class AndroidUtilsTests(unittest.TestCase):
         bar = fragment.getActionBar()
         bar.setBackgroundColor(0xFF123456)
         bar.setBackButtonContentDescription("Back to chats")
+        bar.setBackButtonImage(12345)
+        self.assertEqual(bar.getBackButton().drawable[1], 12345)
         with bind_plugin(SimpleNamespace(id="universal-test")):
             with collect_effects() as effects:
                 self.assertTrue(DesktopFragment.getInstance(0).presentFragment(fragment))

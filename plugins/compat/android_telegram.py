@@ -2499,10 +2499,9 @@ class _DesktopUniversalActionBar:
 		def onClick(self, _view):
 			self.fragment.finishFragment()
 
-	class _BackButton(Button):
+	class _BackButton(ImageButton):
 		def __init__(self):
 			super().__init__()
-			self.setText("‹")
 			self.setContentDescription("Back")
 			self.setLayoutParams(LinearLayout.LayoutParams(48, 48))
 
@@ -2520,7 +2519,8 @@ class _DesktopUniversalActionBar:
 			self._view.setBackgroundColor(color)
 
 	def setBackButtonImage(self, _resource_id):
-		return None
+		if isinstance(_resource_id, int) and _resource_id > 0:
+			self.back_button.setImageResource(_resource_id)
 
 	def setBackButtonContentDescription(self, description):
 		self.back_button.setContentDescription(description)
