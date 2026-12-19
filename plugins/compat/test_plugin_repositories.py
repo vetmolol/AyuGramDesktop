@@ -196,6 +196,68 @@ class Plugin(BasePlugin):
 			finally:
 				runtime.close()
 
+	def test_install_updates_running_python_plugin_to_elyx_archive(self):
+		from registry import PluginRegistry
+		from runtime import PluginRuntime
+
+		old_source = b'''\
+from base_plugin import BasePlugin
+from ui.settings import Input
+__id__ = "cross_format"
+__name__ = "Cross Format"
+__version__ = "1.0"
+class Plugin(BasePlugin):
+    def create_settings(self): return [Input(key="saved", text="Saved", default="init")]
+    def on_plugin_load(self): self.set_setting("loaded_version", 1)
+'''
+		archive_stream = io.BytesIO()
+		with zipfile.ZipFile(archive_stream, "w") as archive:
+			archive.writestr("refmap.yml", json.dumps({
+				"main": "main.py", "metainfo": "metainfo.yml"}))
+			archive.writestr("metainfo.yml", json.dumps({
+				"__id__": "cross_format", "__name__": "Cross Format",
+				"__version__": "2.0"}))
+			archive.writestr("main.py", '''
+from base_plugin import BasePlugin
+from ui.settings import Input
+class Plugin(BasePlugin):
+    def create_settings(self): return [Input(key="saved", text="Saved", default="init")]
+    def on_plugin_load(self): self.set_setting("loaded_version", 2)
+''')
+		new_archive = archive_stream.getvalue()
+		entry = {
+			"id": "cross_format", "name": "Cross Format", "version": "2.0",
+			"file": "plugins/cross_format.elyx.zip", "size": len(new_archive),
+			"sha256": hashlib.sha256(new_archive).hexdigest(),
+		}
+		repository = plugin_repositories.RepositoryIndex(
+			"https://example.com/catalog/extera-plugins.json",
+			{"schema": 1, "name": "Example", "plugins": [entry]})
+		with tempfile.TemporaryDirectory() as directory:
+			root = Path(directory)
+			plugin_dir = root / "data" / "plugins"
+			plugin_dir.mkdir(parents=True)
+			old_path = plugin_dir / "cross_format.plugin"
+			old_path.write_bytes(old_source)
+			registry = PluginRegistry(root / "registry.json")
+			runtime = PluginRuntime()
+			try:
+				registry.register(old_path)
+				registry.enable("cross_format", runtime)
+				registry.set_setting("cross_format", "saved", "keep", runtime)
+				with patch("file_utils._data_root", root / "data"), patch.object(
+					plugin_repositories, "_read_https", return_value=new_archive):
+					target = repository.install(
+						repository.plugins[0], registry, runtime, enable=True)
+				self.assertEqual(target.suffixes[-2:], [".elyx", ".zip"])
+				self.assertTrue(target.name.startswith("cross_format-"))
+				self.assertFalse(old_path.exists())
+				self.assertEqual(registry.entries["cross_format"]["settings"]["saved"], "keep")
+				self.assertEqual(runtime._plugins["cross_format"][0].get_setting(
+					"loaded_version"), 2)
+			finally:
+				runtime.close()
+
 	def test_failed_update_restores_previous_running_plugin(self):
 		from registry import PluginRegistry
 		from runtime import PluginRuntime
