@@ -151,10 +151,17 @@ class AndroidUtilsTests(unittest.TestCase):
         install_modules()
 
         class Delegate:
+            def __init__(self):
+                self.events = []
+            def onFragmentCreate(self): self.events.append("create")
             def beforeCreateView(self):
+                self.events.append("before")
                 return TextView()
+            def afterCreateView(self, view): self.events.append(("after", view))
+            def onFragmentDestroy(self): self.events.append("destroy")
 
-        fragment = _DesktopUniversalFragment(Delegate())
+        delegate = Delegate()
+        fragment = _DesktopUniversalFragment(delegate)
         fragment.setTitle("Panel buttons")
         bar = fragment.getActionBar()
         bar.setBackgroundColor(0xFF123456)
@@ -165,6 +172,8 @@ class AndroidUtilsTests(unittest.TestCase):
             with collect_effects() as effects:
                 self.assertTrue(DesktopFragment.getInstance(0).presentFragment(fragment))
         dialog = next(effect for effect in effects if effect.get("type") == "alert_dialog")
+        self.assertEqual([event if isinstance(event, str) else event[0]
+            for event in delegate.events], ["create", "before", "after"])
         self.assertEqual(dialog.get("view", {}).get("children", [{}])[0]
             .get("children", [{}])[1].get("text"), "Panel buttons")
         self.assertEqual(bar.getBackButton().getContentDescription(), "Back to chats")
@@ -174,6 +183,7 @@ class AndroidUtilsTests(unittest.TestCase):
                 bar.getBackButton().performClick()
         self.assertTrue(any(effect.get("type") == "dismiss_alert_dialog"
             for effect in effects))
+        self.assertEqual(delegate.events[-1], "destroy")
 
     def test_asset_manager_reads_plugin_assets_and_rejects_traversal(self):
         from android_telegram import (_DesktopActivityContext,
