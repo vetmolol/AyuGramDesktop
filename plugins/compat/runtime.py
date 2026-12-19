@@ -136,6 +136,222 @@ class _DesktopUnavailableNative:
 				OSError(f"Android native library symbol {_name!r} is unavailable on Desktop")))
 
 
+class _DesktopScl:
+	"""Pure-Python SCL ABI used when an Elyx plugin ships ARM ``libscl.so``.
+
+	PackIt uses SCL for small configuration documents.  Keeping the same opaque
+	handle ABI lets its existing ``scl.Doc`` and ``scl.Value`` wrappers work on
+	Windows without loading an Android ELF library.
+	"""
+
+	NULL, STRING, INT, UINT, FLOAT, BOOL, BYTES = range(7)
+	DATE, DATETIME, DURATION, LIST, MAP, STRUCT, UNION = range(7, 14)
+
+	def __init__(self):
+		self._objects = {}
+		self._next = 1
+		self._buffers = []
+		for name, function in {
+			"scl_version": self._version,
+			"scl_parse_str": self._parse_str,
+			"scl_parse_file": self._parse_file,
+			"scl_parse_str_opts": self._parse_str,
+			"scl_parse_file_opts": self._parse_file,
+			"scl_result_free_warnings": lambda *_args: None,
+			"scl_doc_free": self._free,
+			"scl_get": self._get,
+			"scl_get_path": self._get_path,
+			"scl_each_key": self._each_key,
+			"scl_value_type": self._value_type,
+			"scl_value_string": self._value_string,
+			"scl_value_int": self._value_int,
+			"scl_value_uint": self._value_uint,
+			"scl_value_float": self._value_float,
+			"scl_value_bool": self._value_bool,
+			"scl_value_is_null": lambda value: self._value(value) is None,
+			"scl_value_bytes": self._value_bytes,
+			"scl_list_len": lambda value: len(self._value(value) or []),
+			"scl_list_get": self._list_get,
+			"scl_struct_get": self._struct_get,
+			"scl_struct_each": self._each_key,
+			"scl_doc_new": lambda: self._store({}),
+			"scl_val_string": lambda _doc, value: self._store(self._text(value)),
+			"scl_val_int": lambda _doc, value: self._store(int(value)),
+			"scl_val_uint": lambda _doc, value: self._store(int(value)),
+			"scl_val_float": lambda _doc, value: self._store(float(value)),
+			"scl_val_bool": lambda _doc, value: self._store(bool(value)),
+			"scl_val_null": lambda _doc: self._store(None),
+			"scl_val_bytes": lambda _doc, value, size: self._store(bytes(value[:int(size)])),
+			"scl_val_list_new": lambda _doc: self._store([]),
+			"scl_val_struct_new": lambda _doc: self._store({}),
+			"scl_doc_list_push": self._list_push,
+			"scl_doc_struct_set": self._struct_set,
+			"scl_doc_set": self._struct_set,
+			"scl_serialize": self._serialize,
+			"scl_to_json": self._to_json,
+			"scl_to_toml": self._to_toml,
+			"scl_str_free": lambda *_args: None,
+			"scl_str_result_free": lambda *_args: None,
+		}.items():
+			setattr(self, name, _DesktopNativeFunction(function))
+
+	@staticmethod
+	def _text(value):
+		return value.decode("utf-8", "replace") if isinstance(value, bytes) else str(value)
+
+	@staticmethod
+	def _handle(value):
+		return int(getattr(value, "value", value) or 0)
+
+	def _store(self, value):
+		handle = self._next
+		self._next += 1
+		self._objects[handle] = value
+		return handle
+
+	def _value(self, value):
+		return self._objects.get(self._handle(value))
+
+	def _version(self, major, minor):
+		major._obj.value = 1
+		minor._obj.value = 0
+
+	def _parse_value(self, raw):
+		text = raw.decode("utf-8-sig") if isinstance(raw, bytes) else str(raw)
+		try:
+			return json.loads(text)
+		except (TypeError, json.JSONDecodeError):
+			try:
+				import yaml
+				return yaml.safe_load(text)
+			except Exception as error:
+				raise ValueError(f"SCL parsing failed: {error}") from error
+
+	def _result(self, value):
+		for module in tuple(sys.modules.values()):
+			try:
+				result_type = getattr(module, "SclResult", None)
+			except Exception:
+				continue
+			if result_type is not None and getattr(module, "__name__", "").endswith(".scl.Native"):
+				return result_type(True, self._store(value), None, None, 0)
+		return types.SimpleNamespace(ok=True, doc=self._store(value), error=None,
+			warnings=None, warningCount=0)
+
+	def _parse_str(self, raw, *_args):
+		try:
+			return self._result(self._parse_value(raw))
+		except Exception:
+			return self._result(None)
+
+	def _parse_file(self, raw, *_args):
+		return self._parse_str(Path(self._text(raw)).read_bytes())
+
+	def _free(self, value):
+		self._objects.pop(self._handle(value), None)
+
+	def _get(self, value, key):
+		obj = self._value(value)
+		return self._store(obj.get(self._text(key))) if isinstance(obj, dict) and self._text(key) in obj else None
+
+	def _get_path(self, value, path):
+		current = self._value(value)
+		for key in self._text(path).split("."):
+			if not isinstance(current, dict) or key not in current:
+				return None
+			current = current[key]
+		return self._store(current)
+
+	def _each_key(self, value, callback, userdata):
+		obj = self._value(value)
+		if isinstance(obj, dict):
+			for key, item in obj.items():
+				if not callback(str(key).encode(), self._store(item), userdata):
+					break
+
+	def _value_type(self, value):
+		obj = self._value(value)
+		if obj is None: return self.NULL
+		if isinstance(obj, bool): return self.BOOL
+		if isinstance(obj, int): return self.INT if obj < 0 else self.UINT
+		if isinstance(obj, float): return self.FLOAT
+		if isinstance(obj, bytes): return self.BYTES
+		if isinstance(obj, list): return self.LIST
+		if isinstance(obj, dict): return self.STRUCT
+		return self.STRING
+
+	def _write(self, pointer, value, ctype):
+		ctypes.cast(pointer, ctypes.POINTER(ctype))[0] = value
+
+	def _value_string(self, value, output):
+		obj = self._value(value)
+		if not isinstance(obj, str): return False
+		self._write(output, obj.encode(), ctypes.c_char_p); return True
+
+	def _value_int(self, value, output):
+		obj = self._value(value)
+		if isinstance(obj, bool) or not isinstance(obj, int): return False
+		self._write(output, obj, ctypes.c_int64); return True
+
+	def _value_uint(self, value, output):
+		obj = self._value(value)
+		if isinstance(obj, bool) or not isinstance(obj, int) or obj < 0: return False
+		self._write(output, obj, ctypes.c_uint64); return True
+
+	def _value_float(self, value, output):
+		obj = self._value(value)
+		if not isinstance(obj, (int, float)) or isinstance(obj, bool): return False
+		self._write(output, float(obj), ctypes.c_double); return True
+
+	def _value_bool(self, value, output):
+		obj = self._value(value)
+		if not isinstance(obj, bool): return False
+		self._write(output, obj, ctypes.c_bool); return True
+
+	def _value_bytes(self, value, output, size):
+		obj = self._value(value)
+		if not isinstance(obj, bytes): return False
+		buffer = (ctypes.c_uint8 * len(obj))(*obj); self._buffers.append(buffer)
+		ctypes.cast(output, ctypes.POINTER(ctypes.POINTER(ctypes.c_uint8)))[0] = buffer
+		ctypes.cast(size, ctypes.POINTER(ctypes.c_size_t))[0] = len(obj); return True
+
+	def _list_get(self, value, index):
+		obj = self._value(value); index = int(index)
+		return self._store(obj[index]) if isinstance(obj, list) and 0 <= index < len(obj) else None
+
+	def _struct_get(self, value, key):
+		return self._get(value, key)
+
+	def _list_push(self, _doc, target, value):
+		obj = self._value(target)
+		if isinstance(obj, list): obj.append(copy.deepcopy(self._value(value)))
+
+	def _struct_set(self, target, key, value, maybe_value=None):
+		if maybe_value is not None: target, key, value = key, value, maybe_value
+		obj = self._value(target)
+		if isinstance(obj, dict): obj[self._text(key)] = copy.deepcopy(self._value(value))
+
+	def _string_result(self, value):
+		for module in tuple(sys.modules.values()):
+			try:
+				result_type = getattr(module, "SclStr", None)
+			except Exception:
+				continue
+			if result_type is not None and getattr(module, "__name__", "").endswith(".scl.Native"):
+				buffer = ctypes.create_string_buffer(value); self._buffers.append(buffer)
+				return result_type(ctypes.cast(buffer, ctypes.c_char_p), len(value))
+		return types.SimpleNamespace(data=value, len=len(value))
+
+	def _serialize(self, value):
+		return self._string_result(json.dumps(self._value(value), ensure_ascii=False).encode())
+
+	def _to_json(self, value):
+		return self._serialize(value)
+
+	def _to_toml(self, value):
+		return types.SimpleNamespace(ok=False, str=self._string_result(b""), error=b"TOML serializer unavailable")
+
+
 class _DesktopPackitDb:
 	"""Portable implementation of PackIt's small packdb C ABI."""
 
@@ -739,7 +955,7 @@ def _install_native_fallbacks():
 		if str(name).casefold().endswith("libsearch.so"):
 			return _DesktopPackitSearch()
 		if str(name).casefold().endswith("libscl.so"):
-			return _DesktopUnavailableNative()
+			return _DesktopScl()
 		return original(name, *args, **kwargs)
 	ctypes.CDLL = load
 	return lambda: setattr(ctypes, "CDLL", original)

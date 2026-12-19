@@ -53,6 +53,23 @@ class RuntimeTests(unittest.TestCase):
             restore()
         self.assertIs(ctypes.CDLL, original)
 
+    def test_scl_fallback_parses_and_round_trips_desktop_values(self):
+        import ctypes
+        from runtime import _DesktopScl
+
+        lib = _DesktopScl()
+        result = lib.scl_parse_str(b'{"name":"desktop","items":[1,2]}')
+        self.assertTrue(result.ok)
+        name = lib.scl_get(result.doc, b"name")
+        output = ctypes.c_char_p()
+        self.assertTrue(lib.scl_value_string(name, ctypes.byref(output)))
+        self.assertEqual(output.value, b"desktop")
+        items = lib.scl_get(result.doc, b"items")
+        self.assertEqual(lib.scl_list_len(items), 2)
+        self.assertEqual(lib.scl_value_type(lib.scl_list_get(items, 1)), lib.UINT)
+        encoded = lib.scl_to_json(result.doc)
+        self.assertIn(b'"desktop"', encoded.data[:encoded.len])
+
     def test_packit_db_fallback_round_trips_values_and_awards(self):
         import ctypes
         import zlib
