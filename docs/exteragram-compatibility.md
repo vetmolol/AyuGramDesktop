@@ -73,6 +73,9 @@ The nested Templates language picker also opens after fading-edge controls and
 the legacy visible-value normalization are provided by the view bridge.
 The public Plugin creator source now installs without a `SettingsActivity.fillItems`
 reflection warning because its exact Java overload is registered.
+Templates' five top-level settings actions also pass inside an explicit
+`account_scope(0)` worker callback, confirming the earlier headless failures
+were caused by missing probe context.
 
 For `messages.sendMessage`, `messages.sendMedia`, and
 `messages.sendMultiMedia`, the bridge also preserves `send_as`, both
