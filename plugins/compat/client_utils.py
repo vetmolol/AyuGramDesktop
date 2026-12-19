@@ -2709,6 +2709,18 @@ def send_request(request, fn, *, account=None):
 		params = {"attached": attached}
 	elif request.method == "messages.clearRecentReactions":
 		params = {}
+	elif request.method == "messages.getRecentReactions":
+		limit = getattr(request, "limit", None)
+		hash_value = getattr(request, "hash", None)
+		if (isinstance(limit, bool) or not isinstance(limit, int)
+				or not 1 <= limit <= 100):
+			raise ValueError("messages.getRecentReactions limit must be between 1 and 100")
+		if (isinstance(hash_value, bool) or not isinstance(hash_value, int)
+				or not -9223372036854775808 <= hash_value <= 9223372036854775807):
+			raise ValueError("messages.getRecentReactions hash must be a signed 64-bit integer")
+		params = {"limit": limit, "hash": str(hash_value)}
+	elif request.method == "messages.getDefaultHistoryTTL":
+		params = {}
 	elif request.method == "messages.getRecentStickers":
 		attached = getattr(request, "attached", False)
 		hash_value = getattr(request, "hash", None)

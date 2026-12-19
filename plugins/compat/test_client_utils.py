@@ -9,6 +9,33 @@ from text_formatting import parse_text
 
 
 class ClientUtilsTests(unittest.TestCase):
+    def test_recent_reactions_and_default_history_ttl_request_serialize(self):
+        from android_telegram import install_modules
+        from client_utils import send_request
+        from unittest.mock import patch
+        install_modules()
+        from org.telegram.tgnet import TLRPC
+
+        request = TLRPC.TL_messages_getRecentReactions()
+        request.limit = 42
+        request.hash = -123456789012345
+        with patch("plugin_settings._plugin", return_value=None):
+            with collect_effects() as effects:
+                send_request(request, lambda _response, _error: None,
+                    account=2)
+        self.assertEqual(effects[0]["method"], "messages.getRecentReactions")
+        self.assertEqual(effects[0]["params"], {
+            "limit": 42, "hash": "-123456789012345"})
+
+        request = TLRPC.TL_messages_getDefaultHistoryTTL()
+        with patch("plugin_settings._plugin", return_value=None):
+            with collect_effects() as effects:
+                send_request(request, lambda _response, _error: None,
+                    account=2)
+        self.assertEqual(effects[0]["method"],
+            "messages.getDefaultHistoryTTL")
+        self.assertEqual(effects[0]["params"], {})
+
     def test_clear_recent_sticker_and_reaction_requests_serialize(self):
         from android_telegram import install_modules
         from client_utils import send_request

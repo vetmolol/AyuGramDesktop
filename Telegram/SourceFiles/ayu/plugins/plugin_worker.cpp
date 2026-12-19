@@ -5491,6 +5491,45 @@ void ApplyRpcRequestEffect(Worker *worker, const QJsonObject &effect) {
 		}).fail([complete](const MTP::Error &error) {
 			complete({}, error.type());
 		}).send();
+	} else if (method == QStringLiteral("messages.getRecentReactions")) {
+		const auto limit = SafeJsonInteger(params.value(QStringLiteral("limit")));
+		bool hashValid = false;
+		const auto hash = params.value(QStringLiteral("hash"))
+			.toString().toLongLong(&hashValid);
+		if (!limit || *limit < 1 || *limit > 100 || !hashValid) {
+			complete({}, QStringLiteral("GET_RECENT_REACTIONS_PARAMS_INVALID"));
+			return;
+		}
+		session->api().request(MTPmessages_GetRecentReactions(
+			MTP_int(int(*limit)), MTP_long(hash)
+		)).done([complete](const MTPmessages_Reactions &result) {
+			mtpBuffer serialized;
+			result.write(serialized);
+			if (serialized.isEmpty()) {
+				complete({}, QStringLiteral("EMPTY_RESPONSE"));
+				return;
+			}
+			const auto *from = serialized.constData();
+			complete(QJsonObject{{QStringLiteral("__tl_dump__"),
+				MTP::details::DumpToText(from, from + serialized.size())}});
+		}).fail([complete](const MTP::Error &error) {
+			complete({}, error.type());
+		}).send();
+	} else if (method == QStringLiteral("messages.getDefaultHistoryTTL")) {
+		session->api().request(MTPmessages_GetDefaultHistoryTTL())
+		.done([complete](const MTPDefaultHistoryTTL &result) {
+			mtpBuffer serialized;
+			result.write(serialized);
+			if (serialized.isEmpty()) {
+				complete({}, QStringLiteral("EMPTY_RESPONSE"));
+				return;
+			}
+			const auto *from = serialized.constData();
+			complete(QJsonObject{{QStringLiteral("__tl_dump__"),
+				MTP::details::DumpToText(from, from + serialized.size())}});
+		}).fail([complete](const MTP::Error &error) {
+			complete({}, error.type());
+		}).send();
 	} else if (method == QStringLiteral("messages.getRecentStickers")) {
 		const auto attached = params.value(QStringLiteral("attached"));
 		bool hashValid = false;

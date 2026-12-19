@@ -3463,6 +3463,22 @@ class _GetRecentStickers(TLRequest):
 		self.hash = 0
 
 
+class _GetRecentReactions(TLRequest):
+	method = "messages.getRecentReactions"
+
+	def __init__(self):
+		super().__init__()
+		self.limit = 100
+		self.hash = 0
+
+
+class _GetDefaultHistoryTTL(TLRequest):
+	method = "messages.getDefaultHistoryTTL"
+
+	def __init__(self):
+		super().__init__()
+
+
 class _ClearRecentStickers(TLRequest):
 	method = "messages.clearRecentStickers"
 
@@ -15302,6 +15318,8 @@ def install_modules():
 		TL_messages_getFeaturedEmojiStickers=_GetFeaturedEmojiStickers,
 		TL_messages_getStickerSet=_GetStickerSet,
 		TL_messages_getRecentStickers=_GetRecentStickers,
+		TL_messages_getRecentReactions=_GetRecentReactions,
+		TL_messages_getDefaultHistoryTTL=_GetDefaultHistoryTTL,
 		TL_messages_clearRecentStickers=_ClearRecentStickers,
 		TL_messages_clearRecentReactions=_ClearRecentReactions,
 		TL_messages_getCustomEmojiDocuments=_GetCustomEmojiDocuments,
