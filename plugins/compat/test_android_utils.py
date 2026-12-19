@@ -41,6 +41,17 @@ class AndroidUtilsTests(unittest.TestCase):
         self.assertIsNotNone(activity)
         self.assertIsNotNone(activity.getClass())
 
+    def test_plugin_activity_facades_expose_view_and_insets_hooks(self):
+        from android_telegram import (_DesktopPluginSettingsActivity,
+            install_modules)
+        from hook_utils import find_class
+        install_modules()
+        self.assertIsNotNone(_DesktopPluginSettingsActivity.getClass()
+            .getDeclaredMethod("createView"))
+        universal = find_class(
+            "com.exteragram.messenger.plugins.ui.components.templates.UniversalFragment")
+        self.assertIsNotNone(universal.getClass().getDeclaredMethod("onInsets"))
+
     def test_icon_manager_installs_and_lists_icons_archive_metadata(self):
         from android_telegram import install_modules
         install_modules()

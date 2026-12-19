@@ -2418,6 +2418,9 @@ class _DesktopPluginSettingsActivity:
 	def getContext(self):
 		return _AndroidContext()
 
+	def createView(self, _context=None):
+		return LinearLayout(_context or _AndroidContext())
+
 	def fillItems(self, _items, _adapter):
 		return None
 
@@ -2488,6 +2491,9 @@ class _DesktopUniversalFragment:
 		self.fragmentView = callback() if callable(callback) else None
 		self._call_delegate("afterCreateView", self.fragmentView)
 		return self.fragmentView
+
+	def onInsets(self, left=0, top=0, right=0, bottom=0):
+		self._insets = (int(left), int(top), int(right), int(bottom))
 
 	def _call_delegate(self, name, *args):
 		callback = getattr(self.delegate, name, None)
