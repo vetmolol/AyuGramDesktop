@@ -11355,15 +11355,46 @@ class _DesktopByteBuffer:
 	def array(self): return bytes(self._data)
 
 
-class _DesktopInMemoryDexClassLoader:
-	"""Import-compatible Dalvik loader with an explicit Desktop miss path."""
-	def __init__(self, byte_buffer, parent=None):
-		self.byte_buffer = byte_buffer
+class _DesktopDexClassLoader:
+	"""Safe import facade for Android DEX loaders.
+
+	Desktop has no ART VM, so this records the payload and reports a precise
+	failure when a plugin asks for a Java class instead of pretending it loaded.
+	"""
+	def __init__(self, payload, parent=None):
 		self.parent = parent
+		self.byte_buffer = payload
+		self.path = None
+
+	def getParent(self):
+		return self.parent
 
 	def loadClass(self, class_name):
+		if not isinstance(class_name, str) or not class_name:
+			raise TypeError("DEX class name must be a non-empty string")
 		raise LookupError(
 			f"Dalvik class {class_name!r} is unavailable in the Desktop runtime")
+
+
+class _DesktopInMemoryDexClassLoader(_DesktopDexClassLoader):
+	"""Import-compatible in-memory Dalvik loader with an explicit miss path."""
+
+
+class _DesktopPathDexClassLoader(_DesktopDexClassLoader):
+	"""Import-compatible file-backed DexClassLoader facade."""
+	def __init__(self, dex_path, _optimized_directory=None,
+			_library_search_path=None, parent=None):
+		if not isinstance(dex_path, (str, bytes, os.PathLike)):
+			raise TypeError("DEX path must be path-like")
+		self.path = os.fspath(dex_path)
+		if not os.path.isfile(self.path):
+			raise FileNotFoundError(self.path)
+		with open(self.path, "rb") as payload:
+			byte_buffer = payload.read(64 * 1024 * 1024 + 1)
+		if len(byte_buffer) > 64 * 1024 * 1024:
+			raise ValueError("DEX payload exceeds 64 MiB")
+		super().__init__(byte_buffer, parent)
+		self.path = os.fspath(dex_path)
 
 
 class _DesktopMediaFormat(_AndroidBundle):
@@ -16855,6 +16886,7 @@ def install_modules():
 	dalvik_system = package("dalvik.system")
 	dalvik.system = dalvik_system
 	dalvik_system.InMemoryDexClassLoader = _DesktopInMemoryDexClassLoader
+	dalvik_system.DexClassLoader = _DesktopPathDexClassLoader
 	de = package("de")
 	de_robv = package("de.robv")
 	de_robv_android = package("de.robv.android")

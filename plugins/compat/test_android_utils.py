@@ -252,11 +252,22 @@ class AndroidUtilsTests(unittest.TestCase):
     def test_dalvik_loader_has_a_safe_desktop_fallback(self):
         from android_telegram import install_modules
         install_modules()
-        from dalvik.system import InMemoryDexClassLoader
+        from dalvik.system import DexClassLoader, InMemoryDexClassLoader
 
         loader = InMemoryDexClassLoader(b"dex", None)
+        self.assertIsNone(loader.getParent())
         with self.assertRaises(LookupError):
             loader.loadClass("kawaii.packetik.badges.BadgesNative")
+        with tempfile.TemporaryDirectory() as directory:
+            dex_path = Path(directory) / "payload.dex"
+            dex_path.write_bytes(b"dex")
+            file_loader = DexClassLoader(str(dex_path), None, None, loader)
+            self.assertIs(file_loader.getParent(), loader)
+            self.assertEqual(file_loader.path, str(dex_path))
+            with self.assertRaises(LookupError):
+                file_loader.loadClass("kawaii.packetik.badges.BadgesNative")
+        with self.assertRaises(FileNotFoundError):
+            DexClassLoader("missing.dex", None, None, None)
 
     def test_desktop_fragment_exposes_theme_resource_provider(self):
         from android_telegram import DesktopFragment, _DesktopTheme, install_modules

@@ -47,7 +47,7 @@ SUPPORTED_ANDROID_SYMBOLS = {
 	"android.text.method": {"ArrowKeyMovementMethod", "LinkMovementMethod"},
 	"android.text.style": {"ForegroundColorSpan", "RelativeSizeSpan", "StrikethroughSpan", "StyleSpan", "UnderlineSpan", "URLSpan"},
 	"android.transition": {"ChangeBounds", "Fade", "TransitionManager", "TransitionSet"},
-	"dalvik.system": {"InMemoryDexClassLoader"},
+	"dalvik.system": {"DexClassLoader", "InMemoryDexClassLoader"},
 	"androidx.core.content": {"FileProvider"},
 	"android.view": {"View", "Gravity", "HapticFeedbackConstants", "KeyEvent", "LayoutInflater", "MotionEvent", "Surface", "SurfaceHolder", "SurfaceView", "TextureView", "VelocityTracker", "ViewGroup", "ViewTreeObserver", "Window", "WindowManager"},
 	"android.view.animation": {"Animation", "AnimationSet", "AlphaAnimation",
