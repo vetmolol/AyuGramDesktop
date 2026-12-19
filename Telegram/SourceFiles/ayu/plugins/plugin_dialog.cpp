@@ -2189,7 +2189,7 @@ bool ShowPluginSettings(const QString &pluginId) {
 	if (pluginId.isEmpty() || pluginId.size() > 64) return false;
 	auto manager = Instance();
 	if (!manager || !manager->active()) return false;
-	auto dialog = new Dialog(manager, QString());
+	auto dialog = new Dialog(manager, cWorkingDir());
 	dialog->show();
 	dialog->refresh();
 	dialog->showPluginSettings(pluginId);
