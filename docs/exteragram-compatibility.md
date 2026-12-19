@@ -51,7 +51,7 @@ SDK import audit separately resolves 129 Android, Java, Xposed, Telegram, and
 Chaquopy references with no missing exports; successful imports do not prove
 that every method has complete runtime behavior.
 
-The native request dispatcher currently recognizes 69 named MTProto methods.
+The native request dispatcher currently recognizes 70 named MTProto methods.
 This is a count of explicitly handled method names, not a count of fully
 implemented Telegram API methods: individual handlers can still reject
 unsupported fields or variants, and the SDK can construct any request in its
