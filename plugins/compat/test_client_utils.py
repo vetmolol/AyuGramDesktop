@@ -228,6 +228,48 @@ class ClientUtilsTests(unittest.TestCase):
         self.assertEqual(capture(request), {"parent_peer": {
             "kind": "channel", "id": 77, "access_hash": "123456"}})
 
+    def test_saved_dialogs_request_serializes_pagination_and_flags(self):
+        from android_telegram import install_modules
+        from client_utils import send_request
+        from unittest.mock import patch
+        install_modules()
+        from org.telegram.tgnet import TLRPC
+
+        request = TLRPC.TL_messages_getSavedDialogs()
+        request.exclude_pinned = True
+        request.parent_peer = TLRPC.TL_inputPeerUser(55, 987654)
+        request.offset_date = 1700000000
+        request.offset_id = 123
+        request.offset_peer = TLRPC.TL_inputPeerChannel(77, 123456)
+        request.limit = 40
+        request.hash = -1234567890123
+        with patch("plugin_settings._plugin", return_value=None):
+            with collect_effects() as effects:
+                send_request(request, lambda _response, _error: None,
+                    account=2)
+        self.assertEqual(effects[0]["method"], "messages.getSavedDialogs")
+        self.assertEqual(effects[0]["params"], {
+            "exclude_pinned": True,
+            "parent_peer": {"kind": "user", "id": 55,
+                "access_hash": "987654"},
+            "offset_date": 1700000000,
+            "offset_id": 123,
+            "limit": 40,
+            "hash": "-1234567890123",
+            "offset_peer": {"kind": "channel", "id": 77,
+                "access_hash": "123456"}})
+
+    def test_saved_dialogs_request_rejects_invalid_page_size(self):
+        from android_telegram import install_modules
+        from client_utils import send_request
+        install_modules()
+        from org.telegram.tgnet import TLRPC
+
+        request = TLRPC.TL_messages_getSavedDialogs()
+        request.limit = 101
+        with self.assertRaisesRegex(ValueError, "limit"):
+            send_request(request, lambda _response, _error: None, account=2)
+
     def test_forum_topic_requests_serialize_filters_and_ids(self):
         from android_telegram import install_modules
         from client_utils import send_request

@@ -2446,6 +2446,42 @@ def send_request(request, fn, *, account=None):
 				raise ValueError("messages.getDialogs offset_peer must be a valid InputPeer")
 			params["offset_peer"] = {"kind": peer_kind, "id": peer_id,
 				"access_hash": str(getattr(offset_peer, "access_hash", 0))}
+	elif request.method == "messages.getSavedDialogs":
+		params = {}
+		exclude_pinned = getattr(request, "exclude_pinned", False)
+		if type(exclude_pinned) is not bool:
+			raise ValueError("messages.getSavedDialogs exclude_pinned must be boolean")
+		params["exclude_pinned"] = exclude_pinned
+		parent_peer = getattr(request, "parent_peer", None)
+		if parent_peer is not None:
+			params["parent_peer"] = _rpc_input_peer(parent_peer,
+				"messages.getSavedDialogs parent_peer")
+		for field in ("offset_date", "offset_id", "limit", "hash"):
+			value = getattr(request, field, 0)
+			if isinstance(value, bool) or not isinstance(value, int):
+				raise ValueError(f"messages.getSavedDialogs {field} must be an integer")
+			params[field] = value
+		if not 1 <= params["limit"] <= 100:
+			raise ValueError("messages.getSavedDialogs limit must be between 1 and 100")
+		if not -9223372036854775808 <= params["hash"] <= 9223372036854775807:
+			raise ValueError("messages.getSavedDialogs hash must be a signed 64-bit integer")
+		params["hash"] = str(params["hash"])
+		offset_peer = getattr(request, "offset_peer", None)
+		if offset_peer is None:
+			params["offset_peer"] = {"kind": "empty", "id": 0, "access_hash": "0"}
+		else:
+			peer_kind = getattr(offset_peer, "kind", None)
+			peer_id = getattr(offset_peer, "id", None)
+			if peer_kind == "user":
+				peer_id = getattr(offset_peer, "user_id", peer_id)
+			elif peer_kind == "chat":
+				peer_id = getattr(offset_peer, "chat_id", peer_id)
+			elif peer_kind == "channel":
+				peer_id = getattr(offset_peer, "channel_id", peer_id)
+			if peer_kind not in {"user", "chat", "channel"} or isinstance(peer_id, bool) or not isinstance(peer_id, int) or peer_id <= 0:
+				raise ValueError("messages.getSavedDialogs offset_peer must be a valid InputPeer")
+			params["offset_peer"] = {"kind": peer_kind, "id": peer_id,
+				"access_hash": str(getattr(offset_peer, "access_hash", 0))}
 	elif request.method == "messages.getPeerDialogs":
 		peers = list(getattr(request, "peers", ()))
 		if not 1 <= len(peers) <= 100:

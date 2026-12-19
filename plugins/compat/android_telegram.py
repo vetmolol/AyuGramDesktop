@@ -3477,6 +3477,20 @@ class _GetDialogs(TLRequest):
 		self.hash = 0
 
 
+class _GetSavedDialogs(TLRequest):
+	method = "messages.getSavedDialogs"
+
+	def __init__(self):
+		super().__init__()
+		self.exclude_pinned = False
+		self.parent_peer = None
+		self.offset_date = 0
+		self.offset_id = 0
+		self.offset_peer = None
+		self.limit = 100
+		self.hash = 0
+
+
 class _GetPeerDialogs(TLRequest):
 	method = "messages.getPeerDialogs"
 
@@ -16515,6 +16529,7 @@ def install_modules():
 		TL_inputMessagesFilterPinned=_MessagesFilterPinned,
 		TL_messages_getReplies=_GetReplies,
 		TL_messages_getDialogs=_GetDialogs,
+		TL_messages_getSavedDialogs=_GetSavedDialogs,
 		TL_messages_getPeerDialogs=_GetPeerDialogs,
 		TL_messages_getPinnedDialogs=_GetPinnedDialogs,
 		TL_messages_getMessageReactionsList=_GetMessageReactionsList,

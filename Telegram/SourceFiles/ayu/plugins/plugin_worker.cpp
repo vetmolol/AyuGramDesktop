@@ -7459,6 +7459,96 @@ void ApplyRpcRequestEffect(Worker *worker, const QJsonObject &effect) {
 		}).fail([complete](const MTP::Error &error) {
 			complete({}, error.type());
 		}).send();
+	} else if (method == QStringLiteral("messages.getSavedDialogs")) {
+		const auto peer = params.value(QStringLiteral("offset_peer")).toObject();
+		const auto kind = peer.value(QStringLiteral("kind")).toString();
+		const auto peerId = SafeJsonInteger(peer.value(QStringLiteral("id")));
+		auto offsetPeer = MTP_inputPeerEmpty();
+		if (kind == QStringLiteral("user") && peerId && *peerId > 0) {
+			bool hashValid = false;
+			const auto accessHash = peer.value(QStringLiteral("access_hash"))
+				.toString().toLongLong(&hashValid);
+			if (!hashValid) {
+				complete({}, QStringLiteral("SAVED_DIALOGS_OFFSET_PEER_INVALID"));
+				return;
+			}
+			offsetPeer = MTP_inputPeerUser(MTP_long(*peerId), MTP_long(accessHash));
+		} else if (kind == QStringLiteral("chat") && peerId && *peerId > 0) {
+			offsetPeer = MTP_inputPeerChat(MTP_long(*peerId));
+		} else if (kind == QStringLiteral("channel") && peerId && *peerId > 0) {
+			bool hashValid = false;
+			const auto accessHash = peer.value(QStringLiteral("access_hash"))
+				.toString().toLongLong(&hashValid);
+			if (!hashValid) {
+				complete({}, QStringLiteral("SAVED_DIALOGS_OFFSET_PEER_INVALID"));
+				return;
+			}
+			offsetPeer = MTP_inputPeerChannel(MTP_long(*peerId), MTP_long(accessHash));
+		} else if (kind != QStringLiteral("empty")) {
+			complete({}, QStringLiteral("SAVED_DIALOGS_OFFSET_PEER_INVALID"));
+			return;
+		}
+		const auto intParam = [&](const char *name, int fallback = 0) {
+			const auto value = params.value(QLatin1String(name));
+			if (value.isUndefined()) return std::optional<int>(fallback);
+			const auto parsed = SafeJsonInteger(value);
+			if (!parsed || *parsed < INT_MIN || *parsed > INT_MAX) {
+				return std::optional<int>();
+			}
+			return std::optional<int>(int(*parsed));
+		};
+		const auto offsetDate = intParam("offset_date");
+		const auto offsetId = intParam("offset_id");
+		const auto limit = intParam("limit", 100);
+		bool hashValid = false;
+		const auto hash = params.value(QStringLiteral("hash"))
+			.toString().toLongLong(&hashValid);
+		const auto excludePinnedValue = params.value(QStringLiteral("exclude_pinned"));
+		if (!offsetDate || !offsetId || !limit || *limit < 1 || *limit > 100
+			|| !hashValid || (!excludePinnedValue.isUndefined()
+				&& !excludePinnedValue.isBool())) {
+			complete({}, QStringLiteral("SAVED_DIALOGS_PARAMS_INVALID"));
+			return;
+		}
+		using Flag = MTPmessages_GetSavedDialogs::Flag;
+		auto flags = MTPmessages_GetSavedDialogs::Flags(0);
+		if (excludePinnedValue.toBool()) {
+			flags |= Flag::f_exclude_pinned;
+		}
+		auto parentPeer = MTPInputPeer();
+		const auto parentValue = params.value(QStringLiteral("parent_peer"));
+		if (!parentValue.isUndefined()) {
+			const auto parsed = parentValue.isObject()
+				? parseSendPeer(parentValue.toObject())
+				: std::optional<MTPInputPeer>();
+			if (!parsed) {
+				complete({}, QStringLiteral("SAVED_DIALOGS_PARENT_PEER_INVALID"));
+				return;
+			}
+			flags |= Flag::f_parent_peer;
+			parentPeer = *parsed;
+		}
+		session->api().request(MTPmessages_GetSavedDialogs(
+			MTP_flags(flags),
+			parentPeer,
+			MTP_int(*offsetDate),
+			MTP_int(*offsetId),
+			offsetPeer,
+			MTP_int(*limit),
+			MTP_long(hash)
+		)).done([complete](const MTPmessages_SavedDialogs &result) {
+			mtpBuffer serialized;
+			result.write(serialized);
+			if (serialized.isEmpty()) {
+				complete({}, QStringLiteral("EMPTY_RESPONSE"));
+				return;
+			}
+			const auto *from = serialized.constData();
+			complete(QJsonObject{{QStringLiteral("__tl_dump__"),
+				MTP::details::DumpToText(from, from + serialized.size())}});
+		}).fail([complete](const MTP::Error &error) {
+			complete({}, error.type());
+		}).send();
 	} else if (method == QStringLiteral("messages.getPeerDialogs")) {
 		const auto values = params.value(QStringLiteral("peers")).toArray();
 		if (values.isEmpty() || values.size() > 100) {
