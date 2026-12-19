@@ -30,6 +30,13 @@ class WindowsDevServerTransportTests(unittest.TestCase):
 				client.send_bytes(b'{"@":"ping","#":917}')
 				self.assertEqual(json.loads(client.recv_bytes().decode("utf-8")),
 					{"#": 917, "pong": True})
+				client.send_bytes(b'{"@":"get_plugins","#":918}')
+				self.assertEqual(json.loads(client.recv_bytes().decode("utf-8")),
+					{"#": 918})
+				client.send_bytes(
+					b'{"@":"enable_plugin","#":919,"plugin_id":"missing"}')
+				self.assertEqual(json.loads(client.recv_bytes().decode("utf-8")),
+					{"#": 919, "error": "Plugin not found"})
 			finally:
 				if client is not None:
 					client.close()
