@@ -12282,6 +12282,37 @@ class _DesktopMediaDataController:
 	def setPlaceholderImage(view, *_args):
 		return None
 
+	def getStickerSet(self, sticker_set, _cache_type=0, _force=False, callback=None):
+		"""Bridge Telegram's sticker-set lookup used by Elyx plugins.
+
+		Android delivers the result through ``Utilities.Callback``.  Desktop sends
+		the equivalent MTProto request through the existing account bridge and
+		keeps the callback shape intact.
+		"""
+		from client_utils import send_request
+		from org.telegram.tgnet import TLRPC
+		request = TLRPC.TL_messages_getStickerSet()
+		request.stickerset = sticker_set
+		request.hash = 0
+		if callback is None:
+			return send_request(request, lambda _response, _error: None,
+				account=self.account)
+		run = getattr(callback, "run", None)
+		if not callable(run):
+			raise TypeError("sticker callback must implement run(sticker_set)")
+		return send_request(request,
+			lambda response, _error: run(response), account=self.account)
+
+	def loadStickersByEmojiOrName(self, sticker_name, _allow_cache=False,
+			_force=False):
+		from client_utils import send_request
+		from android_telegram import TLRPC
+		request = TLRPC.TL_messages_getStickerSet()
+		request.stickerset = TLRPC.TL_inputStickerSetShortName(str(sticker_name))
+		request.hash = 0
+		return send_request(request, lambda _response, _error: None,
+			account=self.account)
+
 
 MediaDataController = _DesktopMediaDataController
 

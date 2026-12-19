@@ -23,6 +23,28 @@ from extera_utils import lifecycle
 
 
 class AndroidUtilsTests(unittest.TestCase):
+    def test_media_data_controller_bridges_sticker_set_requests(self):
+        from android_telegram import install_modules
+        install_modules()
+        from org.telegram.messenger import MediaDataController
+        from org.telegram.tgnet import TLRPC
+
+        class Callback:
+            def __init__(self):
+                self.values = []
+
+            def run(self, value):
+                self.values.append(value)
+
+        callback = Callback()
+        with patch("plugin_settings._plugin", return_value=None):
+            with collect_effects() as effects:
+                MediaDataController.getInstance(0).getStickerSet(
+                    TLRPC.TL_inputStickerSetShortName("demo"), 0, False, callback)
+        self.assertEqual(effects[0]["method"], "messages.getStickerSet")
+        self.assertEqual(effects[0]["params"]["stickerset"], {
+            "kind": "short_name", "short_name": "demo"})
+
     def test_exteragram_config_facade_exposes_desktop_safe_values(self):
         from android_telegram import install_modules
         install_modules()
