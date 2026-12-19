@@ -2229,12 +2229,48 @@ class RecyclerView(ViewGroup):
 		def getClass(cls):
 			from android_telegram import _JavaClassReflection
 			return _JavaClassReflection(cls)
-
+		def __init__(self): self._observers = []
+		def _get_observers(self):
+			# Java adapter subclasses generally inherit an empty constructor.
+			# Keep that pattern working even when a Python plugin omits super().
+			observers = getattr(self, "_observers", None)
+			if observers is None:
+				observers = []
+				self._observers = observers
+			return observers
 		def getItemCount(self): return 0
-		def notifyDataSetChanged(self): return None
-		def notifyItemChanged(self, _position): return None
-		def notifyItemInserted(self, _position): return None
-		def notifyItemRemoved(self, _position): return None
+		def getItemViewType(self, _position): return 0
+		def onCreateViewHolder(self, _parent, _view_type): raise NotImplementedError
+		def onBindViewHolder(self, _holder, _position): raise NotImplementedError
+		def registerAdapterDataObserver(self, observer):
+			observers = self._get_observers()
+			if observer not in observers: observers.append(observer)
+		def unregisterAdapterDataObserver(self, observer):
+			observers = self._get_observers()
+			if observer in observers: observers.remove(observer)
+		def _notify(self, method, *args):
+			for observer in tuple(self._get_observers()):
+				callback = getattr(observer, method, None)
+				if callable(callback): callback(*args)
+		def notifyDataSetChanged(self): self._notify('onChanged')
+		def notifyItemChanged(self, position, payload=None): self.notifyItemRangeChanged(position, 1, payload)
+		def notifyItemInserted(self, position): self._notify('onItemRangeInserted', int(position), 1)
+		def notifyItemRemoved(self, position): self._notify('onItemRangeRemoved', int(position), 1)
+		def notifyItemMoved(self, source, target): self._notify('onItemRangeMoved', int(source), int(target), 1)
+		def notifyItemRangeChanged(self, position, count, payload=None):
+			self._notify('onItemRangeChanged', int(position), int(count), payload)
+		def notifyItemRangeInserted(self, position, count):
+			self._notify('onItemRangeInserted', int(position), int(count))
+		def notifyItemRangeRemoved(self, position, count):
+			self._notify('onItemRangeRemoved', int(position), int(count))
+		def notifyItemRangeMoved(self, source, target, count):
+			self._notify('onItemRangeMoved', int(source), int(target), int(count))
+	class AdapterDataObserver:
+		def onChanged(self): pass
+		def onItemRangeChanged(self, _position, _count, _payload=None): pass
+		def onItemRangeInserted(self, _position, _count): pass
+		def onItemRangeRemoved(self, _position, _count): pass
+		def onItemRangeMoved(self, _source, _target, _count): pass
 	class ViewHolder:
 		def __init__(self, item_view): self.itemView = item_view
 	class LayoutManager:
@@ -2246,7 +2282,42 @@ class RecyclerView(ViewGroup):
 			super().__init__(context); self.orientation = int(orientation); self.reverse_layout = bool(reverse_layout)
 	def __init__(self, context=None):
 		super().__init__(context); self.adapter = None; self.layout_manager = None
-	def setAdapter(self, adapter): self.adapter = adapter
+		self._adapter_observer = self._AdapterObserver(self)
+	class _AdapterObserver(AdapterDataObserver):
+		def __init__(self, owner): self.owner = owner
+		def onChanged(self): self.owner._refresh_children()
+		def onItemRangeChanged(self, position, count, _payload=None): self.owner._refresh_range(position, count)
+		def onItemRangeInserted(self, _position, _count): self.owner._refresh_children()
+		def onItemRangeRemoved(self, _position, _count): self.owner._refresh_children()
+		def onItemRangeMoved(self, _source, _target, _count): self.owner._refresh_children()
+	def setAdapter(self, adapter):
+		if self.adapter is adapter: return
+		if self.adapter is not None:
+			self.adapter.unregisterAdapterDataObserver(self._adapter_observer)
+			self.removeAllViews()
+		self.adapter = adapter
+		if adapter is not None:
+			adapter.registerAdapterDataObserver(self._adapter_observer)
+			self._refresh_children()
+	def _item_count(self):
+		count = int(self.adapter.getItemCount()) if self.adapter else 0
+		if count < 0 or count > 512: raise ValueError('RecyclerView item count must be between 0 and 512')
+		return count
+	def _refresh_children(self):
+		self.removeAllViews()
+		if self.adapter is None: return
+		for position in range(self._item_count()):
+			holder = self.adapter.onCreateViewHolder(self, self.adapter.getItemViewType(position))
+			if not isinstance(holder, self.ViewHolder): raise TypeError('onCreateViewHolder must return RecyclerView.ViewHolder')
+			self.adapter.onBindViewHolder(holder, position)
+			holder.itemView._recycler_view_holder = holder
+			self.addView(holder.itemView)
+	def _refresh_range(self, position, count):
+		if position < 0 or count < 0 or position + count > len(self.children):
+			self._refresh_children(); return
+		for index in range(position, position + count):
+			holder = self.children[index]._recycler_view_holder
+			self.adapter.onBindViewHolder(holder, index)
 	def getAdapter(self): return self.adapter
 	def setLayoutManager(self, manager): self.layout_manager = manager
 	def getLayoutManager(self): return self.layout_manager
@@ -2254,8 +2325,6 @@ class RecyclerView(ViewGroup):
 	def smoothScrollToPosition(self, _state, position): self.scrollToPosition(position)
 	def getChildAdapterPosition(self, child):
 		return self.children.index(child) if child in self.children else -1
-
-
 class ListView(AdapterView):
 	_view_type = "list_view"
 	CHOICE_MODE_NONE = 0
