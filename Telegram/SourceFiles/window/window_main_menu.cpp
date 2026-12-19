@@ -92,6 +92,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 // AyuGram includes
 #include "ayu/ayu_settings.h"
+#include "ayu/ui/context_menu/context_menu.h"
 #include "ayu/plugins/plugin_manager.h"
 #include "ayu/plugins/plugin_service.h"
 #include "ayu/utils/telegram_helpers.h"
@@ -1041,6 +1042,21 @@ void MainMenu::setupMenu() {
 					QStringLiteral("item_id")).toString();
 				const auto title = item.value(
 					QStringLiteral("text")).toString();
+				const auto longPress = [guard, manager, pluginId, itemId, context] {
+					if (guard) {
+						guard->hide();
+					}
+					if (manager->active()) {
+						manager->invokeMenuItem(pluginId, itemId, context, true,
+							[pluginId](QJsonObject result) {
+								if (!result.value(QStringLiteral("ok")).toBool()) {
+									qWarning() << "Plugin drawer long-press action failed:"
+										<< pluginId
+										<< result.value(QStringLiteral("error")).toString();
+								}
+							});
+					}
+				};
 				const auto button = AddButtonWithIcon(guard->_menu,
 					rpl::single(title), st::mainMenuButton,
 					{ &st::menuIconSettings });
@@ -1056,6 +1072,7 @@ void MainMenu::setupMenu() {
 							}
 						});
 				});
+				AyuUi::AddPluginLongPress(button, longPress);
 			}
 		}, std::move(context));
 	}

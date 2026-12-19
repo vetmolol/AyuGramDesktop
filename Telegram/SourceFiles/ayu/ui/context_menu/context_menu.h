@@ -15,11 +15,15 @@
 
 #include <QtCore/QJsonObject>
 
+class QWidget;
+
 namespace HistoryView {
 enum class Context : char;
 }
 
 namespace AyuUi {
+
+void AddPluginLongPress(QWidget *widget, Fn<void()> callback);
 
 bool needToShowItem(ContextMenuVisibility state);
 

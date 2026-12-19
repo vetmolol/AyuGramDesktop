@@ -68,7 +68,7 @@ namespace {
 class PluginMenuLongPressFilter final : public QObject {
 public:
 	PluginMenuLongPressFilter(
-		not_null<Ui::Menu::ItemBase*> item,
+		QWidget *item,
 		Fn<void()> callback)
 	: QObject(item)
 	, _callback(std::move(callback)) {
@@ -108,11 +108,15 @@ private:
 	bool _triggered = false;
 };
 
-void AddPluginLongPress(
-		not_null<Ui::Menu::ItemBase*> item,
-		Fn<void()> callback) {
-	new PluginMenuLongPressFilter(item, std::move(callback));
 }
+
+void AddPluginLongPress(QWidget *item, Fn<void()> callback) {
+	if (item) {
+		new PluginMenuLongPressFilter(item, std::move(callback));
+	}
+}
+
+namespace {
 
 void AddPluginMessageActions(
 		not_null<Ui::PopupMenu*> menu,
