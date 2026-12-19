@@ -261,6 +261,8 @@ class AndroidUtilsTests(unittest.TestCase):
             host_loader.loadClass("demo.HostClass")
         loader = InMemoryDexClassLoader(b"dex", host_loader)
         self.assertIs(loader.getParent(), host_loader)
+        resolved = loader.loadClass("android.os.Bundle")
+        self.assertEqual(resolved.getName(), "android.os.Bundle")
         with self.assertRaises(LookupError):
             loader.loadClass("kawaii.packetik.badges.BadgesNative")
         with tempfile.TemporaryDirectory() as directory:

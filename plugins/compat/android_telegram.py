@@ -11372,6 +11372,10 @@ class _DesktopDexClassLoader:
 	def loadClass(self, class_name):
 		if not isinstance(class_name, str) or not class_name:
 			raise TypeError("DEX class name must be a non-empty string")
+		from hook_utils import java_class
+		resolved = java_class(class_name)
+		if resolved is not None:
+			return resolved
 		raise LookupError(
 			f"Dalvik class {class_name!r} is unavailable in the Desktop runtime")
 
