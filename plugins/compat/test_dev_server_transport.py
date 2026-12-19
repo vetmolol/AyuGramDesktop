@@ -14,6 +14,17 @@ from plugin_imports import PluginLocalImporter
 
 @unittest.skipUnless(os.name == "nt", "Windows named pipes are required")
 class WindowsDevServerTransportTests(unittest.TestCase):
+	def test_client_peer_close_is_reported_as_eof(self):
+		class Connection:
+			def poll(self, _timeout):
+				raise BrokenPipeError("peer closed")
+
+		class Server:
+			closed = False
+
+		client = dev_server_transport._PipeClient(Connection(), Server())
+		self.assertEqual(client.recv(4096), b"")
+
 	def test_sdk_plugin_lookup_refreshes_registered_disabled_plugins(self):
 		plugin_map = {}
 		class Controller:

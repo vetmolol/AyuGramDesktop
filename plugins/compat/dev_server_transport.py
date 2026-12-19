@@ -41,14 +41,19 @@ class _PipeClient:
 		if not self.buffer:
 			deadline = (None if self.timeout is None else
 				time.monotonic() + self.timeout)
-			while not self.connection.poll(0.25):
-				if self.server.closed:
-					return b""
-				if deadline is not None and time.monotonic() >= deadline:
-					raise socket.timeout("named pipe receive timed out")
+		while True:
+			try:
+				if self.connection.poll(0.25):
+					break
+			except (EOFError, OSError):
+				return b""
+			if self.server.closed:
+				return b""
+			if deadline is not None and time.monotonic() >= deadline:
+				raise socket.timeout("named pipe receive timed out")
 			try:
 				self.buffer.extend(self.connection.recv_bytes())
-			except EOFError:
+		except (EOFError, OSError):
 				return b""
 		chunk = bytes(self.buffer[:size])
 		del self.buffer[:size]
