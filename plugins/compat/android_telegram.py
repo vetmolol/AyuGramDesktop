@@ -3472,6 +3472,38 @@ class _GetRecentReactions(TLRequest):
 		self.hash = 0
 
 
+class _GetAllStickers(TLRequest):
+	method = "messages.getAllStickers"
+
+	def __init__(self):
+		super().__init__()
+		self.hash = 0
+
+
+class _GetFeaturedStickers(TLRequest):
+	method = "messages.getFeaturedStickers"
+
+	def __init__(self):
+		super().__init__()
+		self.hash = 0
+
+
+class _GetMaskStickers(TLRequest):
+	method = "messages.getMaskStickers"
+
+	def __init__(self):
+		super().__init__()
+		self.hash = 0
+
+
+class _GetFavedStickers(TLRequest):
+	method = "messages.getFavedStickers"
+
+	def __init__(self):
+		super().__init__()
+		self.hash = 0
+
+
 class _GetDefaultHistoryTTL(TLRequest):
 	method = "messages.getDefaultHistoryTTL"
 
@@ -15335,6 +15367,10 @@ def install_modules():
 		TL_messages_getStickerSet=_GetStickerSet,
 		TL_messages_getRecentStickers=_GetRecentStickers,
 		TL_messages_getRecentReactions=_GetRecentReactions,
+		TL_messages_getAllStickers=_GetAllStickers,
+		TL_messages_getFeaturedStickers=_GetFeaturedStickers,
+		TL_messages_getMaskStickers=_GetMaskStickers,
+		TL_messages_getFavedStickers=_GetFavedStickers,
 		TL_messages_getDefaultHistoryTTL=_GetDefaultHistoryTTL,
 		TL_messages_getPeerSettings=_GetPeerSettings,
 		TL_messages_getEmojiURL=_GetEmojiURL,

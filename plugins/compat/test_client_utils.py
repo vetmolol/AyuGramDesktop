@@ -9,6 +9,27 @@ from text_formatting import parse_text
 
 
 class ClientUtilsTests(unittest.TestCase):
+    def test_sticker_collection_requests_serialize_signed_hash(self):
+        from android_telegram import install_modules
+        from client_utils import send_request
+        from unittest.mock import patch
+        install_modules()
+        from org.telegram.tgnet import TLRPC
+
+        for request_class, method in (
+                (TLRPC.TL_messages_getAllStickers, "messages.getAllStickers"),
+                (TLRPC.TL_messages_getFeaturedStickers, "messages.getFeaturedStickers"),
+                (TLRPC.TL_messages_getMaskStickers, "messages.getMaskStickers"),
+                (TLRPC.TL_messages_getFavedStickers, "messages.getFavedStickers")):
+            request = request_class()
+            request.hash = -1234567890123
+            with patch("plugin_settings._plugin", return_value=None):
+                with collect_effects() as effects:
+                    send_request(request, lambda _response, _error: None,
+                        account=2)
+            self.assertEqual(effects[0]["method"], method)
+            self.assertEqual(effects[0]["params"], {"hash": "-1234567890123"})
+
     def test_peer_settings_and_emoji_url_requests_serialize(self):
         from android_telegram import install_modules
         from client_utils import send_request

@@ -5534,6 +5534,49 @@ void ApplyRpcRequestEffect(Worker *worker, const QJsonObject &effect) {
 		}).fail([complete](const MTP::Error &error) {
 			complete({}, error.type());
 		}).send();
+	} else if (method == QStringLiteral("messages.getAllStickers")
+		|| method == QStringLiteral("messages.getFeaturedStickers")
+		|| method == QStringLiteral("messages.getMaskStickers")
+		|| method == QStringLiteral("messages.getFavedStickers")) {
+		bool hashValid = false;
+		const auto hash = params.value(QStringLiteral("hash"))
+			.toString().toLongLong(&hashValid);
+		if (!hashValid) {
+			complete({}, QStringLiteral("GET_STICKERS_HASH_INVALID"));
+			return;
+		}
+		const auto doneStickers = [complete](const auto &result) {
+			mtpBuffer serialized;
+			result.write(serialized);
+			if (serialized.isEmpty()) {
+				complete({}, QStringLiteral("EMPTY_RESPONSE"));
+				return;
+			}
+			const auto *from = serialized.constData();
+			complete(QJsonObject{{QStringLiteral("__tl_dump__"),
+				MTP::details::DumpToText(from, from + serialized.size())}});
+		};
+		if (method == QStringLiteral("messages.getAllStickers")) {
+			session->api().request(MTPmessages_GetAllStickers(MTP_long(hash)))
+				.done(doneStickers).fail([complete](const MTP::Error &error) {
+					complete({}, error.type());
+				}).send();
+		} else if (method == QStringLiteral("messages.getFeaturedStickers")) {
+			session->api().request(MTPmessages_GetFeaturedStickers(MTP_long(hash)))
+				.done(doneStickers).fail([complete](const MTP::Error &error) {
+					complete({}, error.type());
+				}).send();
+		} else if (method == QStringLiteral("messages.getMaskStickers")) {
+			session->api().request(MTPmessages_GetMaskStickers(MTP_long(hash)))
+				.done(doneStickers).fail([complete](const MTP::Error &error) {
+					complete({}, error.type());
+				}).send();
+		} else {
+			session->api().request(MTPmessages_GetFavedStickers(MTP_long(hash)))
+				.done(doneStickers).fail([complete](const MTP::Error &error) {
+					complete({}, error.type());
+				}).send();
+		}
 	} else if (method == QStringLiteral("messages.getRecentReactions")) {
 		const auto limit = SafeJsonInteger(params.value(QStringLiteral("limit")));
 		bool hashValid = false;
