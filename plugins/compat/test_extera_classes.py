@@ -12,6 +12,13 @@ from java.util import ArrayList
 
 
 class ExteraClassesTests(unittest.TestCase):
+	def test_build_vars_expose_bridge_app_version(self):
+		from org.telegram.messenger import BuildVars
+
+		self.assertEqual(BuildVars.BUILD_VERSION_STRING, "12.9.0")
+		self.assertEqual(BuildVars.APP_VERSION, "12.9.0")
+		self.assertEqual(BuildVars.BUILD_VERSION, 120900)
+
 	def test_sdk_version_module_exposes_desktop_compatibility_markers(self):
 		import _sdk_version
 

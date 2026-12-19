@@ -9,6 +9,10 @@ from typing import Any, Optional, List
 
 __version__ = "1.4.6.5-desktop.1"
 __compat_sdk_version__ = "1.4.6.5"
+# Version exposed to exteraGram plugins for app-version gates.  This is the
+# bridge compatibility level, rather than a claim about Telegram Desktop's
+# native release number.
+__compat_app_version__ = "12.9.0"
 
 
 _HOOK_ACCOUNT_ARG = {

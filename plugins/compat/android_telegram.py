@@ -16956,8 +16956,22 @@ def install_modules():
 	exteragram_messenger.ExteraConfig = _DESKTOP_EXTERA_CONFIG
 	exteragram_utils.AppUtils = _DesktopAppUtils
 	exteragram_utils.IntentsController = _DesktopIntentsController
-	messenger.BuildVars = SimpleNamespace(DEBUG_VERSION=False, APP_VERSION="Desktop",
-		BUILD_VERSION=70000, BUILD_VERSION_STRING="Desktop")
+	# PackIt and many exteraGram plugins gate features through BuildVars.  Keep
+	# this explicit bridge level configurable without pretending it is a native
+	# Telegram Desktop build number.
+	_bridge_app_version = os.environ.get("AYUGRAM_EXTERAGRAM_APP_VERSION", "12.9.0").strip() or "12.9.0"
+	try:
+		_bridge_version_parts = tuple(int(part) for part in _bridge_app_version.split("."))
+		if not _bridge_version_parts or any(part < 0 for part in _bridge_version_parts):
+			raise ValueError
+	except (TypeError, ValueError):
+		_bridge_app_version = "12.9.0"
+		_bridge_version_parts = (12, 9, 0)
+	_bridge_build_version = (_bridge_version_parts[0] * 10000
+		+ (_bridge_version_parts[1] if len(_bridge_version_parts) > 1 else 0) * 100
+		+ (_bridge_version_parts[2] if len(_bridge_version_parts) > 2 else 0))
+	messenger.BuildVars = SimpleNamespace(DEBUG_VERSION=False, APP_VERSION=_bridge_app_version,
+		BUILD_VERSION=_bridge_build_version, BUILD_VERSION_STRING=_bridge_app_version)
 	messenger.ImageLoader = _DesktopImageLoader
 	messenger.SvgHelper = _DesktopSvgHelper
 	actionbar.AlertDialog = _DesktopDialog

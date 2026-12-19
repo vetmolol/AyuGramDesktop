@@ -139,10 +139,18 @@ class MetadataTests(unittest.TestCase):
             self.assertEqual(result.metadata["app_version"], ">=12.0")
             self.assertEqual(result.imports, ["android.widget", "base_plugin"])
             self.assertEqual(result.warnings, [])
-            self.assertEqual(len(result.compatibility_warnings), 2)
+            self.assertEqual(len(result.compatibility_warnings), 1)
             self.assertTrue(any("android.widget" in warning
                 for warning in result.compatibility_warnings))
-            self.assertTrue(any("Cannot verify __app_version__" in warning
+
+    def test_incompatible_app_version_is_reported_against_bridge_level(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "future_app_version.plugin"
+            path.write_text(
+                '__id__ = "future_app_version"\n__name__ = "Future version"\n'
+                '__app_version__ = ">=99.0.0"\n', encoding="utf-8")
+            result = inspect_source(path)
+            self.assertTrue(any("compatibility level 12.9.0" in warning
                 for warning in result.compatibility_warnings))
 
     def test_invalid_app_version_requirement_is_reported(self):

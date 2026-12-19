@@ -450,11 +450,16 @@ def app_version_warning(metadata: dict[str, Any]) -> str | None:
 		return None
 	try:
 		from pip._vendor.packaging.specifiers import SpecifierSet
-		SpecifierSet(requirement)
+		from base_plugin import __compat_app_version__
+		from pip._vendor.packaging.version import Version
+		constraint = SpecifierSet(requirement)
+		version = Version(__compat_app_version__)
 	except (ImportError, TypeError, ValueError) as error:
 		return f"Invalid __app_version__ requirement {requirement!r}: {error}"
-	return (f"Cannot verify __app_version__ requirement {requirement!r}: "
-		"AyuGram Desktop has no exteraGram Android app-version identity")
+	if not constraint.contains(version, prereleases=True):
+		return (f"Plugin requires exteraGram app version {constraint}; AyuGram "
+			f"Desktop bridge provides compatibility level {version}")
+	return None
 
 
 def _safe_member(name: str) -> str:
