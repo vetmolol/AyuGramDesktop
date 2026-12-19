@@ -1340,8 +1340,17 @@ private:
 	}
 
 	void addPlugin() {
-		const auto path = QFileDialog::getOpenFileName(this, QStringLiteral("Выберите плагин"), {},
-			QStringLiteral("Плагины exteraGram (*.plugin *.py *.elyx *.eaf *.elyx.zip *.eaf.zip)"));
+		const auto choice = QMessageBox::question(this,
+			QStringLiteral("Добавить плагин"),
+			QStringLiteral("Выберите файл плагина или распакованную папку Elyx."),
+			QMessageBox::Yes | QMessageBox::No | QMessageBox::Cancel,
+			QMessageBox::Yes);
+		if (choice == QMessageBox::Cancel) return;
+		const auto path = (choice == QMessageBox::Yes)
+			? QFileDialog::getOpenFileName(this, QStringLiteral("Выберите плагин"), {},
+				QStringLiteral("Плагины exteraGram (*.plugin *.py *.elyx *.eaf *.elyx.zip *.eaf.zip)"))
+			: QFileDialog::getExistingDirectory(this,
+				QStringLiteral("Выберите распакованную папку Elyx"));
 		if (path.isEmpty()) return;
 		auto guard = QPointer<Dialog>(this);
 		if (!_manager->registerPlugin(path, [guard](QJsonObject response) {
