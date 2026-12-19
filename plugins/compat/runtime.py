@@ -307,6 +307,15 @@ def _install_native_fallbacks():
 	return lambda: setattr(ctypes, "CDLL", original)
 
 
+def _retain_packit_db_fallback(module_names):
+	"""Keep PackIt's DB fallback for calls made after plugin initialization."""
+	for name in module_names:
+		module = sys.modules.get(name)
+		if module is None or not name.endswith(".core.NativeLoader"):
+			continue
+		module.loadPackitDb = lambda: _DesktopPackitDb()
+
+
 class _PillViewObserver:
     """Request a native pill refresh when its Android view tree changes."""
 
@@ -1166,6 +1175,8 @@ class PluginRuntime:
                 plugin.import_settings(settings)
             with _plugin_scope(plugin):
                 plugin.on_plugin_load()
+            _retain_packit_db_fallback(
+                self._local_modules_since(modules_before_load, plugin_directory))
             native_restore()
             native_restore = None
             self._plugins[plugin_id] = (plugin, module_name)
