@@ -1128,6 +1128,19 @@ class Plugin(BasePlugin):
 ''')
         self.assertEqual(plugin.get_setting("values"), [False, True])
 
+    def test_java_runtime_import_does_not_allow_plugin_to_exit_host(self):
+        plugin = self._plugin('''
+from base_plugin import BasePlugin
+from java.lang import Runtime
+class Plugin(BasePlugin):
+    def on_plugin_load(self):
+        self.runtime = Runtime.getRuntime()
+''')
+        self.assertIsNotNone(plugin.runtime)
+        with self.assertRaisesRegex(NotImplementedError,
+                "cannot terminate the AyuGram Desktop process"):
+            plugin.runtime.exit(0)
+
     def test_java_class_array_and_reflection_import_pattern(self):
         plugin = self._plugin('''
 from base_plugin import BasePlugin

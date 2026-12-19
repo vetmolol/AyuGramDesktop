@@ -20,6 +20,7 @@ Desktop-specific behavior
 
 - Android-only activities, camera services, GPS providers, and native JVM codecs are represented by safe desktop facades.
 - On Windows, the SDK development server is adapted to an authenticated named pipe. Its endpoint and key are stored under `%LOCALAPPDATA%/AyuGramDesktop`. A local development client can connect with `dev_server_transport.connect()`.
+- `java.lang.Runtime` imports for legacy plugins resolve to a safe desktop facade. `Runtime.exit()` and `halt()` report that plugins cannot terminate the AyuGram host process.
 - Plugin development mode is selected with `AYUGRAM_PLUGINS_DEV_MODE`. Safe mode is selected with `AYUGRAM_PLUGINS_SAFE_MODE` and skips automatic restoration while retaining the saved enablement state for recovery in the plugin manager.
 - Local file URIs are supported by `ContentResolver`. Unsupported remote provider operations raise an explicit compatibility error.
 - Plugin effects are dispatched to the native AyuGram UI and messaging pipeline.
@@ -44,6 +45,7 @@ Compatibility inventory
 - Isolated AyuGram startup smoke with the packaged Release runtime reaches `QRhi: SurfaceRhi created` without a crash.
 - The SDK developer-server module imports successfully from the packaged Release runtime.
 - All 29 Python modules in the pinned exteraGram SDK import successfully against the packaged Release runtime.
+- The real LegacyGram 1.2.0 `.plugin` archive loads and unloads through `PluginRuntime`, and its settings UI materializes 38 rows. Two of its Android method hooks bind to desktop shims. Android-only view and ExteraGram settings APIs remain unavailable where Desktop has no equivalent.
 - Real PackIt Elyx archive `real-plugin-packit-static.elyx` loads and unloads through `PluginRuntime`; START and STOP events return no errors, and settings materialize 22 rows.
 - 193 of PackIt's 195 Python files imported in the source audit; the other two were the synthetic root package and the unwrapped `BasePlugin.py` entrypoint. The real Elyx archive loads through `PluginRuntime`. Android DEX and ARM native code remain unavailable and use plugin Python fallbacks where provided.
 - PackIt's Kotlin DEX has four host entrypoint classes: badges, open-file viewer, catalogue chrome, and SFX UI. These optimize or implement Android UI surfaces and are not executed on Desktop.

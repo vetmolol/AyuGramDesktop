@@ -5642,6 +5642,25 @@ class _JavaSystem:
 		return gc.collect()
 
 
+class _JavaRuntime:
+	_instance = None
+
+	@classmethod
+	def getRuntime(cls):
+		if cls._instance is None:
+			cls._instance = cls()
+		return cls._instance
+
+	def exit(self, status=0):
+		if isinstance(status, bool) or not isinstance(status, int):
+			raise TypeError("Runtime.exit status must be an integer")
+		raise NotImplementedError(
+			"A plugin cannot terminate the AyuGram Desktop process")
+
+	def halt(self, status=0):
+		return self.exit(status)
+
+
 class _JavaMath:
 	PI = math.pi
 	E = math.e
@@ -16873,6 +16892,7 @@ def install_modules():
 	java_lang.String = _JavaString
 	java_lang.CharSequence = str
 	java_lang.System = _JavaSystem
+	java_lang.Runtime = _JavaRuntime
 	java_lang.Math = _JavaMath
 	java_lang.StrictMath = _JavaMath
 	java_lang.Object = _JavaObject
