@@ -342,16 +342,19 @@ def _compatibility_warnings(references: set[str]) -> list[str]:
 		if any(reference == package or reference.startswith(package + ".")
 				for package in SUPPORTED_PACKAGE_FAMILIES):
 			continue
-		if reference in SUPPORTED_ANDROID_CLASSES:
+		supported = reference in SUPPORTED_ANDROID_CLASSES or any(
+			reference == package + "." + symbol
+			for package, symbols in SUPPORTED_ANDROID_SYMBOLS.items()
+			for symbol in symbols)
+		if supported:
+			partial_family = next((
+				(prefix, reason) for prefix, reason in UNSUPPORTED_IMPORTS.items()
+				if reference.startswith(prefix + ".")
+				and "partial" in reason.casefold()), None)
+			if partial_family:
+				prefix, reason = partial_family
+				warnings.add(f"{prefix}: {reason}")
 			continue
-		if any(reference == package + "." + symbol
-				for package, symbols in SUPPORTED_ANDROID_SYMBOLS.items()
-				for symbol in symbols):
-			if not any(
-					reference.startswith(prefix + ".")
-					and "partial" in reason.casefold()
-					for prefix, reason in UNSUPPORTED_IMPORTS.items()):
-				continue
 		# `from package import Symbol` produces both references. Prefer warnings
 		# for the concrete imported symbols to a duplicate package-level warning.
 		if any(candidate.startswith(reference + ".")

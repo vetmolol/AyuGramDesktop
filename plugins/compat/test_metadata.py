@@ -66,6 +66,21 @@ class MetadataTests(unittest.TestCase):
                 or "OnApplyWindowInsetsListener" in warning
                 for warning in warnings), warnings)
 
+    def test_partial_android_view_family_warning_is_deduplicated(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "android_views.plugin"
+            path.write_text(
+                'from android.view import View, WindowInsets\n'
+                'from android.view.animation import (AnimationSet, AlphaAnimation, '
+                'TranslateAnimation, AccelerateInterpolator)\n'
+                '__id__ = "android_views"\n__name__ = "Android views"\n',
+                encoding="utf-8")
+            warnings = inspect_source(path).compatibility_warnings
+            view_warnings = [warning for warning in warnings
+                if warning.startswith("android.view:")]
+            self.assertEqual(len(view_warnings), 1, warnings)
+            self.assertNotIn("AlphaAnimation:", "\n".join(warnings))
+
     def test_android_media_codec_imports_are_recognized_as_supported(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "android_media.plugin"
