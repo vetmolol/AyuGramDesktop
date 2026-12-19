@@ -187,6 +187,19 @@ class MetadataTests(unittest.TestCase):
             self.assertFalse(any("OnEditorActionListener" in warning
                 for warning in warnings), warnings)
 
+    def test_android_view_listener_lookups_are_recognized(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "view_listeners.plugin"
+            path.write_text(
+                'from hook_utils import find_class\n'
+                'Click = find_class("android.view.View$OnClickListener")\n'
+                'Layout = find_class("android.view.ViewTreeObserver$OnGlobalLayoutListener")\n',
+                encoding="utf-8")
+            warnings = inspect_source(path).compatibility_warnings
+            self.assertFalse(any("OnClickListener" in warning
+                or "OnGlobalLayoutListener" in warning
+                for warning in warnings), warnings)
+
     def test_supported_import_from_adapter_module_does_not_warn(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "adapter_import.plugin"
