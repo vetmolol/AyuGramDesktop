@@ -249,6 +249,12 @@ class PluginRegistry:
             self.save()
 
     def restore(self, runtime):
+        # Safe mode is a recovery path after a plugin prevents normal startup.
+        # Keep enabled state and files intact so the user can inspect or
+        # selectively re-enable plugins from the manager.
+        from _sdk_version import check_safemode
+        if not check_safemode():
+            return {}
         errors = {}
         enabled_ids = {plugin_id for plugin_id, entry in self.entries.items()
             if entry.get("enabled")}

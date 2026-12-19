@@ -28,6 +28,18 @@ class SafeModeImporter:
 Z = SafeModeImporter.INSTANCE = SafeModeImporter()
 
 
+def check_safemode():
+	"""Read the desktop plugin safe-mode setting using the SDK entry point."""
+	from android_telegram import _DESKTOP_EXTERA_CONFIG
+	return not _DESKTOP_EXTERA_CONFIG.pluginsSafeMode
+
+
+def setup_hooks():
+	"""Return no Android startup hooks because Desktop supplies its own bridge."""
+	SafeModeImporter._hooks = []
+	return SafeModeImporter._hooks
+
+
 class X:
 	# SDK 1.4.6.5's intents and modern file APIs start at this build level.
 	BUILD_VERSION = 66999
