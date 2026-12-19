@@ -3513,6 +3513,32 @@ class _GetMyStickers(TLRequest):
 		self.limit = 100
 
 
+class _GetQuickReplies(TLRequest):
+	method = "messages.getQuickReplies"
+
+	def __init__(self):
+		super().__init__()
+		self.hash = 0
+
+
+class _CheckQuickReplyShortcut(TLRequest):
+	method = "messages.checkQuickReplyShortcut"
+
+	def __init__(self):
+		super().__init__()
+		self.shortcut = ""
+
+
+class _GetQuickReplyMessages(TLRequest):
+	method = "messages.getQuickReplyMessages"
+
+	def __init__(self):
+		super().__init__()
+		self.shortcut_id = 0
+		self.id = _MutableVector()
+		self.hash = 0
+
+
 class _GetEmojiProfilePhotoGroups(TLRequest):
 	method = "messages.getEmojiProfilePhotoGroups"
 
@@ -15397,6 +15423,9 @@ def install_modules():
 		TL_messages_getMaskStickers=_GetMaskStickers,
 		TL_messages_getFavedStickers=_GetFavedStickers,
 		TL_messages_getMyStickers=_GetMyStickers,
+		TL_messages_getQuickReplies=_GetQuickReplies,
+		TL_messages_checkQuickReplyShortcut=_CheckQuickReplyShortcut,
+		TL_messages_getQuickReplyMessages=_GetQuickReplyMessages,
 		TL_messages_getEmojiProfilePhotoGroups=_GetEmojiProfilePhotoGroups,
 		TL_messages_getEmojiStickerGroups=_GetEmojiStickerGroups,
 		TL_messages_getDefaultHistoryTTL=_GetDefaultHistoryTTL,

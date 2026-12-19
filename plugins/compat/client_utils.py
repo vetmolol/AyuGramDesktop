@@ -2709,6 +2709,32 @@ def send_request(request, fn, *, account=None):
 		params = {"attached": attached}
 	elif request.method == "messages.clearRecentReactions":
 		params = {}
+	elif request.method == "messages.getQuickReplies":
+		hash_value = getattr(request, "hash", None)
+		if (isinstance(hash_value, bool) or not isinstance(hash_value, int)
+				or not -9223372036854775808 <= hash_value <= 9223372036854775807):
+			raise ValueError("messages.getQuickReplies hash must be a signed 64-bit integer")
+		params = {"hash": str(hash_value)}
+	elif request.method == "messages.checkQuickReplyShortcut":
+		shortcut = getattr(request, "shortcut", None)
+		if not isinstance(shortcut, str) or not shortcut or len(shortcut) > 64:
+			raise ValueError("messages.checkQuickReplyShortcut shortcut is invalid")
+		params = {"shortcut": shortcut}
+	elif request.method == "messages.getQuickReplyMessages":
+		shortcut_id = getattr(request, "shortcut_id", None)
+		hash_value = getattr(request, "hash", None)
+		ids = list(getattr(request, "id", ()) or ())
+		if (isinstance(shortcut_id, bool) or not isinstance(shortcut_id, int)
+				or not 1 <= shortcut_id <= 2147483647):
+			raise ValueError("messages.getQuickReplyMessages shortcut_id is invalid")
+		if not ids or len(ids) > 100 or any(isinstance(item, bool)
+				or not isinstance(item, int) or not 0 < item <= 2147483647
+				for item in ids):
+			raise ValueError("messages.getQuickReplyMessages requires 1 to 100 message ids")
+		if (isinstance(hash_value, bool) or not isinstance(hash_value, int)
+				or not -9223372036854775808 <= hash_value <= 9223372036854775807):
+			raise ValueError("messages.getQuickReplyMessages hash must be a signed 64-bit integer")
+		params = {"shortcut_id": shortcut_id, "id": ids, "hash": str(hash_value)}
 	elif request.method == "messages.getMyStickers":
 		offset_id = getattr(request, "offset_id", None)
 		limit = getattr(request, "limit", None)

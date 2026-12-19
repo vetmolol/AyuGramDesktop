@@ -5534,6 +5534,57 @@ void ApplyRpcRequestEffect(Worker *worker, const QJsonObject &effect) {
 		}).fail([complete](const MTP::Error &error) {
 			complete({}, error.type());
 		}).send();
+	} else if (method == QStringLiteral("messages.getQuickReplies")) {
+		bool hashValid = false;
+		const auto hash = params.value(QStringLiteral("hash"))
+			.toString().toLongLong(&hashValid);
+		if (!hashValid) {
+			complete({}, QStringLiteral("GET_QUICK_REPLIES_HASH_INVALID"));
+			return;
+		}
+		session->api().request(MTPmessages_GetQuickReplies(MTP_long(hash)))
+		.done([complete](const MTPmessages_QuickReplies &result) {
+			mtpBuffer serialized;
+			result.write(serialized);
+			if (serialized.isEmpty()) { complete({}, QStringLiteral("EMPTY_RESPONSE")); return; }
+			const auto *from = serialized.constData();
+			complete(QJsonObject{{QStringLiteral("__tl_dump__"), MTP::details::DumpToText(from, from + serialized.size())}});
+		}).fail([complete](const MTP::Error &error) { complete({}, error.type()); }).send();
+	} else if (method == QStringLiteral("messages.checkQuickReplyShortcut")) {
+		const auto shortcut = params.value(QStringLiteral("shortcut"));
+		if (!shortcut.isString() || shortcut.toString().isEmpty() || shortcut.toString().size() > 64) {
+			complete({}, QStringLiteral("CHECK_QUICK_REPLY_SHORTCUT_INVALID"));
+			return;
+		}
+		session->api().request(MTPmessages_CheckQuickReplyShortcut(MTP_string(shortcut.toString())))
+		.done([complete](const MTPBool &result) {
+			mtpBuffer serialized; result.write(serialized);
+			if (serialized.isEmpty()) { complete({}, QStringLiteral("EMPTY_RESPONSE")); return; }
+			const auto *from = serialized.constData();
+			complete(QJsonObject{{QStringLiteral("__tl_dump__"), MTP::details::DumpToText(from, from + serialized.size())}});
+		}).fail([complete](const MTP::Error &error) { complete({}, error.type()); }).send();
+	} else if (method == QStringLiteral("messages.getQuickReplyMessages")) {
+		const auto shortcutId = SafeJsonInteger(params.value(QStringLiteral("shortcut_id")));
+		const auto hash = params.value(QStringLiteral("hash")).toString().toLongLong();
+		const auto values = params.value(QStringLiteral("id")).toArray();
+		if (!shortcutId || *shortcutId <= 0 || *shortcutId > INT_MAX || values.isEmpty() || values.size() > 100) {
+			complete({}, QStringLiteral("GET_QUICK_REPLY_MESSAGES_PARAMS_INVALID"));
+			return;
+		}
+		auto ids = QVector<MTPint>(); ids.reserve(values.size());
+		for (const auto &value : values) {
+			const auto id = SafeJsonInteger(value);
+			if (!id || *id <= 0 || *id > INT_MAX) { complete({}, QStringLiteral("GET_QUICK_REPLY_MESSAGES_IDS_INVALID")); return; }
+			ids.push_back(MTP_int(int(*id)));
+		}
+		session->api().request(MTPmessages_GetQuickReplyMessages(
+			MTP_flags(0), MTP_int(int(*shortcutId)), MTP_vector<MTPint>(std::move(ids)), MTP_long(hash)
+		)).done([complete](const MTPmessages_Messages &result) {
+			mtpBuffer serialized; result.write(serialized);
+			if (serialized.isEmpty()) { complete({}, QStringLiteral("EMPTY_RESPONSE")); return; }
+			const auto *from = serialized.constData();
+			complete(QJsonObject{{QStringLiteral("__tl_dump__"), MTP::details::DumpToText(from, from + serialized.size())}});
+		}).fail([complete](const MTP::Error &error) { complete({}, error.type()); }).send();
 	} else if (method == QStringLiteral("messages.getMyStickers")) {
 		const auto offsetId = SafeJsonInteger(params.value(QStringLiteral("offset_id")));
 		const auto limit = SafeJsonInteger(params.value(QStringLiteral("limit")));

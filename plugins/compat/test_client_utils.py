@@ -9,6 +9,35 @@ from text_formatting import parse_text
 
 
 class ClientUtilsTests(unittest.TestCase):
+    def test_quick_reply_requests_serialize(self):
+        from android_telegram import install_modules
+        from client_utils import send_request
+        from unittest.mock import patch
+        install_modules()
+        from org.telegram.tgnet import TLRPC
+
+        requests = []
+        request = TLRPC.TL_messages_getQuickReplies()
+        request.hash = -8
+        requests.append((request, "messages.getQuickReplies", {"hash": "-8"}))
+        request = TLRPC.TL_messages_checkQuickReplyShortcut()
+        request.shortcut = "hello"
+        requests.append((request, "messages.checkQuickReplyShortcut", {"shortcut": "hello"}))
+        request = TLRPC.TL_messages_getQuickReplyMessages()
+        request.shortcut_id = 4
+        request.id.add(11)
+        request.id.add(22)
+        request.hash = 99
+        requests.append((request, "messages.getQuickReplyMessages",
+            {"shortcut_id": 4, "id": [11, 22], "hash": "99"}))
+        for request, method, params in requests:
+            with patch("plugin_settings._plugin", return_value=None):
+                with collect_effects() as effects:
+                    send_request(request, lambda _response, _error: None,
+                        account=2)
+            self.assertEqual(effects[0]["method"], method)
+            self.assertEqual(effects[0]["params"], params)
+
     def test_my_stickers_and_emoji_group_requests_serialize(self):
         from android_telegram import install_modules
         from client_utils import send_request
