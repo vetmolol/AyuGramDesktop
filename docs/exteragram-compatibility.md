@@ -259,6 +259,15 @@ verification in AyuGram Desktop.
   diagnostics send runtime information to an external endpoint, and the plugin
   requires Android codec integration that Desktop does not provide.
 
+- `Auto Forwarder` 1.9.0 (SHA-256
+  `ba2533fb703fb4fd1e3917981b2c21e9026cc85ca7082434e479085d6c1b6b93`): its
+  unmodified source imports through the compatibility modules, and its actual
+  `MessageListener.didReceivedNotification` callback handled a synthetic
+  `didReceiveNewMessages` event containing a desktop message proxy. The callback
+  received message ID and text as expected. The probe did not call
+  `on_plugin_load()` (which starts network polling), exercise the forwarding
+  rules, or send a live Telegram request; those paths remain unverified.
+
 ## References
 
 - exteraGram SDK introduction: https://plugins.exteragram.app/docs
