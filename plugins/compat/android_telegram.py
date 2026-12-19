@@ -2490,15 +2490,18 @@ class _DesktopUniversalFragment:
 		return self._action_bar
 
 	def finishFragment(self, *_args):
-		if self._destroyed:
-			return None
-		self._destroyed = True
-		self._call_delegate("onFragmentDestroy")
+		self._destroy_delegate()
 		dialog = getattr(self, "_desktop_dialog", None)
 		if dialog is not None and callable(getattr(dialog, "dismiss", None)):
 			dialog.dismiss()
 		self._desktop_dialog = None
 		return None
+
+	def _destroy_delegate(self):
+		if self._destroyed:
+			return
+		self._destroyed = True
+		self._call_delegate("onFragmentDestroy")
 
 
 class _DesktopUniversalActionBar:
@@ -2736,6 +2739,8 @@ class DesktopFragment:
 				content.addView(view)
 			builder = AlertDialogBuilder(self.getParentActivity())
 			builder.set_view(content)
+			builder.set_on_dismiss_listener(
+				lambda _dialog: fragment._destroy_delegate())
 			fragment._desktop_dialog = builder.show()
 			return True
 		if not isinstance(fragment, _DesktopPluginSettingsActivity):
