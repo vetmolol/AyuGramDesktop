@@ -74,6 +74,9 @@ class RuntimeTests(unittest.TestCase):
         directory = self.root / "keys"
         self.assertEqual(lib.packitkey_store(str(directory).encode(), b"device",
             b"gemini", (ctypes.c_uint8 * 5)(*b"hello"), ctypes.c_uint32(5)), 0)
+        stored_files = list(directory.glob("*.key"))
+        self.assertEqual(len(stored_files), 1)
+        self.assertNotIn(b"hello", stored_files[0].read_bytes())
         self.assertEqual(lib.packitkey_exists(str(directory).encode(), b"device",
             b"gemini"), 1)
         output = (ctypes.c_uint8 * 16)()
