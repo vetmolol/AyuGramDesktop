@@ -1,6 +1,7 @@
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from registry import PluginRegistry
 from runtime import PluginRuntime
@@ -45,6 +46,28 @@ class Hello(BasePlugin):
         restarted.disable("hello", self.runtime)
         self.assertFalse(PluginRegistry(self.state).entries["hello"]["enabled"])
         self.assertFalse(self.runtime.is_loaded("hello"))
+
+    def test_remove_disables_and_deletes_only_managed_plugin_files(self):
+        managed_root = self.root / "managed"
+        plugin_dir = managed_root / "plugins"
+        plugin_dir.mkdir(parents=True)
+        managed_plugin = plugin_dir / "hello.plugin"
+        managed_plugin.write_bytes(self.path.read_bytes())
+        with patch("file_utils._data_root", managed_root):
+            self.registry.register(managed_plugin)
+            self.registry.enable("hello", self.runtime)
+            self.assertTrue(self.registry.remove("hello", self.runtime))
+            self.assertFalse(self.runtime.is_loaded("hello"))
+            self.assertNotIn("hello", self.registry.entries)
+            self.assertFalse(managed_plugin.exists())
+            self.assertFalse(self.registry.remove("hello", self.runtime))
+
+    def test_remove_unregistered_external_plugin_keeps_source_file(self):
+        self.registry.register(self.path)
+        with patch("file_utils._data_root", self.root / "managed"):
+            self.assertTrue(self.registry.remove("hello", self.runtime))
+        self.assertTrue(self.path.exists())
+        self.assertNotIn("hello", self.registry.entries)
 
     def test_unpacked_elyx_project_registers_enables_and_restores(self):
         project = self.root / "elyx_project"
