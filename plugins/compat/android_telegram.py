@@ -3879,6 +3879,26 @@ class _SendMessage(TLRequest):
 		self.suggested_post = None
 
 
+class _SendInlineBotResult(TLRequest):
+	method = "messages.sendInlineBotResult"
+
+	def __init__(self):
+		super().__init__()
+		self.peer = None
+		self.reply_to = None
+		self.random_id = 0
+		self.query_id = 0
+		self.id = ""
+		self.silent = False
+		self.background = False
+		self.clear_draft = False
+		self.hide_via = False
+		self.schedule_date = 0
+		self.send_as = None
+		self.quick_reply_shortcut = None
+		self.allow_paid_stars = 0
+
+
 class _InputPhoto:
 	def __init__(self):
 		self.id = 0
@@ -15190,6 +15210,7 @@ def install_modules():
 		TL_inlineQueryPeerTypeBotPM=lambda: _InlineQueryPeerType("bot_pm"),
 		TL_keyboardButtonStyle=_KeyboardButtonStyle,
 		TL_messages_sendMessage=_SendMessage,
+		TL_messages_sendInlineBotResult=_SendInlineBotResult,
 		TL_sendMessageTypingAction=lambda: _SendMessageAction("typing"),
 		TL_sendMessageCancelAction=lambda: _SendMessageAction("cancel"),
 		TL_sendMessageRecordVideoAction=lambda: _SendMessageAction("record_video"),

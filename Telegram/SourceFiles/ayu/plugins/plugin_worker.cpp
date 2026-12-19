@@ -7190,6 +7190,115 @@ void ApplyRpcRequestEffect(Worker *worker, const QJsonObject &effect) {
 		}).fail([complete](const MTP::Error &error) {
 			complete({}, error.type());
 		}).send();
+	} else if (method == QStringLiteral("messages.sendInlineBotResult")) {
+		const auto peer = params.value(QStringLiteral("peer")).toObject();
+		const auto peerId = SafeJsonInteger(peer.value(QStringLiteral("id")));
+		const auto kind = peer.value(QStringLiteral("kind")).toString();
+		bool hashValid = false;
+		const auto accessHash = peer.value(QStringLiteral("access_hash"))
+			.toString().toLongLong(&hashValid);
+		bool randomIdValid = false;
+		const auto randomId = params.value(QStringLiteral("random_id"))
+			.toString().toLongLong(&randomIdValid);
+		bool queryIdValid = false;
+		const auto queryId = params.value(QStringLiteral("query_id"))
+			.toString().toLongLong(&queryIdValid);
+		const auto resultId = params.value(QStringLiteral("id"));
+		if (!peerId || *peerId <= 0 || !hashValid || !randomIdValid
+			|| !randomId || !queryIdValid || !resultId.isString()
+			|| (kind != QStringLiteral("user")
+				&& kind != QStringLiteral("chat")
+				&& kind != QStringLiteral("channel"))) {
+			complete({}, QStringLiteral("SEND_INLINE_BOT_RESULT_PARAMS_INVALID"));
+			return;
+		}
+		const auto peerInput = (kind == QStringLiteral("user"))
+			? MTPInputPeer(MTP_inputPeerUser(MTP_long(*peerId), MTP_long(accessHash)))
+			: (kind == QStringLiteral("chat"))
+			? MTPInputPeer(MTP_inputPeerChat(MTP_long(*peerId)))
+			: MTPInputPeer(MTP_inputPeerChannel(MTP_long(*peerId), MTP_long(accessHash)));
+		auto flags = MTPmessages_SendInlineBotResult::Flags(0);
+		using SendFlag = MTPmessages_SendInlineBotResult::Flag;
+		const auto setFlag = [&](const char *name, SendFlag flag) {
+			const auto value = params.value(QLatin1String(name));
+			if (value.isUndefined()) return true;
+			if (!value.isBool()) return false;
+			if (value.toBool()) flags |= flag;
+			return true;
+		};
+		if (!setFlag("silent", SendFlag::f_silent)
+			|| !setFlag("background", SendFlag::f_background)
+			|| !setFlag("clear_draft", SendFlag::f_clear_draft)
+			|| !setFlag("hide_via", SendFlag::f_hide_via)) {
+			complete({}, QStringLiteral("SEND_INLINE_BOT_RESULT_FLAGS_INVALID"));
+			return;
+		}
+		auto replyTo = MTPInputReplyTo();
+		const auto replyValue = params.value(QStringLiteral("reply_to"));
+		if (!replyValue.isUndefined()) {
+			if (!replyValue.isObject()) {
+				complete({}, QStringLiteral("SEND_INLINE_BOT_RESULT_REPLY_INVALID"));
+				return;
+			}
+			const auto reply = replyValue.toObject();
+			const auto replyId = SafeJsonInteger(reply.value(QStringLiteral("message_id")));
+			const auto topId = SafeJsonInteger(reply.value(QStringLiteral("top_id")));
+			if (!replyId || *replyId <= 0 || *replyId > INT_MAX
+				|| !topId || *topId < 0 || *topId > INT_MAX) {
+				complete({}, QStringLiteral("SEND_INLINE_BOT_RESULT_REPLY_INVALID"));
+				return;
+			}
+		replyTo = MTP_inputReplyToMessage(MTP_flags(0), MTP_int(int(*replyId)),
+				MTP_int(int(*topId)), MTPInputPeer(), MTP_string(QString()),
+				MTPVector<MTPMessageEntity>(), MTP_int(0), MTPInputPeer(),
+				MTP_int(0), MTP_bytes(QByteArray()), MTPVector<MTPRichText>());
+			flags |= SendFlag::f_reply_to;
+		}
+		const auto sendAsValue = params.value(QStringLiteral("send_as"));
+		auto sendAs = MTP_inputPeerEmpty();
+		if (!sendAsValue.isUndefined()) {
+			const auto parsed = parseSendPeer(sendAsValue.toObject());
+			if (!sendAsValue.isObject() || !parsed) {
+				complete({}, QStringLiteral("SEND_INLINE_BOT_RESULT_SEND_AS_INVALID"));
+				return;
+			}
+			sendAs = *parsed;
+			flags |= SendFlag::f_send_as;
+		}
+		const auto quickReply = parseQuickReplyShortcut(
+			params.value(QStringLiteral("quick_reply_shortcut")));
+		const auto paidStars = parseSendLong("allow_paid_stars");
+		const auto scheduleValue = params.value(QStringLiteral("schedule_date"));
+		const auto scheduleDate = scheduleValue.isUndefined()
+			? std::optional<qint64>(0) : SafeJsonInteger(scheduleValue);
+		if (!quickReply || !paidStars || !scheduleDate || *scheduleDate < 0
+			|| *scheduleDate > INT_MAX) {
+			complete({}, QStringLiteral("SEND_INLINE_BOT_RESULT_OPTIONAL_FIELDS_INVALID"));
+			return;
+		}
+		if (!params.value(QStringLiteral("quick_reply_shortcut")).isUndefined()) {
+			flags |= SendFlag::f_quick_reply_shortcut;
+		}
+		if (*paidStars) flags |= SendFlag::f_allow_paid_stars;
+		if (*scheduleDate) flags |= SendFlag::f_schedule_date;
+		session->api().request(MTPmessages_SendInlineBotResult(
+			MTP_flags(flags), peerInput, replyTo, MTP_long(randomId),
+			MTP_long(queryId), MTP_string(resultId.toString()),
+			MTP_int(int(*scheduleDate)), sendAs, *quickReply, MTP_long(*paidStars)
+		)).done([complete, session](const MTPUpdates &result) {
+			session->api().applyUpdates(result);
+			mtpBuffer serialized;
+			result.write(serialized);
+			if (serialized.isEmpty()) {
+				complete({}, QStringLiteral("EMPTY_RESPONSE"));
+				return;
+			}
+			const auto *from = serialized.constData();
+			complete(QJsonObject{{QStringLiteral("__tl_dump__"),
+				MTP::details::DumpToText(from, from + serialized.size())}});
+		}).fail([complete](const MTP::Error &error) {
+			complete({}, error.type());
+		}).send();
 	} else if (method == QStringLiteral("messages.editMessage")) {
 		const auto peer = params.value(QStringLiteral("peer")).toObject();
 		const auto peerId = SafeJsonInteger(peer.value(QStringLiteral("id")));

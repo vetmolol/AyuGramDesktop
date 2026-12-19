@@ -9,6 +9,53 @@ from text_formatting import parse_text
 
 
 class ClientUtilsTests(unittest.TestCase):
+    def test_send_inline_bot_result_request_serializes_schema_fields(self):
+        from android_telegram import install_modules
+        from client_utils import send_request
+        from unittest.mock import patch
+        install_modules()
+        from org.telegram.tgnet import TLRPC
+
+        request = TLRPC.TL_messages_sendInlineBotResult()
+        request.peer = TLRPC.TL_inputPeerUser(55, 987654)
+        request.random_id = 123456
+        request.query_id = -777
+        request.id = "inline-result"
+        request.silent = True
+        request.background = True
+        request.clear_draft = True
+        request.hide_via = True
+        request.reply_to = TLRPC.TL_inputReplyToMessage()
+        request.reply_to.reply_to_msg_id = 61
+        request.reply_to.top_msg_id = 71
+        request.schedule_date = 1700000100
+        request.send_as = TLRPC.TL_inputPeerChannel(30, 31)
+        request.quick_reply_shortcut = TLRPC.TL_inputQuickReplyShortcutId()
+        request.quick_reply_shortcut.shortcut_id = 6
+        request.allow_paid_stars = 99
+        with patch("plugin_settings._plugin", return_value=None):
+            with collect_effects() as effects:
+                send_request(request, lambda _response, _error: None,
+                    account=2)
+        self.assertEqual(effects[0]["method"], "messages.sendInlineBotResult")
+        params = effects[0]["params"]
+        self.assertEqual(params["peer"], {
+            "kind": "user", "id": 55, "access_hash": "987654"})
+        self.assertEqual(params["query_id"], "-777")
+        self.assertEqual(params["random_id"], "123456")
+        self.assertEqual(params["id"], "inline-result")
+        self.assertEqual(params["reply_to"], {"message_id": 61, "top_id": 71})
+        self.assertEqual(params["silent"], True)
+        self.assertEqual(params["background"], True)
+        self.assertEqual(params["clear_draft"], True)
+        self.assertEqual(params["hide_via"], True)
+        self.assertEqual(params["schedule_date"], 1700000100)
+        self.assertEqual(params["send_as"], {
+            "kind": "channel", "id": 30, "access_hash": "31"})
+        self.assertEqual(params["quick_reply_shortcut"], {
+            "kind": "id", "shortcut_id": 6})
+        self.assertEqual(params["allow_paid_stars"], "99")
+
     def test_send_message_request_preserves_mtproto_send_flags(self):
         from android_telegram import install_modules
         from client_utils import send_request

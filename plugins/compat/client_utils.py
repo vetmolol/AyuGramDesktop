@@ -2789,6 +2789,29 @@ def send_request(request, fn, *, account=None):
 				raise ValueError("messages.sendMessage reply_to is invalid")
 			params["reply_to_msg_id"] = reply_id
 			params["top_msg_id"] = top_id
+	elif request.method == "messages.sendInlineBotResult":
+		peer = _rpc_input_peer(getattr(request, "peer", None),
+			"messages.sendInlineBotResult")
+		query_id = getattr(request, "query_id", None)
+		random_id = getattr(request, "random_id", 0)
+		result_id = getattr(request, "id", None)
+		if (isinstance(query_id, bool) or not isinstance(query_id, int)
+				or not -9223372036854775808 <= query_id <= 9223372036854775807
+				or isinstance(random_id, bool) or not isinstance(random_id, int)
+				or not random_id or abs(random_id) > 9223372036854775807
+				or not isinstance(result_id, str)):
+			raise ValueError("messages.sendInlineBotResult request fields are invalid")
+		params = {"peer": peer, "query_id": str(query_id),
+			"random_id": str(random_id), "id": result_id}
+		params.update(_rpc_boolean_request_flags(request,
+			"messages.sendInlineBotResult", ("silent", "background",
+				"clear_draft", "hide_via")))
+		params.update(_rpc_send_aux_fields(request, "messages.sendInlineBotResult"))
+		params.update(_rpc_schedule_fields(request,
+			"messages.sendInlineBotResult"))
+		reply_to = _rpc_reply_to(request)
+		if reply_to:
+			params["reply_to"] = reply_to
 	elif request.method == "messages.forwardMessages":
 		def input_peer(value, field):
 			kind = getattr(value, "kind", None)
