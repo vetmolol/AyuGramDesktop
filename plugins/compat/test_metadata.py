@@ -11,18 +11,18 @@ class MetadataTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "android_os.plugin"
             path.write_text(
-                'from android.os import Bundle, SystemClock\n'
+                'from android.os import Bundle, SystemClock, Parcel\n'
                 '__id__ = "android_os"\n__name__ = "Android OS"\n',
                 encoding="utf-8")
             self.assertEqual(inspect_source(path).compatibility_warnings, [])
 
             path.write_text(
-                'from android.os import Bundle, Parcel\n'
-                '__id__ = "android_parcel"\n__name__ = "Android Parcel"\n',
+                'from android.os import Bundle, UnknownSystemApi\n'
+                '__id__ = "android_unknown"\n__name__ = "Unknown Android API"\n',
                 encoding="utf-8")
             warnings = inspect_source(path).compatibility_warnings
             self.assertEqual(len(warnings), 1)
-            self.assertIn("android.os.Parcel", warnings[0])
+            self.assertIn("android.os.UnknownSystemApi", warnings[0])
             self.assertIn("unavailable", warnings[0])
 
             path.write_text(

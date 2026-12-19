@@ -328,7 +328,11 @@ def _compatibility_warnings(references: set[str]) -> list[str]:
 		if any(reference == package + "." + symbol
 				for package, symbols in SUPPORTED_ANDROID_SYMBOLS.items()
 				for symbol in symbols):
-			continue
+			if not any(
+					reference.startswith(prefix + ".")
+					and "partial" in reason.casefold()
+					for prefix, reason in UNSUPPORTED_IMPORTS.items()):
+				continue
 		# `from package import Symbol` produces both references. Prefer warnings
 		# for the concrete imported symbols to a duplicate package-level warning.
 		if any(candidate.startswith(reference + ".")

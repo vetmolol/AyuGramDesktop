@@ -46,6 +46,35 @@ class Hello(BasePlugin):
         self.assertFalse(PluginRegistry(self.state).entries["hello"]["enabled"])
         self.assertFalse(self.runtime.is_loaded("hello"))
 
+    def test_unpacked_elyx_project_registers_enables_and_restores(self):
+        project = self.root / "elyx_project"
+        (project / "src").mkdir(parents=True)
+        (project / "refmap.yml").write_text(
+            'metainfo: metainfo.yml\nmain: src/main.py\n', encoding="utf-8")
+        (project / "metainfo.yml").write_text(
+            'id: registered_elyx\nname: Registered Elyx\nversion: "1"\n',
+            encoding="utf-8")
+        (project / "src" / "main.py").write_text('''
+from base_plugin import BasePlugin
+__id__ = "registered_elyx"
+__name__ = "Registered Elyx"
+class Plugin(BasePlugin):
+    def on_plugin_load(self): self.set_setting("loaded", True)
+''', encoding="utf-8")
+
+        registration = self.registry.register(project)
+        self.assertEqual(registration["inspection"]["main_file"], "src/main.py")
+        self.registry.enable("registered_elyx", self.runtime)
+        self.assertTrue(self.runtime.is_loaded("registered_elyx"))
+        self.assertTrue(self.registry.entries["registered_elyx"]["settings"]["loaded"])
+
+        self.runtime.close()
+        restarted = PluginRegistry(self.state)
+        self.assertEqual(restarted.restore(self.runtime), {})
+        self.assertTrue(self.runtime.is_loaded("registered_elyx"))
+        self.assertTrue(self.runtime._plugins["registered_elyx"][0]
+            .get_setting("loaded"))
+
     def test_changed_file_is_disabled_without_execution(self):
         self.registry.register(self.path)
         self.registry.enable("hello", self.runtime)
