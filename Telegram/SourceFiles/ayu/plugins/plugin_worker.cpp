@@ -5404,6 +5404,27 @@ void ApplyRpcRequestEffect(Worker *worker, const QJsonObject &effect) {
 				complete({}, error.type());
 			}).send();
 		}
+	} else if (method == QStringLiteral("messages.getEmojiGroups")) {
+		const auto hash = SafeJsonInteger(params.value(QStringLiteral("hash")));
+		if (!hash || *hash < INT_MIN || *hash > INT_MAX) {
+			complete({}, QStringLiteral("EMOJI_GROUPS_HASH_INVALID"));
+			return;
+		}
+		session->api().request(MTPmessages_GetEmojiGroups(
+			MTP_int(int(*hash))
+		)).done([complete](const MTPmessages_EmojiGroups &result) {
+			mtpBuffer serialized;
+			result.write(serialized);
+			if (serialized.isEmpty()) {
+				complete({}, QStringLiteral("EMPTY_RESPONSE"));
+				return;
+			}
+			const auto *from = serialized.constData();
+			complete(QJsonObject{{QStringLiteral("__tl_dump__"),
+				MTP::details::DumpToText(from, from + serialized.size())}});
+		}).fail([complete](const MTP::Error &error) {
+			complete({}, error.type());
+		}).send();
 	} else if (method == QStringLiteral("messages.getAvailableReactions")) {
 		const auto hash = SafeJsonInteger(params.value(QStringLiteral("hash")));
 		if (!hash || *hash < INT_MIN || *hash > INT_MAX) {
