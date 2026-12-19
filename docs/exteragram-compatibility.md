@@ -90,6 +90,9 @@ were caused by missing probe context.
 The Plugin creator's delegate-backed `UniversalFragment` for panel buttons now
 opens through the desktop alert-dialog bridge, preserving its interactive view
 within the supported desktop widget subset.
+The rebuilt native Release worker was verified end to end with an enabled
+probe plugin in an isolated profile. `android.os.Process.myPid()` returned the
+same PID as the AyuGram host process.
 Android `Context.getSystemService(Class)` and `getSystemServiceName(Class)`
 resolve all eleven implemented desktop service facades. Tests verify the class
 and string lookup paths return compatible service objects and names.
