@@ -9,6 +9,28 @@ from text_formatting import parse_text
 
 
 class ClientUtilsTests(unittest.TestCase):
+    def test_edit_chat_admin_serializes_input_user_and_boolean(self):
+        from android_telegram import install_modules
+        from client_utils import send_request
+        from unittest.mock import patch
+        install_modules()
+        from org.telegram.tgnet import TLRPC
+
+        request = TLRPC.TL_messages_editChatAdmin()
+        request.chat_id = 123
+        request.user_id = TLRPC.TL_inputUser(55, -987654)
+        request.is_admin = True
+        with patch("plugin_settings._plugin", return_value=None):
+            with collect_effects() as effects:
+                send_request(request, lambda _response, _error: None,
+                    account=2)
+        self.assertEqual(effects[0]["method"], "messages.editChatAdmin")
+        self.assertEqual(effects[0]["params"], {
+            "chat_id": 123,
+            "user_id": {"kind": "user", "id": 55,
+                "access_hash": "-987654"},
+            "is_admin": True})
+
     def test_delete_chat_user_serializes_user_and_revoke_flag(self):
         from android_telegram import install_modules
         from client_utils import send_request

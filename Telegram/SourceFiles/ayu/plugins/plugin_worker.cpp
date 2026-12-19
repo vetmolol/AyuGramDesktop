@@ -8309,6 +8309,49 @@ void ApplyRpcRequestEffect(Worker *worker, const QJsonObject &effect) {
 		}).fail([complete](const MTP::Error &error) {
 			complete({}, error.type());
 		}).send();
+	} else if (method == QStringLiteral("messages.editChatAdmin")) {
+		const auto chatId = SafeJsonInteger(params.value(QStringLiteral("chat_id")));
+		const auto userValue = params.value(QStringLiteral("user_id"));
+		const auto user = userValue.toObject();
+		const auto kind = user.value(QStringLiteral("kind")).toString();
+		const auto isAdmin = params.value(QStringLiteral("is_admin"));
+		if (!chatId || *chatId <= 0 || !userValue.isObject()
+			|| !isAdmin.isBool()) {
+			complete({}, QStringLiteral("EDIT_CHAT_ADMIN_PARAMS_INVALID"));
+			return;
+		}
+		auto inputUser = MTPInputUser();
+		if (kind == QStringLiteral("self")) {
+			inputUser = MTP_inputUserSelf();
+		} else if (kind == QStringLiteral("user")) {
+			const auto userId = SafeJsonInteger(user.value(QStringLiteral("id")));
+			bool accessHashValid = false;
+			const auto accessHash = user.value(QStringLiteral("access_hash"))
+				.toString().toLongLong(&accessHashValid);
+			if (!userId || *userId <= 0 || !accessHashValid) {
+				complete({}, QStringLiteral("EDIT_CHAT_ADMIN_USER_INVALID"));
+				return;
+			}
+			inputUser = MTP_inputUser(MTP_long(*userId), MTP_long(accessHash));
+		} else {
+			complete({}, QStringLiteral("EDIT_CHAT_ADMIN_USER_KIND_INVALID"));
+			return;
+		}
+		session->api().request(MTPmessages_EditChatAdmin(
+			MTP_long(*chatId), inputUser, MTP_bool(isAdmin.toBool())
+		)).done([complete](const MTPBool &result) {
+			mtpBuffer serialized;
+			result.write(serialized);
+			if (serialized.isEmpty()) {
+				complete({}, QStringLiteral("EMPTY_RESPONSE"));
+				return;
+			}
+			const auto *from = serialized.constData();
+			complete(QJsonObject{{QStringLiteral("__tl_dump__"),
+				MTP::details::DumpToText(from, from + serialized.size())}});
+		}).fail([complete](const MTP::Error &error) {
+			complete({}, error.type());
+		}).send();
 	} else if (method == QStringLiteral("messages.deleteChatUser")) {
 		const auto chatId = SafeJsonInteger(params.value(QStringLiteral("chat_id")));
 		const auto userValue = params.value(QStringLiteral("user_id"));

@@ -2934,6 +2934,32 @@ def send_request(request, fn, *, account=None):
 		reply_to = _rpc_reply_to(request)
 		if reply_to:
 			params["reply_to"] = reply_to
+	elif request.method == "messages.editChatAdmin":
+		chat_id = getattr(request, "chat_id", None)
+		if (isinstance(chat_id, bool) or not isinstance(chat_id, int)
+				or not 0 < chat_id <= 9223372036854775807):
+			raise ValueError("messages.editChatAdmin chat_id is invalid")
+		is_admin = getattr(request, "is_admin", None)
+		if type(is_admin) is not bool:
+			raise ValueError("messages.editChatAdmin is_admin must be boolean")
+		user = getattr(request, "user_id", None)
+		user_kind = getattr(user, "kind", None)
+		if user_kind == "self":
+			user_params = {"kind": "self"}
+		elif user_kind == "user":
+			user_id = getattr(user, "user_id", getattr(user, "id", None))
+			access_hash = getattr(user, "access_hash", None)
+			if (isinstance(user_id, bool) or not isinstance(user_id, int)
+					or user_id <= 0 or isinstance(access_hash, bool)
+					or not isinstance(access_hash, int)
+					or not -9223372036854775808 <= access_hash <= 9223372036854775807):
+				raise ValueError("messages.editChatAdmin user_id is invalid")
+			user_params = {"kind": "user", "id": user_id,
+				"access_hash": str(access_hash)}
+		else:
+			raise ValueError("messages.editChatAdmin requires an InputUser")
+		params = {"chat_id": chat_id, "user_id": user_params,
+			"is_admin": is_admin}
 	elif request.method == "messages.deleteChatUser":
 		chat_id = getattr(request, "chat_id", None)
 		if (isinstance(chat_id, bool) or not isinstance(chat_id, int)
