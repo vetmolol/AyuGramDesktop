@@ -294,6 +294,74 @@ class _DesktopPackitDb:
 		return len(db.awards)
 
 
+class _DesktopPackitKey:
+	"""Portable key/value fallback for PackIt's encrypted-key ABI."""
+
+	def __init__(self):
+		self._functions = {
+			"packitkey_store": self._store,
+			"packitkey_load": self._load,
+			"packitkey_delete": self._delete,
+			"packitkey_exists": self._exists,
+		}
+		for name, function in self._functions.items():
+			setattr(self, name, _DesktopNativeFunction(function))
+
+	@staticmethod
+	def _text(value):
+		if isinstance(value, bytes):
+			return value.decode("utf-8", "replace")
+		return str(value or "")
+
+	@classmethod
+	def _file(cls, directory, account, name):
+		import hashlib
+		key = "\0".join((cls._text(account), cls._text(name))).encode()
+		return Path(cls._text(directory)) / (hashlib.sha256(key).hexdigest() + ".key")
+
+	@staticmethod
+	def _bytes(value, length=None):
+		data = bytes(value) if value is not None else b""
+		return data[:length] if length is not None else data
+
+	@staticmethod
+	def _number(value):
+		return int(getattr(value, "value", value))
+
+	@staticmethod
+	def _set_length(pointer, value):
+		ctypes.cast(pointer, ctypes.POINTER(ctypes.c_uint32))[0] = int(value)
+
+	def _store(self, directory, account, name, value, length):
+		path = self._file(directory, account, name)
+		path.parent.mkdir(parents=True, exist_ok=True)
+		path.write_bytes(self._bytes(value, self._number(length)))
+		return 0
+
+	def _load(self, directory, account, name, output, length):
+		try:
+			data = self._file(directory, account, name).read_bytes()
+		except OSError:
+			return -1
+		capacity = int(ctypes.cast(length, ctypes.POINTER(ctypes.c_uint32))[0])
+		if len(data) > capacity:
+			self._set_length(length, len(data))
+			return -2
+		ctypes.memmove(output, data, len(data))
+		self._set_length(length, len(data))
+		return 0
+
+	def _delete(self, directory, account, name):
+		try:
+			self._file(directory, account, name).unlink()
+		except FileNotFoundError:
+			pass
+		return 0
+
+	def _exists(self, directory, account, name):
+		return int(self._file(directory, account, name).is_file())
+
+
 def _install_native_fallbacks():
 	"""Temporarily route PackIt's ARM packdb loader to the Desktop ABI."""
 	if os.name != "nt":
@@ -302,6 +370,8 @@ def _install_native_fallbacks():
 	def load(name, *args, **kwargs):
 		if str(name).casefold().endswith("libpackitdb.so"):
 			return _DesktopPackitDb()
+		if str(name).casefold().endswith("libpackitkey.so"):
+			return _DesktopPackitKey()
 		return original(name, *args, **kwargs)
 	ctypes.CDLL = load
 	return lambda: setattr(ctypes, "CDLL", original)
@@ -314,6 +384,7 @@ def _retain_packit_db_fallback(module_names):
 		if module is None or not name.endswith(".core.NativeLoader"):
 			continue
 		module.loadPackitDb = lambda: _DesktopPackitDb()
+		module.loadPackitKey = lambda: _DesktopPackitKey()
 
 
 class _PillViewObserver:

@@ -66,6 +66,26 @@ class RuntimeTests(unittest.TestCase):
         self.assertEqual(lib.packdb_get(reopened, b"_xp", 0), 7)
         self.assertEqual(lib.packdb_award_has(reopened, b"welcome"), 1)
 
+    def test_packit_key_fallback_round_trips_and_deletes_secret(self):
+        import ctypes
+        from runtime import _DesktopPackitKey
+
+        lib = _DesktopPackitKey()
+        directory = self.root / "keys"
+        self.assertEqual(lib.packitkey_store(str(directory).encode(), b"device",
+            b"gemini", (ctypes.c_uint8 * 5)(*b"hello"), ctypes.c_uint32(5)), 0)
+        self.assertEqual(lib.packitkey_exists(str(directory).encode(), b"device",
+            b"gemini"), 1)
+        output = (ctypes.c_uint8 * 16)()
+        size = ctypes.c_uint32(16)
+        self.assertEqual(lib.packitkey_load(str(directory).encode(), b"device",
+            b"gemini", output, ctypes.byref(size)), 0)
+        self.assertEqual(bytes(output[:size.value]), b"hello")
+        self.assertEqual(lib.packitkey_delete(str(directory).encode(), b"device",
+            b"gemini"), 0)
+        self.assertEqual(lib.packitkey_exists(str(directory).encode(), b"device",
+            b"gemini"), 0)
+
     @unittest.skipUnless(os.environ.get("AYUGRAM_REAL_CUTE_PLUGIN"),
         "Set AYUGRAM_REAL_CUTE_PLUGIN to the real CuteMessages plugin source")
     def test_real_exteragram_cute_messages_plugin_loads_and_transforms_text(self):
