@@ -924,6 +924,18 @@ class AndroidUtilsTests(unittest.TestCase):
             self.assertEqual(info.versionCode, 120900)
         base_plugin.__compat_app_version__ = original_compat_version
 
+    def test_package_manager_resolves_application_label(self):
+        from android_telegram import install_modules
+        install_modules()
+        from android.content import Context
+        context = Context()
+        manager = context.getPackageManager()
+        info = manager.getApplicationInfo(context.getPackageName(), 0)
+        self.assertEqual(info.loadLabel(manager), "AyuGram")
+        self.assertEqual(manager.getApplicationLabel(info), "AyuGram")
+        with self.assertRaisesRegex(TypeError, "application_info cannot be None"):
+            manager.getApplicationLabel(None)
+
     def test_android_resources_configuration_and_asset_manager(self):
         from android_telegram import install_modules
         install_modules()

@@ -60,7 +60,7 @@ an overall “remaining methods” count. The 24 compatibility surfaces above ar
 the finite progress measure; the named request handlers are tracked separately.
 
 The full Python compatibility suite collects 694 test items. Its latest
-unrestricted run passed 690 tests with four expected skips and 23 subtests.
+unrestricted run passed 691 tests with four expected skips and 23 subtests.
 In the current restricted environment, the three Windows named-pipe tests
 cannot connect to their endpoints. With those three deselected, 686 tests pass
 with four skips and 19 subtests. The Release build packages the current
@@ -96,7 +96,7 @@ same PID as the AyuGram host process.
 Android `Context.getSystemService(Class)` and `getSystemServiceName(Class)`
 resolve all eleven implemented desktop service facades. Tests verify the class
 and string lookup paths return compatible service objects and names.
-`PackageManager.getPackageInfo()` reports the bridge app version from
+`PackageManager.getApplicationLabel()` and `ApplicationInfo.loadLabel()` expose the AyuGram desktop label. `PackageManager.getPackageInfo()` reports the bridge app version from
 `AYUGRAM_EXTERAGRAM_APP_VERSION` and derives the matching numeric
 `versionCode`, falling back together with `BuildVars` when the value is
 invalid, so SDK app-version checks see one consistent host identity.
@@ -358,4 +358,5 @@ verification in AyuGram Desktop.
 
 The exteria project license requires permission to use its code in a separate
 project; its implementation must not be copied without the required rights.
+
 

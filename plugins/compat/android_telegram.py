@@ -5928,6 +5928,10 @@ class _DesktopApplicationInfo:
 		self.packageName = packageName
 		self.sourceDir = sourceDir
 		self.dataDir = os.path.expanduser("~/.ayugram")
+		self.nonLocalizedLabel = "AyuGram"
+
+	def loadLabel(self, _package_manager=None):
+		return self.nonLocalizedLabel
 
 
 class _DesktopActivityInfo:
@@ -5969,6 +5973,12 @@ class _DesktopPackageManager:
 	def getPackageInfo(self, package_name, *_args): return _DesktopPackageInfo(package_name)
 	def getApplicationInfo(self, package_name, *_args):
 		return _DesktopApplicationInfo(str(package_name))
+	def getApplicationLabel(self, application_info):
+		if application_info is None:
+			raise TypeError("application_info cannot be None")
+		loader = getattr(application_info, "loadLabel", None)
+		return loader(self) if callable(loader) else getattr(
+			application_info, "nonLocalizedLabel", "AyuGram")
 	def getInstalledPackages(self, *_args):
 		return [_DesktopPackageInfo("org.telegram.messenger")]
 	def getLaunchIntentForPackage(self, package_name):
