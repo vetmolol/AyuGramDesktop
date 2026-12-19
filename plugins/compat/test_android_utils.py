@@ -71,6 +71,20 @@ class AndroidUtilsTests(unittest.TestCase):
         self.assertEqual(resources.getIdentifier(
             "msg_plugins", "color", context.getPackageName()), 0)
 
+    def test_android_framework_resource_values_cover_common_dialog_constants(self):
+        from android_telegram import install_modules
+        install_modules()
+        from android.content.res import Resources
+        from android import R as AndroidR
+        resources = Resources()
+        self.assertEqual(resources.getString(AndroidR.string.ok), "OK")
+        self.assertFalse(resources.getBoolean(
+            AndroidR.bool.config_enableTranslucentDecor))
+        self.assertEqual(resources.getInteger(
+            AndroidR.integer.config_shortAnimTime), 200)
+        self.assertEqual(resources.getDimension(
+            AndroidR.dimen.action_bar_default_height), 56.0)
+
     def test_asset_manager_reads_plugin_assets_and_rejects_traversal(self):
         from android_telegram import _DesktopAssetManager, install_modules
         from plugin_settings import bind_plugin

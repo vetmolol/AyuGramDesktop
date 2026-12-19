@@ -8840,9 +8840,29 @@ _ANDROID_RESOURCE_COLORS = {
 	"holo_purple": 0xFF9933CC,
 }
 
-# Android framework string resources have no host-side equivalents unless a
-# specific value is deliberately mapped here.
-_ANDROID_RESOURCE_STRINGS = {}
+# Stable Android framework values that are commonly used by plugin dialogs and
+# menus. App-specific resources still require a native desktop mapping.
+_ANDROID_RESOURCE_STRINGS = {
+	"ok": "OK", "cancel": "Cancel", "yes": "Yes", "no": "No",
+	"selectAll": "Select all", "copy": "Copy", "cut": "Cut",
+	"paste": "Paste", "search_go": "Go", "untitled": "Untitled",
+	"dialog_alert_title": "Alert",
+}
+_ANDROID_RESOURCE_BOOLEANS = {
+	"config_showNavigationBar": True,
+	"config_enableTranslucentDecor": False,
+	"config_animateScreenLights": True,
+}
+_ANDROID_RESOURCE_INTEGERS = {
+	"config_shortAnimTime": 200,
+	"config_mediumAnimTime": 400,
+	"config_longAnimTime": 500,
+}
+_ANDROID_RESOURCE_DIMENS = {
+	"status_bar_height": 24.0,
+	"navigation_bar_height": 48.0,
+	"action_bar_default_height": 56.0,
+}
 
 
 
@@ -8970,14 +8990,23 @@ class _DesktopResources:
 	@classmethod
 	def getBoolean(cls, resource_id):
 		entry = cls._typed_entry(resource_id, "bool")
+		if entry[0] == "android":
+			value = _ANDROID_RESOURCE_BOOLEANS.get(entry[2])
+			if value is not None: return value
 		raise ValueError(f"No desktop boolean mapping for {entry[0]}.R.bool.{entry[2]}")
 	@classmethod
 	def getInteger(cls, resource_id):
 		entry = cls._typed_entry(resource_id, "integer")
+		if entry[0] == "android":
+			value = _ANDROID_RESOURCE_INTEGERS.get(entry[2])
+			if value is not None: return value
 		raise ValueError(f"No desktop integer mapping for {entry[0]}.R.integer.{entry[2]}")
 	@classmethod
 	def getDimension(cls, resource_id):
 		entry = cls._typed_entry(resource_id, "dimen")
+		if entry[0] == "android":
+			value = _ANDROID_RESOURCE_DIMENS.get(entry[2])
+			if value is not None: return value
 		raise ValueError(f"No desktop dimension mapping for {entry[0]}.R.dimen.{entry[2]}")
 	@classmethod
 	def getDimensionPixelSize(cls, resource_id): return int(round(cls.getDimension(resource_id)))
