@@ -936,6 +936,22 @@ class AndroidUtilsTests(unittest.TestCase):
         with self.assertRaisesRegex(TypeError, "application_info cannot be None"):
             manager.getApplicationLabel(None)
 
+    def test_application_info_exposes_safe_metadata_and_version_fields(self):
+        from android_telegram import install_modules
+        install_modules()
+        from android.content import Context
+        context = Context()
+        info = context.getPackageManager().getApplicationInfo(
+            context.getPackageName(), 0)
+        self.assertEqual(info.packageName, context.getPackageName())
+        self.assertEqual(info.metaData.size(), 0)
+        self.assertEqual(info.publicSourceDir, info.sourceDir)
+        self.assertEqual(info.targetSdkVersion, 35)
+        package_info = context.getPackageManager().getPackageInfo(
+            context.getPackageName(), 0)
+        self.assertEqual(package_info.applicationInfo.longVersionCode,
+            package_info.versionCode)
+
     def test_android_resources_configuration_and_asset_manager(self):
         from android_telegram import install_modules
         install_modules()

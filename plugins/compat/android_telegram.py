@@ -5927,8 +5927,12 @@ class _DesktopApplicationInfo:
 	def __init__(self, packageName="org.telegram.messenger", sourceDir=None):
 		self.packageName = packageName
 		self.sourceDir = sourceDir
+		self.publicSourceDir = sourceDir
 		self.dataDir = os.path.expanduser("~/.ayugram")
 		self.nonLocalizedLabel = "AyuGram"
+		self.metaData = _AndroidBundle()
+		self.flags = 0
+		self.targetSdkVersion = 35
 
 	def loadLabel(self, _package_manager=None):
 		return self.nonLocalizedLabel
@@ -5961,6 +5965,7 @@ class _DesktopPackageInfo:
 			+ (parts[2] if len(parts) > 2 else 0))
 		self.requestedPermissions = []
 		self.applicationInfo = _DesktopApplicationInfo(self.packageName)
+		self.applicationInfo.longVersionCode = self.versionCode
 
 
 class _DesktopPackageManager:
