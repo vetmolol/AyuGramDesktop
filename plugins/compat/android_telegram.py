@@ -2650,6 +2650,9 @@ class DesktopFragment:
 		# fail explicitly and let plugins use their Qt-backed fallback.
 		return _DesktopActivityContext.instance()
 
+	def getResourceProvider(self):
+		return _DesktopTheme.ResourcesProvider()
+
 	def presentFragment(self, fragment, *args, **kwargs):
 		if not isinstance(fragment, _DesktopPluginSettingsActivity):
 			raise NotImplementedError(

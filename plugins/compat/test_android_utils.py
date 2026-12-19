@@ -100,6 +100,19 @@ class AndroidUtilsTests(unittest.TestCase):
         self.assertTrue(hasattr(AndroidUtilities.decelerateInterpolator,
             "getInterpolation"))
 
+    def test_desktop_fragment_exposes_theme_resource_provider(self):
+        from android_telegram import DesktopFragment, _DesktopTheme, install_modules
+        install_modules()
+        fragment = DesktopFragment.getInstance(0)
+        self.assertIsInstance(fragment.getResourceProvider(),
+            _DesktopTheme.ResourcesProvider)
+
+    def test_view_exposes_android_over_scroll_constants(self):
+        from android_telegram import install_modules
+        install_modules()
+        from android.view import View
+        self.assertEqual(View.OVER_SCROLL_NEVER, 2)
+
     def test_asset_manager_reads_plugin_assets_and_rejects_traversal(self):
         from android_telegram import (_DesktopActivityContext,
             _DesktopAssetManager, install_modules)

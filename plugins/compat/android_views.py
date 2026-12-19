@@ -132,6 +132,9 @@ class View:
 	INVISIBLE = 4
 	GONE = 8
 	NO_ID = -1
+	OVER_SCROLL_ALWAYS = 0
+	OVER_SCROLL_IF_CONTENT_SCROLLS = 1
+	OVER_SCROLL_NEVER = 2
 
 	def performHapticFeedback(self, _feedback_constant, _flags=0):
 		"""Accept Android haptic calls without pretending Desktop has a vibrator."""

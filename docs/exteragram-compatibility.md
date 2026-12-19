@@ -59,7 +59,7 @@ Telegram TL schema. There is therefore no finite total from which to calculate
 an overall “remaining methods” count. The 24 compatibility surfaces above are
 the finite progress measure; the named request handlers are tracked separately.
 
-The current full Python compatibility discovery run passes 615 tests with four
+The current full Python compatibility discovery run passes 618 tests with four
 expected skips. The Release build also packages the same compatibility modules
 as the source tree, verified by SHA-256 for the changed Android bridge.
 Manual runtime probes additionally load the public ADB Lite, Auto Forwarder,
@@ -67,6 +67,8 @@ and Templates plugins from the reference collection, including their startup
 effects and background worker cleanup.
 ADB Lite's five clickable settings actions also execute with a selected
 desktop account after the AndroidUtilities helper bridge is installed.
+Templates' five clickable settings actions also execute after the fragment
+resource-provider and Android over-scroll constants are available.
 
 For `messages.sendMessage`, `messages.sendMedia`, and
 `messages.sendMultiMedia`, the bridge also preserves `send_as`, both
