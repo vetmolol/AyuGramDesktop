@@ -86,6 +86,36 @@ class RuntimeTests(unittest.TestCase):
         self.assertEqual(lib.packitkey_exists(str(directory).encode(), b"device",
             b"gemini"), 0)
 
+    def test_packit_export_fallback_round_trips_blocks(self):
+        import ctypes
+        import json
+        from runtime import _DesktopPackitExport
+
+        lib = _DesktopPackitExport()
+        path = self.root / "backup.packit"
+        self.assertEqual(lib.packit_write_file(
+            ctypes.c_int64(42), ctypes.c_uint32(10), ctypes.c_uint32(20),
+            json.dumps(["config", "achievements"]).encode(),
+            json.dumps(["{}", '{"xp": 3}']).encode(), str(path).encode()), 0)
+        keys = ctypes.c_char_p()
+        key_length = ctypes.c_size_t()
+        payloads = ctypes.c_char_p()
+        payload_length = ctypes.c_size_t()
+        user_id = ctypes.c_int64()
+        timestamp = ctypes.c_uint32()
+        self.assertEqual(lib.packit_read_file(str(path).encode(), ctypes.c_int64(42),
+            ctypes.c_uint32(10), ctypes.byref(keys), ctypes.byref(key_length),
+            ctypes.byref(payloads), ctypes.byref(payload_length), ctypes.byref(user_id),
+            ctypes.byref(timestamp)), 2)
+        self.assertEqual(ctypes.string_at(keys, key_length.value).split(b"\0")[:2],
+            [b"config", b"achievements"])
+        self.assertEqual(ctypes.string_at(payloads, payload_length.value).split(b"\0")[:2],
+            [b"{}", b'{"xp": 3}'])
+        self.assertEqual(user_id.value, 42)
+        self.assertEqual(timestamp.value, 20)
+        lib.packit_free_buf(keys)
+        lib.packit_free_buf(payloads)
+
     @unittest.skipUnless(os.environ.get("AYUGRAM_REAL_CUTE_PLUGIN"),
         "Set AYUGRAM_REAL_CUTE_PLUGIN to the real CuteMessages plugin source")
     def test_real_exteragram_cute_messages_plugin_loads_and_transforms_text(self):

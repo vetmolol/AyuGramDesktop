@@ -410,6 +410,91 @@ class _DesktopPackitKey:
 		return int(self._file(directory, account, name).is_file())
 
 
+class _DesktopPackitExport:
+	"""Portable PackIt export/import container with the native ABI."""
+
+	_MAGIC = b"AYU-PACKIT-EXPORT\x01"
+
+	def __init__(self):
+		self._buffers = {}
+		self._last_error = b""
+		for name, function in {
+			"packit_write_file": self._write_file,
+			"packit_read_file": self._read_file,
+			"packit_free_buf": self._free_buf,
+			"packit_last_error": lambda: self._last_error,
+		}.items():
+			setattr(self, name, _DesktopNativeFunction(function))
+
+	@staticmethod
+	def _text(value):
+		if isinstance(value, bytes):
+			return value.decode("utf-8", "replace")
+		return str(value or "")
+
+	@staticmethod
+	def _number(value):
+		return int(getattr(value, "value", value))
+
+	def _fail(self, message):
+		self._last_error = str(message).encode("utf-8", "replace")
+		return -1
+
+	def _write_file(self, user_id, install_ts, timestamp, keys, payloads, path):
+		try:
+			import json
+			data = {
+				"user_id": self._number(user_id),
+				"install_ts": self._number(install_ts),
+				"timestamp": self._number(timestamp),
+				"keys": json.loads(self._text(keys)),
+				"payloads": json.loads(self._text(payloads)),
+			}
+			if not isinstance(data["keys"], list) or not isinstance(data["payloads"], list):
+				return self._fail("PackIt export blocks must be arrays")
+			path = Path(self._text(path))
+			path.parent.mkdir(parents=True, exist_ok=True)
+			path.write_bytes(self._MAGIC + json.dumps(
+				data, ensure_ascii=False, separators=(",", ":")).encode("utf-8"))
+			return 0
+		except (OSError, TypeError, ValueError) as error:
+			return self._fail(error)
+
+	def _read_file(self, path, user_id, install_ts, keys_out, keys_len,
+			payloads_out, payloads_len, user_out, timestamp_out):
+		try:
+			import json
+			raw = Path(self._text(path)).read_bytes()
+			if not raw.startswith(self._MAGIC):
+				return self._fail("Unsupported PackIt export container")
+			data = json.loads(raw[len(self._MAGIC):].decode("utf-8"))
+			keys = data.get("keys", [])
+			payloads = data.get("payloads", [])
+			if len(keys) != len(payloads):
+				return self._fail("PackIt export keys and payloads differ in length")
+			key_bytes = b"\0".join(str(item).encode("utf-8") for item in keys) + b"\0"
+			payload_bytes = b"\0".join(str(item).encode("utf-8") for item in payloads) + b"\0"
+			key_buffer = ctypes.create_string_buffer(key_bytes)
+			payload_buffer = ctypes.create_string_buffer(payload_bytes)
+			self._buffers[ctypes.addressof(key_buffer)] = key_buffer
+			self._buffers[ctypes.addressof(payload_buffer)] = payload_buffer
+			ctypes.cast(keys_out, ctypes.POINTER(ctypes.c_char_p))[0] = ctypes.cast(
+				key_buffer, ctypes.c_char_p)
+			ctypes.cast(payloads_out, ctypes.POINTER(ctypes.c_char_p))[0] = ctypes.cast(
+				payload_buffer, ctypes.c_char_p)
+			ctypes.cast(keys_len, ctypes.POINTER(ctypes.c_size_t))[0] = len(key_bytes)
+			ctypes.cast(payloads_len, ctypes.POINTER(ctypes.c_size_t))[0] = len(payload_bytes)
+			ctypes.cast(user_out, ctypes.POINTER(ctypes.c_int64))[0] = int(data.get("user_id", 0))
+			ctypes.cast(timestamp_out, ctypes.POINTER(ctypes.c_uint32))[0] = int(data.get("timestamp", 0))
+			return len(keys)
+		except (OSError, TypeError, ValueError, UnicodeError) as error:
+			return self._fail(error)
+
+	def _free_buf(self, pointer):
+		address = ctypes.cast(pointer, ctypes.c_void_p).value
+		self._buffers.pop(address, None)
+
+
 def _install_native_fallbacks():
 	"""Temporarily route PackIt's ARM packdb loader to the Desktop ABI."""
 	if os.name != "nt":
@@ -420,6 +505,8 @@ def _install_native_fallbacks():
 			return _DesktopPackitDb()
 		if str(name).casefold().endswith("libpackitkey.so"):
 			return _DesktopPackitKey()
+		if str(name).casefold().endswith("libexport.so"):
+			return _DesktopPackitExport()
 		return original(name, *args, **kwargs)
 	ctypes.CDLL = load
 	return lambda: setattr(ctypes, "CDLL", original)
@@ -433,6 +520,7 @@ def _retain_packit_db_fallback(module_names):
 			continue
 		module.loadPackitDb = lambda: _DesktopPackitDb()
 		module.loadPackitKey = lambda: _DesktopPackitKey()
+		module.loadExport = lambda: _DesktopPackitExport()
 
 
 class _PillViewObserver:
