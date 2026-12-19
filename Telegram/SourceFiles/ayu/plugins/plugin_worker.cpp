@@ -6721,6 +6721,28 @@ void ApplyRpcRequestEffect(Worker *worker, const QJsonObject &effect) {
 		}).fail([complete](const MTP::Error &error) {
 			complete({}, error.type());
 		}).send();
+	} else if (method == QStringLiteral("messages.getOnlines")) {
+		const auto peerValue = params.value(QStringLiteral("peer"));
+		const auto peer = peerValue.toObject();
+		const auto inputPeer = parseSendPeer(peer);
+		if (!peerValue.isObject() || !inputPeer) {
+			complete({}, QStringLiteral("GET_ONLINES_PEER_INVALID"));
+			return;
+		}
+		session->api().request(MTPmessages_GetOnlines(*inputPeer))
+		.done([complete](const MTPChatOnlines &result) {
+			mtpBuffer serialized;
+			result.write(serialized);
+			if (serialized.isEmpty()) {
+				complete({}, QStringLiteral("EMPTY_RESPONSE"));
+				return;
+			}
+			const auto *from = serialized.constData();
+			complete(QJsonObject{{QStringLiteral("__tl_dump__"),
+				MTP::details::DumpToText(from, from + serialized.size())}});
+		}).fail([complete](const MTP::Error &error) {
+			complete({}, error.type());
+		}).send();
 	} else if (method == QStringLiteral("messages.getBotApp")) {
 		const auto app = params.value(QStringLiteral("app")).toObject();
 		const auto kind = app.value(QStringLiteral("kind")).toString();

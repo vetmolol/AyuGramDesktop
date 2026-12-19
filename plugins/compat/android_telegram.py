@@ -2915,6 +2915,14 @@ class _GetPollResults(TLRequest):
 		self.poll_hash = 0
 
 
+class _GetOnlines(TLRequest):
+	method = "messages.getOnlines"
+
+	def __init__(self):
+		super().__init__()
+		self.peer = None
+
+
 class _GetBotApp(TLRequest):
 	method = "messages.getBotApp"
 
@@ -15472,6 +15480,7 @@ def install_modules():
 		TL_messages_getPollResults=_GetPollResults,
 		TL_messages_getDiscussionMessage=_GetDiscussionMessage,
 		TL_messages_getBotApp=_GetBotApp,
+		TL_messages_getOnlines=_GetOnlines,
 		TL_inputBotAppID=_InputBotAppID,
 		TL_inputBotAppShortName=_InputBotAppShortName,
 		TL_messages_getBotCallbackAnswer=_GetBotCallbackAnswer,

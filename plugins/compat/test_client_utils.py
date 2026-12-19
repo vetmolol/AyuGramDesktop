@@ -9,6 +9,23 @@ from text_formatting import parse_text
 
 
 class ClientUtilsTests(unittest.TestCase):
+    def test_get_onlines_serializes_peer(self):
+        from android_telegram import install_modules
+        from client_utils import send_request
+        from unittest.mock import patch
+        install_modules()
+        from org.telegram.tgnet import TLRPC
+
+        request = TLRPC.TL_messages_getOnlines()
+        request.peer = TLRPC.TL_inputPeerChannel(77, 123456)
+        with patch("plugin_settings._plugin", return_value=None):
+            with collect_effects() as effects:
+                send_request(request, lambda _response, _error: None,
+                    account=2)
+        self.assertEqual(effects[0]["method"], "messages.getOnlines")
+        self.assertEqual(effects[0]["params"], {"peer": {
+            "kind": "channel", "id": 77, "access_hash": "123456"}})
+
     def test_edit_chat_admin_serializes_input_user_and_boolean(self):
         from android_telegram import install_modules
         from client_utils import send_request
