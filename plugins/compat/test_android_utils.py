@@ -2132,8 +2132,12 @@ class Plugin(BasePlugin):
         setting = HeaderSetting("adb_lite_header")
         self.assertEqual(str(setting), "adb_lite_header")
         self.assertEqual(setting.type, PluginsConstants.Settings.TYPE_HEADER)
-        with self.assertRaises(NotImplementedError):
-            StarParticlesView()
+        particles = StarParticlesView()
+        self.assertFalse(particles.particles_enabled)
+        self.assertIs(particles.start(), particles)
+        self.assertTrue(particles.particles_enabled)
+        self.assertIs(particles.stop(), particles)
+        self.assertFalse(particles.particles_enabled)
 
     def test_android_network_service_discovery_metadata_shims(self):
         from android_telegram import install_modules

@@ -4510,6 +4510,16 @@ class Plugin(BasePlugin):
         self.assertTrue(item_id)
         self.assertTrue(plugin.remove_menu_item(item_id))
 
+    def test_star_particles_view_keeps_optional_premium_layout_alive(self):
+        from android_telegram import _DesktopStarParticlesView
+
+        view = _DesktopStarParticlesView()
+        self.assertFalse(view.particles_enabled)
+        self.assertIs(view.start(), view)
+        self.assertTrue(view.particles_enabled)
+        self.assertIs(view.stop(), view)
+        self.assertFalse(view.particles_enabled)
+
     def test_menu_callback_scopes_account_and_active_peer_for_android_helpers(self):
         path = self.plugin("menu_peer_scope", '''
 from base_plugin import BasePlugin, MenuItemData, MenuItemType

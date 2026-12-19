@@ -12563,7 +12563,19 @@ class _DesktopHeaderSetting:
 
 class _DesktopStarParticlesView(View):
 	def __init__(self, *_args, **_kwargs):
-		raise NotImplementedError("Premium particle rendering is unavailable on Desktop")
+		# exteraGram creates this view for optional premium decoration.  Desktop
+		# keeps the view contract and lets the surrounding layout continue even
+		# though native particle rendering is unavailable.
+		super().__init__(_args[0] if _args else _kwargs.get("context"))
+		self.particles_enabled = False
+
+	def start(self):
+		self.particles_enabled = True
+		return self
+
+	def stop(self):
+		self.particles_enabled = False
+		return self
 
 
 class _DesktopPluginsController:
