@@ -6670,6 +6670,8 @@ class _AndroidContext:
 
 	def getSystemServiceName(self, service_class):
 		"""Return the Android service name for a class-based service lookup."""
+		if service_class is None:
+			raise TypeError("service_class cannot be None")
 		import sys
 		services = (
 			("android.view", "LayoutInflater", self.LAYOUT_INFLATER_SERVICE),

@@ -838,6 +838,10 @@ class AndroidUtilsTests(unittest.TestCase):
                 self.assertIsInstance(context.getSystemService(service_class), service_class)
         self.assertIsNone(context.getSystemService(type("UnknownService", (), {})))
         self.assertIsNone(context.getSystemServiceName(type("UnknownService", (), {})))
+        with self.assertRaisesRegex(TypeError, "service_class cannot be None"):
+            context.getSystemService(None)
+        with self.assertRaisesRegex(TypeError, "service_class cannot be None"):
+            context.getSystemServiceName(None)
 
     def test_android_connectivity_service_facade(self):
         from android_telegram import install_modules
