@@ -207,6 +207,18 @@ def get_environment():
 	return _ENVIRONMENT_CACHE[key]
 
 
+def clear_environment(plugin_path=None):
+	"""Drop cached Elyx environments owned by a plugin path."""
+	if plugin_path is None:
+		_ENVIRONMENT_CACHE.clear()
+		return
+	path = Path(plugin_path).resolve()
+	for key in tuple(_ENVIRONMENT_CACHE):
+		root = Path(key)
+		if path == root or path.is_relative_to(root):
+			_ENVIRONMENT_CACHE.pop(key, None)
+
+
 def import_module(name, package=None):
 	if not isinstance(name, str) or not name:
 		raise ValueError("module name must be a non-empty string")

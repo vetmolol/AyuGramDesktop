@@ -1764,6 +1764,11 @@ class PluginRuntime:
                     sys.modules.pop(name, None)
             if plugin_directory:
                 self._prune_import_path(plugin_directory)
+                try:
+                    from elyx import clear_environment
+                    clear_environment(plugin_directory)
+                except Exception:
+                    plugin.logger.exception("Failed to clear Elyx environment cache")
             extraction = self._extracts.pop(plugin_id, None)
             if extraction is not None:
                 shutil.rmtree(extraction, ignore_errors=True)

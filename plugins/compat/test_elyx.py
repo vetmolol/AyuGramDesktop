@@ -437,6 +437,8 @@ class Probe(BasePlugin):
             self.assertIs(elyx.get_environment(), environment)
             self.assertIs(elyx.get_environment(), environment)
             build.assert_called_once_with(self.root)
+            elyx.clear_environment(self.root / "src")
+            self.assertNotIn(str(self.root.resolve()), elyx._ENVIRONMENT_CACHE)
 
     def test_public_elyx_environment_exposes_assets_strings_metadata_and_settings(self):
         from android_telegram import install_modules
