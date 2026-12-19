@@ -100,6 +100,9 @@ add_custom_target(ayu_plugin_runtime ALL
     COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:Telegram>/modules/plugins/compat/ui"
     COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:Telegram>/modules/plugins/compat/extera_utils"
     COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:Telegram>/modules/plugins/compat/elyxcore"
+  COMMAND ${CMAKE_COMMAND} -E copy_directory
+      "${ayu_plugin_worker_dir}/debugpy"
+      "$<TARGET_FILE_DIR:Telegram>/modules/plugins/compat/debugpy"
     COMMAND ${CMAKE_COMMAND} -E copy_if_different
         "${ayu_plugin_worker_dir}/base_plugin.py"
         "${ayu_plugin_worker_dir}/_sdk_version.py"

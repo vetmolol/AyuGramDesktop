@@ -594,10 +594,11 @@ class DevServer:
     @classmethod
     def _stop_vscode_remote_debugger(cls) -> bool:
         try:
-            import debugpy._vendored.pydevd.pydevd
+            import debugpy
+            from debugpy._vendored.pydevd import pydevd
 
             log("Stopping VS Code remote debugger")
-            debugpy._vendored.pydevd.pydevd.stoptrace()
+            pydevd.stoptrace()
             log("VS Code remote debugger stopped successfully")
             return True
         except ImportError:
