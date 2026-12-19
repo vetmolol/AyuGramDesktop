@@ -495,6 +495,105 @@ class _DesktopPackitExport:
 		self._buffers.pop(address, None)
 
 
+class _DesktopPackitLight:
+	"""Python tokenizer implementing PackLight's token/range ABI."""
+
+	def __init__(self):
+		self._tokenizers = {
+			"packlight_json": lambda text: self._regex_tokens(text, "json"),
+			"packlight_python": lambda text: self._python_tokens(text),
+			"packlight_java": lambda text: self._regex_tokens(text, "java"),
+			"packlight_kotlin": lambda text: self._regex_tokens(text, "kotlin"),
+		}
+		for name, function in self._tokenizers.items():
+			setattr(self, name, _DesktopNativeFunction(
+				lambda data, length, output, limit, fn=function:
+				self._write_tokens(data, length, output, limit, fn)))
+		self.packlight_tokens_to_chars = _DesktopNativeFunction(
+			self._tokens_to_chars)
+
+	@staticmethod
+	def _decode(data, length):
+		return bytes(data[:int(length)]).decode("utf-8", "replace")
+
+	@staticmethod
+	def _byte_offset(text, line, column):
+		lines = text.splitlines(keepends=True)
+		return len("".join(lines[:line - 1]).encode("utf-8")) + len(
+			lines[line - 1][:column].encode("utf-8")) if line > 0 else 0
+
+	@classmethod
+	def _python_tokens(cls, text):
+		import io
+		import tokenize as py_tokenize
+		kinds = {
+			py_tokenize.NAME: 5, py_tokenize.STRING: 2,
+			py_tokenize.NUMBER: 3, py_tokenize.COMMENT: 4,
+			py_tokenize.OP: 10,
+		}
+		result = []
+		try:
+			for token in py_tokenize.generate_tokens(io.StringIO(text).readline):
+				token_type = kinds.get(token.type)
+				if token_type is None or not token.string:
+					continue
+				start = cls._byte_offset(text, *token.start)
+				end = cls._byte_offset(text, *token.end)
+				result.append((start, end - start, token_type))
+		except (IndentationError, SyntaxError, py_tokenize.TokenError):
+			return cls._regex_tokens(text, "python")
+		return result
+
+	@staticmethod
+	def _regex_tokens(text, language):
+		import re
+		keywords = {
+			"python": {"def", "class", "return", "if", "else", "for", "while", "import", "from", "as", "True", "False", "None"},
+			"json": set(),
+			"java": {"class", "public", "private", "protected", "static", "void", "new", "return", "if", "else", "for", "while", "null", "true", "false"},
+			"kotlin": {"class", "object", "fun", "val", "var", "return", "if", "else", "when", "for", "while", "null", "true", "false"},
+		}.get(language, set())
+		pattern = re.compile(r'//[^\n]*|/\*[\s\S]*?\*/|#[^\n]*|"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\'|\b\d+(?:\.\d+)?\b|\b[A-Za-z_][A-Za-z0-9_]*\b')
+		result = []
+		for match in pattern.finditer(text):
+			value = match.group(0)
+			if value.startswith(("//", "/*", "#")):
+				kind = 4
+			elif value[:1] in {"\"", "'"}:
+				kind = 2
+			elif value[0].isdigit():
+				kind = 3
+			elif value in keywords:
+				kind = 1
+			else:
+				kind = 5 if match.end() < len(text) and text[match.end():].lstrip().startswith("(") else 7
+			start = len(text[:match.start()].encode("utf-8"))
+			result.append((start, len(value.encode("utf-8")), kind))
+		return result
+
+	@classmethod
+	def _write_tokens(cls, data, length, output, limit, tokenizer):
+		text = cls._decode(data, length)
+		items = tokenizer(text)[:int(limit)]
+		for index, (start, size, kind) in enumerate(items):
+			output[index].start = start
+			output[index].length = size
+			output[index].type = kind
+		return len(items)
+
+	@staticmethod
+	def _tokens_to_chars(data, length, tokens, count, ranges, limit):
+		text = bytes(data[:int(length)]).decode("utf-8", "replace")
+		for index in range(min(int(count), int(limit))):
+			start = int(tokens[index].start)
+			end = start + int(tokens[index].length)
+			ranges[index].byte_start = start
+			ranges[index].byte_end = end
+			ranges[index].char_start = len(bytes(data[:start]).decode("utf-8", "replace"))
+			ranges[index].char_end = len(bytes(data[:end]).decode("utf-8", "replace"))
+		return min(int(count), int(limit))
+
+
 def _install_native_fallbacks():
 	"""Temporarily route PackIt's ARM packdb loader to the Desktop ABI."""
 	if os.name != "nt":
@@ -507,6 +606,8 @@ def _install_native_fallbacks():
 			return _DesktopPackitKey()
 		if str(name).casefold().endswith("libexport.so"):
 			return _DesktopPackitExport()
+		if str(name).casefold().endswith("libpacklight.so"):
+			return _DesktopPackitLight()
 		return original(name, *args, **kwargs)
 	ctypes.CDLL = load
 	return lambda: setattr(ctypes, "CDLL", original)
@@ -521,6 +622,7 @@ def _retain_packit_db_fallback(module_names):
 		module.loadPackitDb = lambda: _DesktopPackitDb()
 		module.loadPackitKey = lambda: _DesktopPackitKey()
 		module.loadExport = lambda: _DesktopPackitExport()
+		module.loadPackLight = lambda: _DesktopPackitLight()
 
 
 class _PillViewObserver:

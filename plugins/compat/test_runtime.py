@@ -119,6 +119,31 @@ class RuntimeTests(unittest.TestCase):
         lib.packit_free_buf(keys)
         lib.packit_free_buf(payloads)
 
+    def test_packit_light_fallback_tokenizes_python_and_maps_utf8_ranges(self):
+        import ctypes
+        from runtime import _DesktopPackitLight
+
+        class Token(ctypes.Structure):
+            _fields_ = [("start", ctypes.c_uint32), ("length", ctypes.c_uint32),
+                ("type", ctypes.c_uint8)]
+
+        class Range(ctypes.Structure):
+            _fields_ = [("byte_start", ctypes.c_uint32), ("byte_end", ctypes.c_uint32),
+                ("char_start", ctypes.c_uint32), ("char_end", ctypes.c_uint32)]
+
+        lib = _DesktopPackitLight()
+        source = "def привет(x):\n    return 'ok'\n".encode()
+        tokens = (Token * 32)()
+        count = lib.packlight_python(source, len(source), tokens, 32)
+        self.assertGreater(count, 0)
+        ranges = (Range * 32)()
+        mapped = lib.packlight_tokens_to_chars(source, len(source), tokens, count,
+            ranges, 32)
+        self.assertEqual(mapped, count)
+        self.assertTrue(any(token.type == 2 for token in tokens[:count]))
+        self.assertTrue(all(ranges[index].char_end >= ranges[index].char_start
+            for index in range(count)))
+
     @unittest.skipUnless(os.environ.get("AYUGRAM_REAL_CUTE_PLUGIN"),
         "Set AYUGRAM_REAL_CUTE_PLUGIN to the real CuteMessages plugin source")
     def test_real_exteragram_cute_messages_plugin_loads_and_transforms_text(self):
