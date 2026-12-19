@@ -97,6 +97,26 @@ class PluginRegistry:
         return {"inspection": inspection.as_dict(), "changed": True,
             "previous_path": previous.get("path")}
 
+    def remove(self, plugin_id, runtime):
+        """Unregister a plugin and delete its file only inside managed storage."""
+        previous = self.entries.get(plugin_id)
+        if previous is None:
+            return False
+        if previous.get("enabled") or runtime.is_loaded(plugin_id):
+            self.disable(plugin_id, runtime)
+        self.entries.pop(plugin_id, None)
+        try:
+            self.save()
+        except BaseException:
+            self.entries[plugin_id] = previous
+            raise
+        from file_utils import get_plugins_dir
+        managed_dir = Path(get_plugins_dir()).resolve()
+        target = Path(previous.get("path", "")).resolve()
+        if target != managed_dir and target.is_relative_to(managed_dir):
+            target.unlink(missing_ok=True)
+        return True
+
     def enable(self, plugin_id, runtime):
         entry = self.entries[plugin_id]
         inspection = inspect_source(Path(entry["path"]))

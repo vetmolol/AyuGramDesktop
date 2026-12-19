@@ -144,6 +144,13 @@ def install(sdk_module):
 				return cls._server_thread
 			state_path = _state_path()
 			state_path.parent.mkdir(parents=True, exist_ok=True)
+			controller = getattr(sdk_module, "PluginsController", None)
+			get_instance = getattr(controller, "getInstance", None)
+			instance = get_instance() if callable(get_instance) else None
+			if instance is not None:
+				sync_plugins = getattr(instance, "_sync_plugins", None)
+				if callable(sync_plugins):
+					sync_plugins(include_registered=True)
 			address = rf"\\.\pipe\exteragram-{uuid.uuid4().hex}"
 			authkey = secrets.token_bytes(32)
 			listener = Listener(address, family="AF_PIPE", authkey=authkey)

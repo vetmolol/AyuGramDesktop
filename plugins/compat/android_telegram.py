@@ -12867,7 +12867,69 @@ class _DesktopPluginsController:
 	def getInstance(cls):
 		if cls._instance is None:
 			cls._instance = cls()
+		cls._instance._sync_plugins()
 		return cls._instance
+
+	@classmethod
+	def getEngines(cls):
+		return cls.getInstance().engines
+
+	def _sync_plugins(self, include_registered=False):
+		registry = self._registry
+		if registry is None:
+			return
+		registered = set(registry.entries)
+		for plugin_id, entry in registry.entries.items():
+			loaded = (self._runtime._plugins.get(plugin_id)
+				if self._runtime is not None else None)
+			if loaded:
+				self.plugins[plugin_id] = _DesktopPlugin(loaded[0])
+			elif include_registered:
+				self.plugins[plugin_id] = _DesktopRegisteredPlugin(
+					plugin_id, entry.get("metadata", {}), self)
+		for plugin_id in tuple(self.plugins):
+			if plugin_id not in registered or (
+					not include_registered and not self._runtime.is_loaded(plugin_id)):
+				self.plugins.pop(plugin_id, None)
+
+	def setPluginEnabled(self, plugin_id, enabled, callback=None):
+		if type(enabled) is not bool:
+			raise TypeError("enabled must be a boolean")
+		if self._registry is None or self._runtime is None:
+			raise RuntimeError("Plugin registry and runtime are not active")
+		try:
+			if enabled:
+				self._registry.enable(plugin_id, self._runtime)
+			else:
+				self._registry.disable(plugin_id, self._runtime)
+			result = None
+		except Exception as error:
+			result = f"{type(error).__name__}: {error}"
+		self._sync_plugins()
+		if callback is not None:
+			run = getattr(callback, "run", None)
+			if not callable(run):
+				raise TypeError("plugin callback must implement run(error)")
+			run(result)
+		return result is None
+
+	def deletePlugin(self, plugin_id, callback=None):
+		if self._registry is None or self._runtime is None:
+			raise RuntimeError("Plugin registry and runtime are not active")
+		removed = self._registry.remove(plugin_id, self._runtime)
+		self._sync_plugins()
+		if callback is not None:
+			run = getattr(callback, "run", None)
+			if not callable(run):
+				raise TypeError("plugin callback must implement run(error)")
+			run(None if removed else "Plugin not found")
+		return removed
+
+	def getPluginPath(self, plugin_id):
+		if self._registry is None:
+			return None
+		entry = self._registry.entries.get(plugin_id)
+		return entry.get("path") if entry else None
 
 	@classmethod
 	def getPluginEngine(cls, file_path):
@@ -13025,6 +13087,29 @@ class _DesktopPlugin:
 	def hasError(self):
 		"""Loaded plugins have no controller-level error state on Desktop."""
 		return False
+
+	def getError(self):
+		return None
+
+
+class _DesktopRegisteredPlugin:
+	"""Metadata view for registered plugins that are currently disabled."""
+
+	def __init__(self, plugin_id, metadata, controller):
+		self._id = plugin_id
+		self._metadata = metadata if isinstance(metadata, dict) else {}
+		self._controller = controller
+
+	def getId(self): return self._id
+	def getName(self): return self._metadata.get("name", self._id)
+	def getDescription(self): return self._metadata.get("description", "")
+	def getAuthor(self): return self._metadata.get("author", "")
+	def getVersion(self): return self._metadata.get("version", "")
+	def getError(self): return None
+	def hasError(self): return False
+	def isEnabled(self):
+		runtime = self._controller._runtime
+		return bool(runtime and runtime.is_loaded(self._id))
 
 
 class AndroidUtilities:
