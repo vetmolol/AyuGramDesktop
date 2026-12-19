@@ -65,6 +65,8 @@ as the source tree, verified by SHA-256 for the changed Android bridge.
 Manual runtime probes additionally load the public ADB Lite, Auto Forwarder,
 and Templates plugins from the reference collection, including their startup
 effects and background worker cleanup.
+ADB Lite's five clickable settings actions also execute with a selected
+desktop account after the AndroidUtilities helper bridge is installed.
 
 For `messages.sendMessage`, `messages.sendMedia`, and
 `messages.sendMultiMedia`, the bridge also preserves `send_as`, both

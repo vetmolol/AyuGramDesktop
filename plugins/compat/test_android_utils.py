@@ -91,6 +91,15 @@ class AndroidUtilsTests(unittest.TestCase):
         self.assertEqual(resources.getDimension(
             AndroidR.dimen.action_bar_default_height), 56.0)
 
+    def test_android_utilities_common_ui_helpers(self):
+        from android_telegram import AndroidUtilities, install_modules
+        install_modules()
+        self.assertEqual(AndroidUtilities.bold(), 1)
+        self.assertEqual(AndroidUtilities.getPhotoSize(False), 800)
+        self.assertEqual(AndroidUtilities.getPhotoSize(True), 1280)
+        self.assertTrue(hasattr(AndroidUtilities.decelerateInterpolator,
+            "getInterpolation"))
+
     def test_asset_manager_reads_plugin_assets_and_rejects_traversal(self):
         from android_telegram import (_DesktopActivityContext,
             _DesktopAssetManager, install_modules)

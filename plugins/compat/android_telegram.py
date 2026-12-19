@@ -10538,6 +10538,7 @@ class _DesktopDecelerateInterpolator:
 		value = max(0.0, min(1.0, float(value)))
 		return 1.0 - (1.0 - value) ** (2.0 * self.factor)
 
+
 class _MediaPlayerPreparedListener:
 	def onPrepared(self, player):
 		raise NotImplementedError
@@ -12335,6 +12336,40 @@ class AndroidUtilities:
 			raise TypeError("AndroidUtilities.getTypeface expects a font asset name")
 		return asset_name
 
+	@staticmethod
+	def bold():
+		return _DesktopTypeface.create(_DesktopTypeface.DEFAULT,
+			_DesktopTypeface.BOLD)
+
+	@staticmethod
+	def getPhotoSize(is_big=False):
+		if type(is_big) is not bool:
+			raise TypeError("AndroidUtilities.getPhotoSize expects a boolean")
+		return 1280 if is_big else 800
+
+	@staticmethod
+	def notifyDataSetChanged(view):
+		if view is None:
+			return False
+		adapter = view.getAdapter() if callable(getattr(view, "getAdapter", None)) else None
+		callback = getattr(adapter, "notifyDataSetChanged", None)
+		if callable(callback):
+			callback()
+			return True
+		callback = getattr(view, "notifyDataSetChanged", None)
+		if callable(callback):
+			callback()
+			return True
+		return False
+
+	@staticmethod
+	def openSharing(_fragment, text):
+		if not isinstance(text, str):
+			raise TypeError("AndroidUtilities.openSharing text must be a string")
+		from desktop_effects import emit_effect
+		emit_effect({"type": "share_text", "text": text})
+		return True
+
 	_callbacks = {}
 	__java_method_signatures__ = {
 		"openForView": {
@@ -12398,6 +12433,9 @@ class AndroidUtilities:
 		from desktop_effects import emit_effect
 		emit_effect({"type": "clipboard", "text": text})
 		return True
+
+
+AndroidUtilities.decelerateInterpolator = _DesktopDecelerateInterpolator()
 
 
 class _JavaRunnable:
