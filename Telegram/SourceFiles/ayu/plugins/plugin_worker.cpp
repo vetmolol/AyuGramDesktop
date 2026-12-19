@@ -6800,6 +6800,26 @@ void ApplyRpcRequestEffect(Worker *worker, const QJsonObject &effect) {
 			: MTPInputPeer(MTP_inputPeerChannel(MTP_long(*peerId), MTP_long(accessHash)));
 		auto replyTo = MTPInputReplyTo();
 		auto sendFlags = MTPmessages_sendMessage::Flags();
+		const auto setSendFlag = [&](const char *name,
+				MTPmessages_sendMessage::Flag flag) {
+			const auto value = params.value(QLatin1String(name));
+			if (value.isUndefined()) return true;
+			if (!value.isBool()) return false;
+			if (value.toBool()) sendFlags |= flag;
+			return true;
+		};
+		using SendFlag = MTPmessages_sendMessage::Flag;
+		if (!setSendFlag("no_webpage", SendFlag::f_no_webpage)
+			|| !setSendFlag("silent", SendFlag::f_silent)
+			|| !setSendFlag("background", SendFlag::f_background)
+			|| !setSendFlag("clear_draft", SendFlag::f_clear_draft)
+			|| !setSendFlag("noforwards", SendFlag::f_noforwards)
+			|| !setSendFlag("update_stickersets_order", SendFlag::f_update_stickersets_order)
+			|| !setSendFlag("invert_media", SendFlag::f_invert_media)
+			|| !setSendFlag("allow_paid_floodskip", SendFlag::f_allow_paid_floodskip)) {
+			complete({}, QStringLiteral("SEND_MESSAGE_FLAGS_INVALID"));
+			return;
+		}
 		auto textWithTags = TextWithTags();
 		textWithTags.text = message.toString();
 		const auto entityValues = params.value(QStringLiteral("entities"));
@@ -7445,6 +7465,25 @@ void ApplyRpcRequestEffect(Worker *worker, const QJsonObject &effect) {
 		}
 		auto replyTo = MTPInputReplyTo();
 		auto sendFlags = MTPmessages_sendMedia::Flags();
+		const auto setMediaFlag = [&](const char *name,
+				MTPmessages_sendMedia::Flag flag) {
+			const auto value = params.value(QLatin1String(name));
+			if (value.isUndefined()) return true;
+			if (!value.isBool()) return false;
+			if (value.toBool()) sendFlags |= flag;
+			return true;
+		};
+		using MediaFlag = MTPmessages_sendMedia::Flag;
+		if (!setMediaFlag("silent", MediaFlag::f_silent)
+			|| !setMediaFlag("background", MediaFlag::f_background)
+			|| !setMediaFlag("clear_draft", MediaFlag::f_clear_draft)
+			|| !setMediaFlag("noforwards", MediaFlag::f_noforwards)
+			|| !setMediaFlag("update_stickersets_order", MediaFlag::f_update_stickersets_order)
+			|| !setMediaFlag("invert_media", MediaFlag::f_invert_media)
+			|| !setMediaFlag("allow_paid_floodskip", MediaFlag::f_allow_paid_floodskip)) {
+			complete({}, QStringLiteral("SEND_MEDIA_FLAGS_INVALID"));
+			return;
+		}
 		if (!replyValue.isUndefined()) {
 			auto replyFlags = MTPDinputReplyToMessage::Flags();
 			if (*topId) replyFlags |= MTPDinputReplyToMessage::Flag::f_top_msg_id;
@@ -7569,6 +7608,25 @@ void ApplyRpcRequestEffect(Worker *worker, const QJsonObject &effect) {
 					MTP_long(randomId), MTP_string(message.toString()), *entities));
 			}
 			auto flags = MTPmessages_sendMultiMedia::Flags();
+			const auto setMultiMediaFlag = [&](const char *name,
+					MTPmessages_sendMultiMedia::Flag flag) {
+				const auto value = params.value(QLatin1String(name));
+				if (value.isUndefined()) return true;
+				if (!value.isBool()) return false;
+				if (value.toBool()) flags |= flag;
+				return true;
+			};
+			using MultiMediaFlag = MTPmessages_sendMultiMedia::Flag;
+			if (!setMultiMediaFlag("silent", MultiMediaFlag::f_silent)
+				|| !setMultiMediaFlag("background", MultiMediaFlag::f_background)
+				|| !setMultiMediaFlag("clear_draft", MultiMediaFlag::f_clear_draft)
+				|| !setMultiMediaFlag("noforwards", MultiMediaFlag::f_noforwards)
+				|| !setMultiMediaFlag("update_stickersets_order", MultiMediaFlag::f_update_stickersets_order)
+				|| !setMultiMediaFlag("invert_media", MultiMediaFlag::f_invert_media)
+				|| !setMultiMediaFlag("allow_paid_floodskip", MultiMediaFlag::f_allow_paid_floodskip)) {
+				complete({}, QStringLiteral("MULTI_MEDIA_FLAGS_INVALID"));
+				return;
+			}
 			if (!replyValue.isUndefined()) {
 				flags |= MTPmessages_sendMultiMedia::Flag::f_reply_to;
 			}

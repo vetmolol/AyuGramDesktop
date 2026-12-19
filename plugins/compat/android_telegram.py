@@ -3862,6 +3862,14 @@ class _SendMessage(TLRequest):
 		self.entities = _MutableVector()
 		self.flags = 0
 		self.rich_message = None
+		self.no_webpage = False
+		self.silent = False
+		self.background = False
+		self.clear_draft = False
+		self.noforwards = False
+		self.update_stickersets_order = False
+		self.invert_media = False
+		self.allow_paid_floodskip = False
 
 
 class _InputPhoto:
@@ -4035,6 +4043,13 @@ class _SendMedia(TLRequest):
 		self.notify = None
 		self.schedule_date = 0
 		self.schedule_repeat_period = 0
+		self.silent = False
+		self.background = False
+		self.clear_draft = False
+		self.noforwards = False
+		self.update_stickersets_order = False
+		self.invert_media = False
+		self.allow_paid_floodskip = False
 
 
 class _SendMultiMedia(TLRequest):
@@ -4046,6 +4061,13 @@ class _SendMultiMedia(TLRequest):
 		self.multi_media = _MutableVector()
 		self.reply_to = None
 		self.flags = 0
+		self.silent = False
+		self.background = False
+		self.clear_draft = False
+		self.noforwards = False
+		self.update_stickersets_order = False
+		self.invert_media = False
+		self.allow_paid_floodskip = False
 
 
 class _MessageEntity:

@@ -9,6 +9,109 @@ from text_formatting import parse_text
 
 
 class ClientUtilsTests(unittest.TestCase):
+    def test_send_message_request_preserves_mtproto_send_flags(self):
+        from android_telegram import install_modules
+        from client_utils import send_request
+        from unittest.mock import patch
+        install_modules()
+        from org.telegram.tgnet import TLRPC
+
+        request = TLRPC.TL_messages_sendMessage()
+        request.peer = TLRPC.TL_inputPeerUser(55, 987654)
+        request.message = "flagged"
+        request.random_id = 123456
+        request.no_webpage = True
+        request.silent = True
+        request.background = True
+        request.clear_draft = True
+        request.noforwards = True
+        request.update_stickersets_order = True
+        request.invert_media = True
+        request.allow_paid_floodskip = True
+        with patch("plugin_settings._plugin", return_value=None):
+            with collect_effects() as effects:
+                send_request(request, lambda _response, _error: None,
+                    account=2)
+        self.assertEqual({key: value for key, value in effects[0]["params"].items()
+            if key in {"no_webpage", "silent", "background", "clear_draft",
+                "noforwards", "update_stickersets_order", "invert_media",
+                "allow_paid_floodskip"}}, {
+            "no_webpage": True, "silent": True, "background": True,
+            "clear_draft": True, "noforwards": True,
+            "update_stickersets_order": True, "invert_media": True,
+            "allow_paid_floodskip": True})
+
+    def test_send_media_request_preserves_mtproto_send_flags(self):
+        from android_telegram import install_modules
+        from client_utils import send_request
+        from unittest.mock import patch
+        install_modules()
+        from org.telegram.tgnet import TLRPC
+
+        request = TLRPC.TL_messages_sendMedia()
+        request.peer = TLRPC.TL_inputPeerUser(55, 987654)
+        request.media = TLRPC.TL_inputMediaDocument()
+        request.media.id = TLRPC.TL_inputDocument()
+        request.media.id.id = 333
+        request.media.id.access_hash = -44
+        request.media.id.file_reference = b"ref"
+        request.message = "flagged media"
+        request.random_id = 123456
+        request.background = True
+        request.clear_draft = True
+        request.noforwards = True
+        request.update_stickersets_order = True
+        request.invert_media = True
+        request.allow_paid_floodskip = True
+        with patch("plugin_settings._plugin", return_value=None):
+            with collect_effects() as effects:
+                send_request(request, lambda _response, _error: None,
+                    account=2)
+        self.assertEqual({key: value for key, value in effects[0]["params"].items()
+            if key in {"silent", "background", "clear_draft", "noforwards",
+                "update_stickersets_order", "invert_media",
+                "allow_paid_floodskip"}}, {
+            "background": True, "clear_draft": True, "noforwards": True,
+            "update_stickersets_order": True, "invert_media": True,
+            "allow_paid_floodskip": True})
+
+    def test_send_multi_media_request_preserves_mtproto_send_flags(self):
+        from android_telegram import install_modules
+        from client_utils import send_request
+        from unittest.mock import patch
+        install_modules()
+        from org.telegram.tgnet import TLRPC
+
+        request = TLRPC.TL_messages_sendMultiMedia()
+        request.peer = TLRPC.TL_inputPeerUser(55, 987654)
+        item = TLRPC.TL_inputSingleMedia()
+        item.media = TLRPC.TL_inputMediaDocument()
+        item.media.id = TLRPC.TL_inputDocument()
+        item.media.id.id = 333
+        item.media.id.access_hash = -44
+        item.media.id.file_reference = b"ref"
+        item.random_id = 456
+        item.message = "album"
+        request.multi_media.add(item)
+        request.silent = True
+        request.background = True
+        request.clear_draft = True
+        request.noforwards = True
+        request.update_stickersets_order = True
+        request.invert_media = True
+        request.allow_paid_floodskip = True
+        with patch("plugin_settings._plugin", return_value=None):
+            with collect_effects() as effects:
+                send_request(request, lambda _response, _error: None,
+                    account=2)
+        self.assertEqual({key: value for key, value in effects[0]["params"].items()
+            if key in {"silent", "background", "clear_draft", "noforwards",
+                "update_stickersets_order", "invert_media",
+                "allow_paid_floodskip"}}, {
+            "silent": True, "background": True, "clear_draft": True,
+            "noforwards": True, "update_stickersets_order": True,
+            "invert_media": True, "allow_paid_floodskip": True})
+
     def test_send_message_request_serializes_rich_html_payload(self):
         from android_telegram import install_modules
         from client_utils import send_request

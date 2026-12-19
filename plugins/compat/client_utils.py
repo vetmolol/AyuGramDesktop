@@ -394,6 +394,17 @@ def _rpc_messages_filter(value, field):
 	return {"kind": kind}
 
 
+def _rpc_boolean_request_flags(request, method, fields):
+	result = {}
+	for name in fields:
+		value = getattr(request, name, False)
+		if type(value) is not bool:
+			raise ValueError(f"{method} {name} must be a boolean")
+		if value:
+			result[name] = True
+	return result
+
+
 def _rpc_media(media):
 	from android_telegram import (
 		_InputMediaDocument, _InputMediaGeoPoint, _InputMediaPhoto,
@@ -1621,6 +1632,10 @@ def send_request(request, fn, *, account=None):
 			allow_dialog=True),
 			"media": _rpc_media(request.media), "message": message,
 			"random_id": str(random_id)}
+		params.update(_rpc_boolean_request_flags(request,
+			"messages.sendMedia", ("silent", "background", "clear_draft",
+				"noforwards", "update_stickersets_order", "invert_media",
+				"allow_paid_floodskip")))
 		notify = getattr(request, "notify", None)
 		if notify is not None:
 			if type(notify) is not bool:
@@ -1667,6 +1682,10 @@ def send_request(request, fn, *, account=None):
 			serialized.append(entry)
 		params = {"peer": _rpc_input_peer(request.peer, "messages.sendMultiMedia"),
 			"multi_media": serialized}
+		params.update(_rpc_boolean_request_flags(request,
+			"messages.sendMultiMedia", ("silent", "background", "clear_draft",
+				"noforwards", "update_stickersets_order", "invert_media",
+				"allow_paid_floodskip")))
 		reply_to = _rpc_reply_to(request)
 		if reply_to:
 			params["reply_to"] = reply_to
@@ -2636,6 +2655,10 @@ def send_request(request, fn, *, account=None):
 		params = {"peer": {"kind": peer_kind, "id": peer_id,
 			"access_hash": str(getattr(peer, "access_hash", 0))},
 			"message": message, "random_id": str(random_id)}
+		params.update(_rpc_boolean_request_flags(request,
+			"messages.sendMessage", ("no_webpage", "silent", "background",
+				"clear_draft", "noforwards", "update_stickersets_order",
+				"invert_media", "allow_paid_floodskip")))
 		if rich_message is not None:
 			params["rich_message"] = _rpc_rich_message(rich_message)
 		reply_markup = getattr(request, "reply_markup", None)
