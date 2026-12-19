@@ -31,7 +31,7 @@ def dispatch(runtime, request, registry=None):
     if operation == "connection_state_changed":
         return runtime.dispatch_connection_state(
             request["account"], request["state"])
-    if operation in {"register", "enable", "disable", "list", "restore", "save_setting"}:
+    if operation in {"register", "update", "enable", "disable", "list", "restore", "save_setting"}:
         if registry is None:
             raise RuntimeError("Plugin registry was not configured")
         if operation == "register":
@@ -39,6 +39,11 @@ def dispatch(runtime, request, registry=None):
             if runtime.is_loaded(plugin_id):
                 raise ValueError("Disable the running plugin before registering it again")
             return registry.register(request["path"])
+        if operation == "update":
+            plugin_id = inspect_source(Path(request["path"])).metadata.get("id")
+            if runtime.is_loaded(plugin_id):
+                raise ValueError("Disable the running plugin before updating it")
+            return registry.update(request["path"])
         if operation == "enable":
             registry.enable(request["id"], runtime)
             return None

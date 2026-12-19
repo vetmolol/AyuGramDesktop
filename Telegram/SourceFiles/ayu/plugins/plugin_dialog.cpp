@@ -62,6 +62,7 @@
 #include <functional>
 #include <utility>
 #include <cmath>
+#include <algorithm>
 
 namespace Ayu::Plugins {
 namespace {
@@ -393,6 +394,30 @@ QWidget *CreatePluginCatalogCard(QWidget *parent, const QString &name,
 	return card;
 }
 
+bool IsPluginVersionNewer(const QString &candidate, const QString &installed) {
+	const auto numbers = [](const QString &version) {
+		QVector<qulonglong> result;
+		auto matches = QRegularExpression(QStringLiteral("[0-9]+"))
+			.globalMatch(version);
+		while (matches.hasNext()) {
+			bool ok = false;
+			const auto value = matches.next().captured().toULongLong(&ok);
+			if (!ok) return QVector<qulonglong>();
+			result.push_back(value);
+		}
+		return result;
+	};
+	const auto newer = numbers(candidate);
+	const auto older = numbers(installed);
+	if (newer.isEmpty() || older.isEmpty()) return false;
+	for (auto i = 0; i != std::max(newer.size(), older.size()); ++i) {
+		const auto left = i < newer.size() ? newer[i] : 0;
+		const auto right = i < older.size() ? older[i] : 0;
+		if (left != right) return left > right;
+	}
+	return false;
+}
+
 class CatalogDialog final : public QDialog {
 public:
 	CatalogDialog(Manager *manager, QString workingDirectory, std::function<void()> installed)
@@ -538,7 +563,18 @@ private:
 		}
 		_selectedTelegramUsername.clear();
 		_status->setText(QStringLiteral("Загружаю индекс…"));
-		fetchIndex(indexUrl, generation, true);
+		const auto guard = QPointer<CatalogDialog>(this);
+		if (!_manager->list([guard, indexUrl, generation](QJsonObject response) {
+			if (!guard || generation != guard->_requestGeneration) return;
+			if (!response.value(QStringLiteral("ok")).toBool()) {
+				guard->_status->setText(QStringLiteral("Не удалось прочитать список установленных плагинов."));
+				return;
+			}
+			guard->_installedPlugins = response.value(QStringLiteral("result")).toObject();
+			guard->fetchIndex(indexUrl, generation, true);
+		})) {
+			_status->setText(QStringLiteral("Процесс плагинов не запущен."));
+		}
 	}
 
 	void loadChannelRepository(const QString &username, quint64 generation) {
@@ -862,6 +898,17 @@ private:
 				const auto version = entry.value(QStringLiteral("version")).toString();
 				const auto author = entry.value(QStringLiteral("author")).toString(
 					QStringLiteral("Автор не указан"));
+				const auto installed = _installedPlugins.value(id).toObject();
+				const auto installedVersion = installed.value(QStringLiteral("metadata"))
+					.toObject().value(QStringLiteral("version")).toString();
+				const auto updateAvailable = !installed.isEmpty()
+					&& IsPluginVersionNewer(version, installedVersion);
+				if (updateAvailable) {
+					item->setText(QStringLiteral("Обновить  ·  %1  ·  %2 → %3")
+						.arg(name, installedVersion, version));
+					item->setData(Qt::UserRole + 3, true);
+				}
+				item->setData(Qt::UserRole + 4, installed);
 				item->setToolTip(description);
 				item->setData(Qt::UserRole, entry);
 				item->setData(Qt::UserRole + 1, fileUrl.toString(QUrl::FullyEncoded));
@@ -989,9 +1036,17 @@ private:
 		}
 		const auto entry = item->data(Qt::UserRole).toJsonObject();
 		const auto name = entry.value(QStringLiteral("name")).toString();
-		auto prompt = QStringLiteral("Установить «%1» от %2?\n\nПлагин — исполняемый код. Устанавливайте только плагины, которым доверяете.\nSHA-256: %3")
-			.arg(name, entry.value(QStringLiteral("author")).toString(QStringLiteral("неизвестный автор")),
-				entry.value(QStringLiteral("sha256")).toString());
+		const auto update = item->data(Qt::UserRole + 3).toBool();
+		const auto installedPlugin = item->data(Qt::UserRole + 4).toJsonObject();
+		const auto installedVersion = installedPlugin.value(QStringLiteral("metadata"))
+			.toObject().value(QStringLiteral("version")).toString();
+		auto prompt = update
+			? QStringLiteral("Обновить «%1» с %2 до %3?\n\nПлагин — исполняемый код. Устанавливайте только плагины, которым доверяете.\nSHA-256: %4")
+				.arg(name, installedVersion, entry.value(QStringLiteral("version")).toString(),
+					entry.value(QStringLiteral("sha256")).toString())
+			: QStringLiteral("Установить «%1» от %2?\n\nПлагин — исполняемый код. Устанавливайте только плагины, которым доверяете.\nSHA-256: %3")
+				.arg(name, entry.value(QStringLiteral("author")).toString(QStringLiteral("неизвестный автор")),
+					entry.value(QStringLiteral("sha256")).toString());
 		QStringList requirements;
 		const auto requirementValue = entry.value(QStringLiteral("requirements"));
 		if (requirementValue.isArray()) {
@@ -1021,7 +1076,8 @@ private:
 			bytes->append(reply->readAll());
 			if (bytes->size() > expectedSize) reply->abort();
 		});
-		connect(reply, &QNetworkReply::finished, this, [this, reply, entry, suffix, expectedSize, prompt, bytes] {
+		connect(reply, &QNetworkReply::finished, this, [this, reply, entry, suffix,
+				expectedSize, prompt, bytes, update, installedPlugin] {
 			bytes->append(reply->readAll());
 			const auto networkError = reply->error();
 			const auto errorText = reply->errorString();
@@ -1043,7 +1099,8 @@ private:
 				showError(QStringLiteral("Не удалось сохранить плагин: ") + file.errorString()); return;
 			}
 			const auto guard = QPointer<CatalogDialog>(this);
-			if (!_manager->inspect(reviewPath, [guard, entry, suffix, reviewPath, prompt](QJsonObject response) {
+			if (!_manager->inspect(reviewPath, [guard, entry, suffix, reviewPath,
+					prompt, update, installedPlugin](QJsonObject response) {
 				if (!guard) { QFile::remove(reviewPath); return; }
 				if (!response.value(QStringLiteral("ok")).toBool()) {
 					QFile::remove(reviewPath);
@@ -1084,8 +1141,12 @@ private:
 					return;
 				}
 				const auto path = QDir(guard->_workingDirectory).filePath(
-					QStringLiteral("tdata/ayu/plugins/downloaded/%1.%2").arg(
-						entry.value(QStringLiteral("id")).toString(), suffix));
+					update
+						? QStringLiteral("tdata/ayu/plugins/downloaded/%1-%2.%3").arg(
+							entry.value(QStringLiteral("id")).toString(),
+							QUuid::createUuid().toString(QUuid::WithoutBraces), suffix)
+						: QStringLiteral("tdata/ayu/plugins/downloaded/%1.%2").arg(
+							entry.value(QStringLiteral("id")).toString(), suffix));
 				QDir().mkpath(QFileInfo(path).absolutePath());
 				QFile reviewed(reviewPath);
 				if (!reviewed.open(QIODevice::ReadOnly)) {
@@ -1095,17 +1156,58 @@ private:
 				const auto reviewedBytes = reviewed.readAll();
 				reviewed.close();
 				QFile::remove(reviewPath);
-				QSaveFile installed(path);
-				if (!installed.open(QIODevice::WriteOnly) || installed.write(reviewedBytes) != reviewedBytes.size()
-					|| !installed.commit()) {
-					guard->showError(QStringLiteral("Не удалось сохранить плагин: ") + installed.errorString()); return;
+				QSaveFile installedFile(path);
+				if (!installedFile.open(QIODevice::WriteOnly) || installedFile.write(reviewedBytes) != reviewedBytes.size()
+					|| !installedFile.commit()) {
+					guard->showError(QStringLiteral("Не удалось сохранить плагин: ") + installedFile.errorString()); return;
 				}
-				if (!guard->_manager->registerPlugin(path, [guard](QJsonObject registered) {
-					if (!guard || !guard->check(registered)) return;
+				auto callback = [guard, update, installedPlugin, path](QJsonObject registered) {
+					if (!guard) {
+						QFile::remove(path);
+						return;
+					}
+					if (!guard->check(registered)) {
+						QFile::remove(path);
+						return;
+					}
+					if (update) {
+						const auto oldPath = QFileInfo(installedPlugin.value(
+							QStringLiteral("path")).toString()).absoluteFilePath();
+						const auto managedPath = QDir(guard->_workingDirectory).filePath(
+							QStringLiteral("tdata/ayu/plugins/downloaded"));
+						const auto managedPrefix = QDir::cleanPath(managedPath)
+							+ QDir::separator();
+						if (oldPath.startsWith(managedPrefix, Qt::CaseInsensitive)) {
+							QFile::remove(oldPath);
+						}
+					}
 					QMessageBox::information(guard, QStringLiteral("Плагины"),
-					QStringLiteral("Плагин установлен. Включите его в списке плагинов; при необходимости runtime загрузит совместимые Python-зависимости."));
+						update
+							? QStringLiteral("Обновление установлено. Включите новую версию в списке плагинов.")
+							: QStringLiteral("Плагин установлен. Включите его в списке плагинов; при необходимости runtime загрузит совместимые Python-зависимости."));
 					if (guard->_installed) guard->_installed();
-				})) guard->showError(QStringLiteral("Процесс плагинов не запущен."));
+				};
+				const auto queued = update
+					? (installedPlugin.value(QStringLiteral("enabled")).toBool()
+						? guard->_manager->disable(entry.value(QStringLiteral("id")).toString(),
+							[guard, path, callback = std::move(callback)](
+									QJsonObject disabled) mutable {
+								if (!guard || !guard->check(disabled)) {
+									QFile::remove(path);
+									return;
+								}
+								if (!guard->_manager->updatePlugin(path,
+										std::move(callback))) {
+									QFile::remove(path);
+									guard->showError(QStringLiteral("Процесс плагинов не запущен."));
+								}
+							})
+						: guard->_manager->updatePlugin(path, std::move(callback)))
+					: guard->_manager->registerPlugin(path, std::move(callback));
+				if (!queued) {
+					QFile::remove(path);
+					guard->showError(QStringLiteral("Процесс плагинов не запущен."));
+				}
 			})) {
 				QFile::remove(reviewPath);
 				showError(QStringLiteral("Процесс плагинов не запущен."));
@@ -1130,6 +1232,7 @@ private:
 	QComboBox *_repositories = nullptr;
 	QListWidget *_plugins = nullptr;
 	QLabel *_status = nullptr;
+	QJsonObject _installedPlugins;
 	QStringList _repositoryUrls;
 	QString _selectedTelegramUsername;
 	QVector<TelegramPluginFile> _channelFiles;

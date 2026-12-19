@@ -24,6 +24,7 @@ public:
 		const QString &eventName) const;
 	bool inspect(const QString &filePath, Callback callback);
 	bool registerPlugin(const QString &filePath, Callback callback);
+	bool updatePlugin(const QString &filePath, Callback callback);
 	bool enable(const QString &id, Callback callback);
 	bool disable(const QString &id, Callback callback);
 	bool list(Callback callback);

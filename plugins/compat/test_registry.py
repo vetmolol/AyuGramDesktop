@@ -97,6 +97,50 @@ class Plugin(BasePlugin):
         with self.assertRaises(ValueError):
             self.registry.register(other)
 
+    def test_update_changes_path_and_version_while_preserving_settings(self):
+        self.registry.register(self.path)
+        self.registry.entries["hello"]["enabled"] = True
+        self.registry.entries["hello"]["settings"] = {"prefix": "saved"}
+        self.registry.save()
+        updated = self.root / "hello.py"
+        updated.write_text('''
+__id__ = "hello"
+__name__ = "Hello"
+__version__ = "2.0"
+''', encoding="utf-8")
+
+        result = self.registry.update(updated)
+
+        self.assertEqual(result["previous_path"], str(self.path.resolve()))
+        self.assertEqual(self.registry.entries["hello"]["path"], str(updated.resolve()))
+        self.assertEqual(self.registry.entries["hello"]["metadata"]["version"], "2.0")
+        self.assertFalse(self.registry.entries["hello"]["enabled"])
+        self.assertEqual(self.registry.entries["hello"]["settings"], {"prefix": "saved"})
+
+    def test_update_requires_disabled_plugin_and_registered_id(self):
+        self.registry.register(self.path)
+        updated = self.root / "hello.py"
+        updated.write_text('''
+__id__ = "hello"
+__name__ = "Hello"
+__version__ = "2.0"
+''', encoding="utf-8")
+        self.registry.enable("hello", self.runtime)
+        with self.assertRaisesRegex(ValueError, "Disable the running plugin"):
+            dispatch(self.runtime, {"op": "update", "path": str(updated)}, self.registry)
+        self.registry.disable("hello", self.runtime)
+        self.assertTrue(dispatch(self.runtime,
+            {"op": "update", "path": str(updated)}, self.registry)["changed"])
+
+        orphan = self.root / "orphan.plugin"
+        orphan.write_text('''
+__id__ = "orphan"
+__name__ = "Orphan"
+__version__ = "1"
+''', encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "is not registered"):
+            dispatch(self.runtime, {"op": "update", "path": str(orphan)}, self.registry)
+
     def test_known_android_import_warnings_are_saved_for_plugin_manager(self):
         path = self.root / "android.plugin"
         path.write_text('''

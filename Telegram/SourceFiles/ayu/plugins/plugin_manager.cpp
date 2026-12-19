@@ -53,6 +53,17 @@ bool Manager::registerPlugin(const QString &filePath, Callback callback) {
 		});
 }
 
+bool Manager::updatePlugin(const QString &filePath, Callback callback) {
+	invalidateHookCache();
+	return _worker.request({{"op", "update"}, {"path", filePath}},
+		[this, callback = std::move(callback)](QJsonObject response) mutable {
+			if (response.value(QStringLiteral("ok")).toBool()) {
+				invalidateHookCache();
+			}
+			callback(std::move(response));
+		});
+}
+
 bool Manager::enable(const QString &id, Callback callback) {
 	invalidateHookCache();
 	return _worker.request({{"op", "enable"}, {"id", id}},

@@ -70,6 +70,33 @@ class PluginRegistry:
         self.save()
         return {"inspection": inspection.as_dict(), "changed": changed}
 
+    def update(self, path):
+        path = Path(path).resolve(strict=True)
+        inspection = inspect_source(path)
+        plugin_id, name = inspection.metadata.get("id"), inspection.metadata.get("name")
+        if not isinstance(plugin_id, str) or not plugin_id or not isinstance(name, str) or not name:
+            raise ValueError("Plugin needs literal __id__ and __name__")
+        previous = self.entries.get(plugin_id)
+        if previous is None:
+            raise ValueError(f"Plugin {plugin_id!r} is not registered")
+        if previous.get("sha256") == inspection.sha256:
+            raise ValueError(f"Plugin {plugin_id!r} is already up to date")
+        updated = {
+            "path": str(path), "sha256": inspection.sha256,
+            "enabled": False,
+            "settings": previous.get("settings", {}),
+            "metadata": inspection.metadata,
+            "compatibility_warnings": inspection.compatibility_warnings,
+        }
+        self.entries[plugin_id] = updated
+        try:
+            self.save()
+        except BaseException:
+            self.entries[plugin_id] = previous
+            raise
+        return {"inspection": inspection.as_dict(), "changed": True,
+            "previous_path": previous.get("path")}
+
     def enable(self, plugin_id, runtime):
         entry = self.entries[plugin_id]
         inspection = inspect_source(Path(entry["path"]))
