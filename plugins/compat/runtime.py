@@ -320,6 +320,54 @@ class _DesktopPackitKey:
 		return Path(cls._text(directory)) / (hashlib.sha256(key).hexdigest() + ".key")
 
 	@staticmethod
+	def _protect(data):
+		if os.name != "nt":
+			return b"AYU-PLAINTEXT\x01" + data
+		try:
+			class _Blob(ctypes.Structure):
+				_fields_ = [("cbData", ctypes.c_uint32),
+					("pbData", ctypes.POINTER(ctypes.c_ubyte))]
+			input_buffer = (ctypes.c_ubyte * len(data)).from_buffer_copy(data)
+			input_blob = _Blob(len(data), input_buffer)
+			output_blob = _Blob()
+			if not ctypes.windll.crypt32.CryptProtectData(
+				ctypes.byref(input_blob), None, None, None, None, 0,
+				ctypes.byref(output_blob)):
+				raise ctypes.WinError()
+			try:
+				return b"AYU-DPAPI\x01" + ctypes.string_at(
+					output_blob.pbData, output_blob.cbData)
+			finally:
+				ctypes.windll.kernel32.LocalFree(output_blob.pbData)
+		except Exception:
+			return b"AYU-PLAINTEXT\x01" + data
+
+	@staticmethod
+	def _unprotect(data):
+		if data.startswith(b"AYU-PLAINTEXT\x01"):
+			return data[len(b"AYU-PLAINTEXT\x01"):]
+		if not data.startswith(b"AYU-DPAPI\x01") or os.name != "nt":
+			return data
+		try:
+			class _Blob(ctypes.Structure):
+				_fields_ = [("cbData", ctypes.c_uint32),
+					("pbData", ctypes.POINTER(ctypes.c_ubyte))]
+			payload = data[len(b"AYU-DPAPI\x01"):]
+			input_buffer = (ctypes.c_ubyte * len(payload)).from_buffer_copy(payload)
+			input_blob = _Blob(len(payload), input_buffer)
+			output_blob = _Blob()
+			if not ctypes.windll.crypt32.CryptUnprotectData(
+				ctypes.byref(input_blob), None, None, None, None, 0,
+				ctypes.byref(output_blob)):
+				raise ctypes.WinError()
+			try:
+				return ctypes.string_at(output_blob.pbData, output_blob.cbData)
+			finally:
+				ctypes.windll.kernel32.LocalFree(output_blob.pbData)
+		except Exception:
+			return b""
+
+	@staticmethod
 	def _bytes(value, length=None):
 		data = bytes(value) if value is not None else b""
 		return data[:length] if length is not None else data
@@ -335,12 +383,12 @@ class _DesktopPackitKey:
 	def _store(self, directory, account, name, value, length):
 		path = self._file(directory, account, name)
 		path.parent.mkdir(parents=True, exist_ok=True)
-		path.write_bytes(self._bytes(value, self._number(length)))
+		path.write_bytes(self._protect(self._bytes(value, self._number(length))))
 		return 0
 
 	def _load(self, directory, account, name, output, length):
 		try:
-			data = self._file(directory, account, name).read_bytes()
+			data = self._unprotect(self._file(directory, account, name).read_bytes())
 		except OSError:
 			return -1
 		capacity = int(ctypes.cast(length, ctypes.POINTER(ctypes.c_uint32))[0])
