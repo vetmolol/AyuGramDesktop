@@ -2057,6 +2057,40 @@ def send_request(request, fn, *, account=None):
 				or not -9223372036854775808 <= poll_hash <= 9223372036854775807):
 			raise ValueError("messages.getPollResults poll_hash must be a signed 64-bit integer")
 		params = {"peer": peer, "msg_id": msg_id, "poll_hash": str(poll_hash)}
+	elif request.method == "messages.getBotApp":
+		app = getattr(request, "app", None)
+		kind = getattr(app, "kind", None)
+		if kind == "id":
+			app_id = getattr(app, "id", None)
+			access_hash = getattr(app, "access_hash", None)
+			if (isinstance(app_id, bool) or not isinstance(app_id, int)
+					or app_id <= 0 or isinstance(access_hash, bool)
+					or not isinstance(access_hash, int)
+					or not -9223372036854775808 <= access_hash <= 9223372036854775807):
+				raise ValueError("messages.getBotApp requires a valid InputBotAppID")
+			app_payload = {"kind": "id", "id": app_id,
+				"access_hash": str(access_hash)}
+		elif kind == "short_name":
+			bot = getattr(app, "bot_id", None)
+			bot_id = getattr(bot, "id", None)
+			bot_hash = getattr(bot, "access_hash", None)
+			short_name = getattr(app, "short_name", None)
+			if (isinstance(bot_id, bool) or not isinstance(bot_id, int)
+					or bot_id <= 0 or isinstance(bot_hash, bool)
+					or not isinstance(bot_hash, int)
+					or not -9223372036854775808 <= bot_hash <= 9223372036854775807
+					or not isinstance(short_name, str) or not short_name
+					or len(short_name) > 64):
+				raise ValueError("messages.getBotApp requires a valid short-name app")
+			app_payload = {"kind": "short_name", "bot_id": bot_id,
+				"bot_access_hash": str(bot_hash), "short_name": short_name}
+		else:
+			raise ValueError("messages.getBotApp requires an InputBotApp")
+		app_hash = getattr(request, "hash", None)
+		if (isinstance(app_hash, bool) or not isinstance(app_hash, int)
+				or not -9223372036854775808 <= app_hash <= 9223372036854775807):
+			raise ValueError("messages.getBotApp hash must be a signed 64-bit integer")
+		params = {"app": app_payload, "hash": str(app_hash)}
 	elif request.method == "messages.getDiscussionMessage":
 		peer = _rpc_input_peer(getattr(request, "peer", None),
 			"messages.getDiscussionMessage")

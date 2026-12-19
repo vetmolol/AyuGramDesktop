@@ -9,6 +9,33 @@ from text_formatting import parse_text
 
 
 class ClientUtilsTests(unittest.TestCase):
+    def test_get_bot_app_request_serializes_both_input_app_variants(self):
+        from android_telegram import install_modules
+        from client_utils import send_request
+        from unittest.mock import patch
+        install_modules()
+        from org.telegram.tgnet import TLRPC
+
+        def capture(app):
+            request = TLRPC.TL_messages_getBotApp()
+            request.app = app
+            request.hash = -123
+            with patch("plugin_settings._plugin", return_value=None):
+                with collect_effects() as effects:
+                    send_request(request, lambda _response, _error: None,
+                        account=2)
+            self.assertEqual(effects[0]["method"], "messages.getBotApp")
+            return effects[0]["params"]
+
+        self.assertEqual(capture(TLRPC.TL_inputBotAppID(12, -34)), {
+            "app": {"kind": "id", "id": 12, "access_hash": "-34"},
+            "hash": "-123"})
+        bot = TLRPC.TL_inputUser(55, 987654)
+        self.assertEqual(capture(TLRPC.TL_inputBotAppShortName(bot, "weather")), {
+            "app": {"kind": "short_name", "bot_id": 55,
+                "bot_access_hash": "987654", "short_name": "weather"},
+            "hash": "-123"})
+
     def test_send_inline_bot_result_request_serializes_schema_fields(self):
         from android_telegram import install_modules
         from client_utils import send_request

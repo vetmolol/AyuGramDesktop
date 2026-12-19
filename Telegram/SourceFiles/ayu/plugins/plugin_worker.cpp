@@ -6654,6 +6654,61 @@ void ApplyRpcRequestEffect(Worker *worker, const QJsonObject &effect) {
 		}).fail([complete](const MTP::Error &error) {
 			complete({}, error.type());
 		}).send();
+	} else if (method == QStringLiteral("messages.getBotApp")) {
+		const auto app = params.value(QStringLiteral("app")).toObject();
+		const auto kind = app.value(QStringLiteral("kind")).toString();
+		bool hashValid = false;
+		const auto hash = params.value(QStringLiteral("hash"))
+			.toString().toLongLong(&hashValid);
+		if (!hashValid) {
+			complete({}, QStringLiteral("GET_BOT_APP_HASH_INVALID"));
+			return;
+		}
+		auto inputApp = MTPInputBotApp();
+		if (kind == QStringLiteral("id")) {
+			const auto id = SafeJsonInteger(app.value(QStringLiteral("id")));
+			bool accessHashValid = false;
+			const auto accessHash = app.value(QStringLiteral("access_hash"))
+				.toString().toLongLong(&accessHashValid);
+			if (!id || *id <= 0 || !accessHashValid) {
+				complete({}, QStringLiteral("GET_BOT_APP_ID_INVALID"));
+				return;
+			}
+			inputApp = MTP_inputBotAppID(MTP_long(*id), MTP_long(accessHash));
+		} else if (kind == QStringLiteral("short_name")) {
+			const auto botId = SafeJsonInteger(app.value(QStringLiteral("bot_id")));
+			bool botHashValid = false;
+			const auto botHash = app.value(QStringLiteral("bot_access_hash"))
+				.toString().toLongLong(&botHashValid);
+			const auto shortName = app.value(QStringLiteral("short_name"));
+			if (!botId || *botId <= 0 || !botHashValid
+				|| !shortName.isString() || shortName.toString().isEmpty()
+				|| shortName.toString().size() > 64) {
+				complete({}, QStringLiteral("GET_BOT_APP_SHORT_NAME_INVALID"));
+				return;
+			}
+			inputApp = MTP_inputBotAppShortName(
+				MTP_inputUser(MTP_long(*botId), MTP_long(botHash)),
+				MTP_string(shortName.toString()));
+		} else {
+			complete({}, QStringLiteral("GET_BOT_APP_KIND_INVALID"));
+			return;
+		}
+		session->api().request(MTPmessages_GetBotApp(
+			inputApp, MTP_long(hash)
+		)).done([complete](const MTPmessages_BotApp &result) {
+			mtpBuffer serialized;
+			result.write(serialized);
+			if (serialized.isEmpty()) {
+				complete({}, QStringLiteral("EMPTY_RESPONSE"));
+				return;
+			}
+			const auto *from = serialized.constData();
+			complete(QJsonObject{{QStringLiteral("__tl_dump__"),
+				MTP::details::DumpToText(from, from + serialized.size())}});
+		}).fail([complete](const MTP::Error &error) {
+			complete({}, error.type());
+		}).send();
 	} else if (method == QStringLiteral("messages.getDiscussionMessage")) {
 		const auto peer = params.value(QStringLiteral("peer")).toObject();
 		const auto peerId = SafeJsonInteger(peer.value(QStringLiteral("id")));

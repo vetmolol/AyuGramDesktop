@@ -2915,6 +2915,31 @@ class _GetPollResults(TLRequest):
 		self.poll_hash = 0
 
 
+class _GetBotApp(TLRequest):
+	method = "messages.getBotApp"
+
+	def __init__(self):
+		super().__init__()
+		self.app = None
+		self.hash = 0
+
+
+class _InputBotAppID:
+	kind = "id"
+
+	def __init__(self, id=0, access_hash=0):
+		self.id = id
+		self.access_hash = access_hash
+
+
+class _InputBotAppShortName:
+	kind = "short_name"
+
+	def __init__(self, bot_id=None, short_name=""):
+		self.bot_id = bot_id
+		self.short_name = short_name
+
+
 class _GetDiscussionMessage(TLRequest):
 	method = "messages.getDiscussionMessage"
 
@@ -15410,6 +15435,9 @@ def install_modules():
 		TL_channels_getMessages=_GetChannelMessages,
 		TL_messages_getPollResults=_GetPollResults,
 		TL_messages_getDiscussionMessage=_GetDiscussionMessage,
+		TL_messages_getBotApp=_GetBotApp,
+		TL_inputBotAppID=_InputBotAppID,
+		TL_inputBotAppShortName=_InputBotAppShortName,
 		TL_messages_getBotCallbackAnswer=_GetBotCallbackAnswer,
 		TL_messages_getWebPagePreview=_GetWebPagePreview,
 		TL_messages_sendVote=_SendVote,
