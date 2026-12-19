@@ -9,6 +9,27 @@ from text_formatting import parse_text
 
 
 class ClientUtilsTests(unittest.TestCase):
+    def test_clear_recent_sticker_and_reaction_requests_serialize(self):
+        from android_telegram import install_modules
+        from client_utils import send_request
+        from unittest.mock import patch
+        install_modules()
+        from org.telegram.tgnet import TLRPC
+
+        for request, method, params in (
+                (TLRPC.TL_messages_clearRecentStickers(),
+                    "messages.clearRecentStickers", {"attached": True}),
+                (TLRPC.TL_messages_clearRecentReactions(),
+                    "messages.clearRecentReactions", {})):
+            if method == "messages.clearRecentStickers":
+                request.attached = True
+            with patch("plugin_settings._plugin", return_value=None):
+                with collect_effects() as effects:
+                    send_request(request, lambda _response, _error: None,
+                        account=2)
+            self.assertEqual(effects[0]["method"], method)
+            self.assertEqual(effects[0]["params"], params)
+
     def test_recent_stickers_request_serializes_flags_and_signed_hash(self):
         from android_telegram import install_modules
         from client_utils import send_request

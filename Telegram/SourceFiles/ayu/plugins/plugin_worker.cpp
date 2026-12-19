@@ -5451,6 +5451,46 @@ void ApplyRpcRequestEffect(Worker *worker, const QJsonObject &effect) {
 		}).fail([complete](const MTP::Error &error) {
 			complete({}, error.type());
 		}).send();
+	} else if (method == QStringLiteral("messages.clearRecentStickers")) {
+		const auto attached = params.value(QStringLiteral("attached"));
+		if (!attached.isBool()) {
+			complete({}, QStringLiteral("CLEAR_RECENT_STICKERS_PARAMS_INVALID"));
+			return;
+		}
+		auto flags = MTPmessages_ClearRecentStickers::Flags(0);
+		if (attached.toBool()) {
+			flags |= MTPmessages_ClearRecentStickers::Flag::f_attached;
+		}
+		session->api().request(MTPmessages_ClearRecentStickers(
+			MTP_flags(flags)
+		)).done([complete](const MTPBool &result) {
+			mtpBuffer serialized;
+			result.write(serialized);
+			if (serialized.isEmpty()) {
+				complete({}, QStringLiteral("EMPTY_RESPONSE"));
+				return;
+			}
+			const auto *from = serialized.constData();
+			complete(QJsonObject{{QStringLiteral("__tl_dump__"),
+				MTP::details::DumpToText(from, from + serialized.size())}});
+		}).fail([complete](const MTP::Error &error) {
+			complete({}, error.type());
+		}).send();
+	} else if (method == QStringLiteral("messages.clearRecentReactions")) {
+		session->api().request(MTPmessages_ClearRecentReactions())
+		.done([complete](const MTPBool &result) {
+			mtpBuffer serialized;
+			result.write(serialized);
+			if (serialized.isEmpty()) {
+				complete({}, QStringLiteral("EMPTY_RESPONSE"));
+				return;
+			}
+			const auto *from = serialized.constData();
+			complete(QJsonObject{{QStringLiteral("__tl_dump__"),
+				MTP::details::DumpToText(from, from + serialized.size())}});
+		}).fail([complete](const MTP::Error &error) {
+			complete({}, error.type());
+		}).send();
 	} else if (method == QStringLiteral("messages.getRecentStickers")) {
 		const auto attached = params.value(QStringLiteral("attached"));
 		bool hashValid = false;

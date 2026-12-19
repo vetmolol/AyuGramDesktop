@@ -2702,6 +2702,13 @@ def send_request(request, fn, *, account=None):
 				or not -2147483648 <= hash_value <= 2147483647):
 			raise ValueError("messages.getAvailableReactions hash must be a signed 32-bit integer")
 		params = {"hash": hash_value}
+	elif request.method == "messages.clearRecentStickers":
+		attached = getattr(request, "attached", False)
+		if type(attached) is not bool:
+			raise ValueError("messages.clearRecentStickers attached must be boolean")
+		params = {"attached": attached}
+	elif request.method == "messages.clearRecentReactions":
+		params = {}
 	elif request.method == "messages.getRecentStickers":
 		attached = getattr(request, "attached", False)
 		hash_value = getattr(request, "hash", None)
