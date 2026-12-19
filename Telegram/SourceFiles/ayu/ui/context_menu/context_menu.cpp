@@ -210,7 +210,10 @@ void AddPluginMessageActions(
 					qWarning() << "Could not queue message context plugin action:" << pluginId;
 				}
 			};
-			const auto longPress = [pluginId, pluginItemId, context] {
+			const auto longPress = [guard, pluginId, pluginItemId, context] {
+				if (guard) {
+					guard->hide();
+				}
 				const auto manager = Ayu::Plugins::Instance();
 				if (!manager->active()) {
 					return;
@@ -489,7 +492,10 @@ void AddPluginPeerActions(
 						}
 					});
 			};
-			const auto longPress = [manager, pluginId, itemId, context] {
+			const auto longPress = [guard, manager, pluginId, itemId, context] {
+				if (guard) {
+					guard->hide();
+				}
 				if (!manager->active()) {
 					return;
 				}
