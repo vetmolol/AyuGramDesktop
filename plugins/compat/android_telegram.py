@@ -11297,6 +11297,11 @@ class _DesktopUItem:
 
 class _DesktopSettingsActivity:
 	"""Reflection facade for Telegram's settings item insertion hooks."""
+	__java_method_overloads__ = {
+		"fillItems": ({"return": "void", "parameters": (
+			"java.util.ArrayList",
+			"org.telegram.ui.Components.UniversalAdapter")},)
+	}
 
 	@classmethod
 	def getClass(cls):

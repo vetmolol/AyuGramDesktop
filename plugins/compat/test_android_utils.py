@@ -133,6 +133,16 @@ class AndroidUtilsTests(unittest.TestCase):
         view.setVisibility(1)
         self.assertEqual(view.getVisibility(), View.VISIBLE)
 
+    def test_settings_activity_fill_items_reflection_signature(self):
+        from android_telegram import install_modules
+        install_modules()
+        from hook_utils import find_class, get_method
+        from java import jclass
+        method = get_method(find_class("org.telegram.ui.SettingsActivity"),
+            "fillItems", jclass("java.util.ArrayList"),
+            jclass("org.telegram.ui.Components.UniversalAdapter"))
+        self.assertIsNotNone(method)
+
     def test_asset_manager_reads_plugin_assets_and_rejects_traversal(self):
         from android_telegram import (_DesktopActivityContext,
             _DesktopAssetManager, install_modules)
