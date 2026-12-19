@@ -59,9 +59,17 @@ Telegram TL schema. There is therefore no finite total from which to calculate
 an overall “remaining methods” count. The 24 compatibility surfaces above are
 the finite progress measure; the named request handlers are tracked separately.
 
-The current full Python compatibility discovery run passes 622 tests with four
-expected skips. The Release build also packages the same compatibility modules
-as the source tree, verified by SHA-256 for the changed Android bridge.
+The current full Python compatibility discovery run passes 686 tests with four
+expected skips and eight subtests. The Release build packages the current
+`dev_server_transport.py` module, verified against the source tree by SHA-256.
+The pinned exteraGram SDK `DevServer` was exercised end to end on Windows with
+a registered test plugin. Its `get_plugins`, enable, enabled-state reporting,
+disable, remove, and stop paths work over the authenticated named-pipe bridge.
+The test found that the SDK's own `getInstance()` call removed disabled plugins
+from its map before management commands could find them. The transport adapter
+now refreshes registered entries around that lookup. SDK-driven UI callbacks
+were executed synchronously in this headless probe, so native Qt callback
+delivery still needs an in-app check.
 Manual runtime probes additionally load the public ADB Lite, Auto Forwarder,
 and Templates plugins from the reference collection, including their startup
 effects and background worker cleanup.
