@@ -258,6 +258,68 @@ class Plugin(BasePlugin):
 			finally:
 				runtime.close()
 
+	def test_install_updates_running_elyx_archive_to_python_plugin(self):
+		from registry import PluginRegistry
+		from runtime import PluginRuntime
+
+		archive_stream = io.BytesIO()
+		with zipfile.ZipFile(archive_stream, "w") as archive:
+			archive.writestr("refmap.yml", json.dumps({
+				"main": "main.py", "metainfo": "metainfo.yml"}))
+			archive.writestr("metainfo.yml", json.dumps({
+				"__id__": "elyx_to_python", "__name__": "Elyx to Python",
+				"__version__": "1.0"}))
+			archive.writestr("main.py", '''
+from base_plugin import BasePlugin
+from ui.settings import Input
+class Plugin(BasePlugin):
+    def create_settings(self): return [Input(key="saved", text="Saved", default="init")]
+    def on_plugin_load(self): self.set_setting("loaded_version", 1)
+''')
+		old_archive = archive_stream.getvalue()
+		new_source = b'''\
+from base_plugin import BasePlugin
+from ui.settings import Input
+__id__ = "elyx_to_python"
+__name__ = "Elyx to Python"
+__version__ = "2.0"
+class Plugin(BasePlugin):
+    def create_settings(self): return [Input(key="saved", text="Saved", default="init")]
+    def on_plugin_load(self): self.set_setting("loaded_version", 2)
+'''
+		entry = {
+			"id": "elyx_to_python", "name": "Elyx to Python", "version": "2.0",
+			"file": "plugins/elyx_to_python.plugin", "size": len(new_source),
+			"sha256": hashlib.sha256(new_source).hexdigest(),
+		}
+		repository = plugin_repositories.RepositoryIndex(
+			"https://example.com/catalog/extera-plugins.json",
+			{"schema": 1, "name": "Example", "plugins": [entry]})
+		with tempfile.TemporaryDirectory() as directory:
+			root = Path(directory)
+			plugin_dir = root / "data" / "plugins"
+			plugin_dir.mkdir(parents=True)
+			old_path = plugin_dir / "elyx_to_python.elyx.zip"
+			old_path.write_bytes(old_archive)
+			registry = PluginRegistry(root / "registry.json")
+			runtime = PluginRuntime()
+			try:
+				registry.register(old_path)
+				registry.enable("elyx_to_python", runtime)
+				registry.set_setting("elyx_to_python", "saved", "keep", runtime)
+				with patch("file_utils._data_root", root / "data"), patch.object(
+					plugin_repositories, "_read_https", return_value=new_source):
+					target = repository.install(
+						repository.plugins[0], registry, runtime, enable=True)
+				self.assertEqual(target.suffix, ".plugin")
+				self.assertFalse(old_path.exists())
+				self.assertEqual(registry.entries["elyx_to_python"]["settings"]["saved"],
+					"keep")
+				self.assertEqual(runtime._plugins["elyx_to_python"][0].get_setting(
+					"loaded_version"), 2)
+			finally:
+				runtime.close()
+
 	def test_failed_update_restores_previous_running_plugin(self):
 		from registry import PluginRegistry
 		from runtime import PluginRuntime
