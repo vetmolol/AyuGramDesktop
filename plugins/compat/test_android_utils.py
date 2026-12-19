@@ -194,6 +194,13 @@ class AndroidUtilsTests(unittest.TestCase):
             for effect in effects))
         self.assertEqual(delegate.events[-1], "destroy")
 
+        # Native Qt sends this callback for Esc, the window close button, and
+        # other dismissals. Cleanup must remain idempotent after finishFragment.
+        from ui.alert import dispatch_closed
+        self.assertTrue(dispatch_closed(dialog["dialog_id"], cancelled=True, back=True)
+            ["delivered"])
+        self.assertEqual(delegate.events.count("destroy"), 1)
+
     def test_asset_manager_reads_plugin_assets_and_rejects_traversal(self):
         from android_telegram import (_DesktopActivityContext,
             _DesktopAssetManager, install_modules)
