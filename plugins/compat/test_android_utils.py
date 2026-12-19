@@ -113,6 +113,26 @@ class AndroidUtilsTests(unittest.TestCase):
         from android.view import View
         self.assertEqual(View.OVER_SCROLL_NEVER, 2)
 
+    def test_view_fading_edge_controls_match_android_shape(self):
+        from android_telegram import install_modules
+        install_modules()
+        from android.view import View
+        view = View()
+        view.setHorizontalFadingEdgeEnabled(True)
+        view.setVerticalFadingEdgeEnabled(True)
+        view.setFadingEdgeLength(12)
+        self.assertTrue(view.isHorizontalFadingEdgeEnabled())
+        self.assertTrue(view.isVerticalFadingEdgeEnabled())
+        self.assertEqual(view.getFadingEdgeLength(), 12)
+
+    def test_view_visibility_accepts_legacy_plugin_visible_value(self):
+        from android_telegram import install_modules
+        install_modules()
+        from android.view import View
+        view = View()
+        view.setVisibility(1)
+        self.assertEqual(view.getVisibility(), View.VISIBLE)
+
     def test_asset_manager_reads_plugin_assets_and_rejects_traversal(self):
         from android_telegram import (_DesktopActivityContext,
             _DesktopAssetManager, install_modules)

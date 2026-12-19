@@ -135,6 +135,9 @@ class View:
 	OVER_SCROLL_ALWAYS = 0
 	OVER_SCROLL_IF_CONTENT_SCROLLS = 1
 	OVER_SCROLL_NEVER = 2
+	FADING_EDGE_NONE = 0
+	FADING_EDGE_HORIZONTAL = 1
+	FADING_EDGE_VERTICAL = 2
 
 	def performHapticFeedback(self, _feedback_constant, _flags=0):
 		"""Accept Android haptic calls without pretending Desktop has a vibrator."""
@@ -215,6 +218,9 @@ class View:
 		self.minimum_width = 0
 		self.minimum_height = 0
 		self.pressed = False
+		self._horizontal_fading_edge = False
+		self._vertical_fading_edge = False
+		self._fading_edge_length = 0
 		self.alpha = 1.0
 		self.scale_x = 1.0
 		self.scale_y = 1.0
@@ -224,6 +230,10 @@ class View:
 		self._ui_handler = None
 
 	def setVisibility(self, visibility):
+		# A few exteraGram plugins use the legacy truthy value 1 for visible.
+		# Normalize it while retaining Android's canonical 0/4/8 values.
+		if visibility == 1:
+			visibility = self.VISIBLE
 		if visibility not in (self.VISIBLE, self.INVISIBLE, self.GONE):
 			raise ValueError("Unknown Android view visibility")
 		self.visibility = visibility
@@ -231,6 +241,24 @@ class View:
 
 	def getVisibility(self):
 		return self.visibility
+
+	def setHorizontalFadingEdgeEnabled(self, enabled):
+		self._horizontal_fading_edge = bool(enabled)
+
+	def isHorizontalFadingEdgeEnabled(self):
+		return self._horizontal_fading_edge
+
+	def setVerticalFadingEdgeEnabled(self, enabled):
+		self._vertical_fading_edge = bool(enabled)
+
+	def isVerticalFadingEdgeEnabled(self):
+		return self._vertical_fading_edge
+
+	def setFadingEdgeLength(self, length):
+		self._fading_edge_length = _dimension(length)
+
+	def getFadingEdgeLength(self):
+		return self._fading_edge_length
 
 	def getContext(self):
 		return self.context
