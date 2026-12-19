@@ -164,8 +164,11 @@ class AndroidUtilsTests(unittest.TestCase):
             def onFragmentDestroy(self): self.events.append("destroy")
 
         delegate = Delegate()
+        delegate.getTitle = lambda: "Delegate title"
         fragment = _DesktopUniversalFragment(delegate)
+        self.assertEqual(fragment.getTitle(), "Delegate title")
         fragment.setTitle("Panel buttons")
+        self.assertEqual(fragment.getTitle(), "Panel buttons")
         bar = fragment.getActionBar()
         bar.setBackgroundColor(0xFF123456)
         bar.setBackButtonContentDescription("Back to chats")

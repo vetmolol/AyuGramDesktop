@@ -2490,7 +2490,10 @@ class _DesktopUniversalFragment:
 			title_view.setText(self._title)
 
 	def getTitle(self):
-		return self._title
+		if self._title:
+			return self._title
+		callback = getattr(self.delegate, "getTitle", None)
+		return str(callback()) if callable(callback) else ""
 
 	def getActionBar(self):
 		return self._action_bar
