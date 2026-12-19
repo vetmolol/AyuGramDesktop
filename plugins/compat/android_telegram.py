@@ -2468,9 +2468,12 @@ class _DesktopUniversalFragment:
 		self._title = ""
 		self._action_bar = _DesktopUniversalActionBar(self)
 		self._destroyed = False
+		self._created = False
 
 	def createView(self, context):
-		self._call_delegate("onFragmentCreate")
+		if not self._created:
+			self._created = True
+			self._call_delegate("onFragmentCreate")
 		callback = getattr(self.delegate, "beforeCreateView", None)
 		self.fragmentView = callback() if callable(callback) else None
 		self._call_delegate("afterCreateView", self.fragmentView)
