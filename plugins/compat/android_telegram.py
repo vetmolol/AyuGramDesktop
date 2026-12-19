@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import json
+import base64
 import shutil
 import subprocess
 import tempfile
@@ -62,6 +63,13 @@ def _get_or_create_instance(cls, key):
 def _desktop_resource_name(resource_id, resource_type="drawable"):
 	entry = _desktop_resource_names.get(int(resource_id))
 	return (entry[2] if entry and entry[1] == resource_type else None)
+
+
+def _desktop_icon_pack_payload(resource_name):
+	manager = globals().get("_DESKTOP_ICON_MANAGER")
+	if manager is None or not isinstance(resource_name, str):
+		return None
+	return manager.resolveIcon(resource_name)
 
 
 def _call_notification_observer(observer, notification_id, account, args):
@@ -2707,6 +2715,27 @@ class _DesktopIconManager:
 
 	def getActivePack(self):
 		return deepcopy(self._packs.get(self._active))
+
+	def resolveIcon(self, resource_name):
+		pack = self._packs.get(self._active)
+		if not pack or not isinstance(resource_name, str):
+			return None
+		icons = pack["metadata"].get("icons", {})
+		member = icons.get(resource_name)
+		if isinstance(member, dict):
+			member = member.get("file") or member.get("path")
+		if not isinstance(member, str) or not member or member.startswith(("/", "\\")) \
+				or ".." in Path(member).parts:
+			return None
+		from zipfile import ZipFile
+		try:
+			with ZipFile(pack["path"]) as archive:
+				info = archive.getinfo(member)
+				if info.file_size > 4 * 1024 * 1024:
+					return None
+				return base64.b64encode(archive.read(info)).decode("ascii")
+		except (KeyError, OSError, ValueError):
+			return None
 
 
 _DESKTOP_ICON_MANAGER = _DesktopIconManager()

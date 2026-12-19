@@ -49,6 +49,13 @@ def _image_resource_descriptor(drawable):
 		result = {"resource": int(resource_id)}
 		if isinstance(resource_name, str) and resource_name:
 			result["name"] = resource_name
+			try:
+				from android_telegram import _desktop_icon_pack_payload
+				payload = _desktop_icon_pack_payload(resource_name)
+				if payload:
+					result["icon_pack_data"] = payload
+			except (ImportError, RuntimeError, ValueError):
+				pass
 		return result
 	return drawable.__class__.__name__ if drawable is not None else None
 

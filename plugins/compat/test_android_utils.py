@@ -36,6 +36,8 @@ class AndroidUtilsTests(unittest.TestCase):
         from android_telegram import install_modules
         install_modules()
         from com.exteragram.messenger.icons import IconManager
+        IconManager.INSTANCE._packs.clear()
+        IconManager.INSTANCE._active = None
         archive = Path(tempfile.mkdtemp()) / "PuffyPack.icons"
         with zipfile.ZipFile(archive, "w") as output:
             output.writestr("metadata.json", json.dumps({
@@ -46,6 +48,31 @@ class AndroidUtilsTests(unittest.TestCase):
         self.assertEqual(IconManager.INSTANCE.getActivePack()["metadata"]["packName"],
             "Puffy Pack")
         self.assertEqual(len(IconManager.INSTANCE.getInstalledPacks()), 1)
+        IconManager.INSTANCE._packs.clear()
+        IconManager.INSTANCE._active = None
+
+    def test_active_icon_pack_resolves_resource_payload_for_desktop_views(self):
+        from android_telegram import _DesktopResourceId, install_modules
+        from android_views import ImageView
+        from PIL import Image
+        install_modules()
+        from com.exteragram.messenger.icons import IconManager
+        IconManager.INSTANCE._packs.clear()
+        IconManager.INSTANCE._active = None
+        archive = Path(tempfile.mkdtemp()) / "Icons.icons"
+        image_data = io.BytesIO()
+        Image.new("RGBA", (4, 4), (255, 0, 0, 255)).save(image_data, format="PNG")
+        with zipfile.ZipFile(archive, "w") as output:
+            output.writestr("metadata.json", json.dumps({
+                "schemaVersion": 1, "packName": "Icons", "packId": "icons",
+                "icons": {"msg_plugins": "icons/msg_plugins.png"}}))
+            output.writestr("icons/msg_plugins.png", image_data.getvalue())
+        IconManager.INSTANCE.handleIconPack(None, archive)
+        view = ImageView()
+        view.setImageResource(_DesktopResourceId("org.telegram.messenger", "drawable", "msg_plugins"))
+        self.assertIn("icon_pack_data", view.serialize()["image_drawable"])
+        IconManager.INSTANCE._packs.clear()
+        IconManager.INSTANCE._active = None
 
     def test_android_view_post_and_remove_callbacks_use_desktop_ui_queue(self):
         from android_views import View

@@ -272,6 +272,26 @@ void AppendPluginViewStyle(QWidget *widget, const QString &extra) {
 QPixmap PluginImagePixmap(const QJsonValue &value) {
 	if (value.isObject()) {
 		const auto resource = value.toObject();
+		const auto packed = resource.value(QStringLiteral("icon_pack_data"));
+		if (packed.isString()) {
+			const auto bytes = QByteArray::fromBase64(packed.toString().toLatin1());
+			if (!bytes.isEmpty() && bytes.size() <= kMaxPluginImageData) {
+				auto buffer = QBuffer();
+				buffer.setData(bytes);
+				if (buffer.open(QIODevice::ReadOnly)) {
+					auto reader = QImageReader(&buffer);
+					reader.setDecideFormatFromContent(true);
+					const auto size = reader.size();
+					if (size.width() >= 1 && size.height() >= 1
+						&& size.width() <= kMaxPluginImageEdge
+						&& size.height() <= kMaxPluginImageEdge
+						&& qint64(size.width()) * size.height() <= kMaxPluginImagePixels) {
+						auto image = reader.read();
+						if (!image.isNull()) return QPixmap::fromImage(std::move(image));
+					}
+				}
+			}
+		}
 		const auto resourceId = SafeJsonInteger(
 			resource.value(QStringLiteral("resource")));
 		if (!resourceId || *resourceId <= 0) {
