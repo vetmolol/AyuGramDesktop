@@ -15,7 +15,10 @@ import re
 from threading import RLock
 from weakref import WeakValueDictionary
 
-from java import jvoid
+from java import jclass, jvoid
+
+# Match the SDK's public type alias for objects returned by jclass().
+JavaClass = type(jclass("java.lang.Object"))
 
 
 @dataclass(frozen=True)
