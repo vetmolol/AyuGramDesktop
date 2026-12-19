@@ -162,6 +162,12 @@ class AndroidUtilsTests(unittest.TestCase):
         self.assertTrue(any(effect.get("type") == "alert_dialog"
             and effect.get("title") == "Panel buttons" for effect in effects))
 
+        with bind_plugin(SimpleNamespace(id="universal-test")):
+            with collect_effects() as effects:
+                fragment.finishFragment()
+        self.assertTrue(any(effect.get("type") == "dismiss_alert_dialog"
+            for effect in effects))
+
     def test_asset_manager_reads_plugin_assets_and_rejects_traversal(self):
         from android_telegram import (_DesktopActivityContext,
             _DesktopAssetManager, install_modules)

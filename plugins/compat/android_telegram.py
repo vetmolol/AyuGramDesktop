@@ -2482,6 +2482,10 @@ class _DesktopUniversalFragment:
 		return None
 
 	def finishFragment(self, *_args):
+		dialog = getattr(self, "_desktop_dialog", None)
+		if dialog is not None and callable(getattr(dialog, "dismiss", None)):
+			dialog.dismiss()
+		self._desktop_dialog = None
 		return None
 
 
