@@ -3539,6 +3539,32 @@ class _GetQuickReplyMessages(TLRequest):
 		self.hash = 0
 
 
+class _EditQuickReplyShortcut(TLRequest):
+	method = "messages.editQuickReplyShortcut"
+
+	def __init__(self):
+		super().__init__()
+		self.shortcut_id = 0
+		self.shortcut = ""
+
+
+class _DeleteQuickReplyShortcut(TLRequest):
+	method = "messages.deleteQuickReplyShortcut"
+
+	def __init__(self):
+		super().__init__()
+		self.shortcut_id = 0
+
+
+class _DeleteQuickReplyMessages(TLRequest):
+	method = "messages.deleteQuickReplyMessages"
+
+	def __init__(self):
+		super().__init__()
+		self.shortcut_id = 0
+		self.id = _MutableVector()
+
+
 class _GetEmojiProfilePhotoGroups(TLRequest):
 	method = "messages.getEmojiProfilePhotoGroups"
 
@@ -15426,6 +15452,9 @@ def install_modules():
 		TL_messages_getQuickReplies=_GetQuickReplies,
 		TL_messages_checkQuickReplyShortcut=_CheckQuickReplyShortcut,
 		TL_messages_getQuickReplyMessages=_GetQuickReplyMessages,
+		TL_messages_editQuickReplyShortcut=_EditQuickReplyShortcut,
+		TL_messages_deleteQuickReplyShortcut=_DeleteQuickReplyShortcut,
+		TL_messages_deleteQuickReplyMessages=_DeleteQuickReplyMessages,
 		TL_messages_getEmojiProfilePhotoGroups=_GetEmojiProfilePhotoGroups,
 		TL_messages_getEmojiStickerGroups=_GetEmojiStickerGroups,
 		TL_messages_getDefaultHistoryTTL=_GetDefaultHistoryTTL,

@@ -2709,6 +2709,29 @@ def send_request(request, fn, *, account=None):
 		params = {"attached": attached}
 	elif request.method == "messages.clearRecentReactions":
 		params = {}
+	elif request.method == "messages.editQuickReplyShortcut":
+		shortcut_id = getattr(request, "shortcut_id", None)
+		shortcut = getattr(request, "shortcut", None)
+		if (isinstance(shortcut_id, bool) or not isinstance(shortcut_id, int)
+				or not 1 <= shortcut_id <= 2147483647
+				or not isinstance(shortcut, str) or not shortcut or len(shortcut) > 64):
+			raise ValueError("messages.editQuickReplyShortcut fields are invalid")
+		params = {"shortcut_id": shortcut_id, "shortcut": shortcut}
+	elif request.method == "messages.deleteQuickReplyShortcut":
+		shortcut_id = getattr(request, "shortcut_id", None)
+		if (isinstance(shortcut_id, bool) or not isinstance(shortcut_id, int)
+				or not 1 <= shortcut_id <= 2147483647):
+			raise ValueError("messages.deleteQuickReplyShortcut shortcut_id is invalid")
+		params = {"shortcut_id": shortcut_id}
+	elif request.method == "messages.deleteQuickReplyMessages":
+		shortcut_id = getattr(request, "shortcut_id", None)
+		ids = list(getattr(request, "id", ()) or ())
+		if (isinstance(shortcut_id, bool) or not isinstance(shortcut_id, int)
+				or not 1 <= shortcut_id <= 2147483647 or not ids or len(ids) > 100
+				or any(isinstance(item, bool) or not isinstance(item, int)
+					or not 0 < item <= 2147483647 for item in ids)):
+			raise ValueError("messages.deleteQuickReplyMessages fields are invalid")
+		params = {"shortcut_id": shortcut_id, "id": ids}
 	elif request.method == "messages.getQuickReplies":
 		hash_value = getattr(request, "hash", None)
 		if (isinstance(hash_value, bool) or not isinstance(hash_value, int)

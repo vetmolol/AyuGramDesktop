@@ -5534,6 +5534,39 @@ void ApplyRpcRequestEffect(Worker *worker, const QJsonObject &effect) {
 		}).fail([complete](const MTP::Error &error) {
 			complete({}, error.type());
 		}).send();
+	} else if (method == QStringLiteral("messages.editQuickReplyShortcut")) {
+		const auto shortcutId = SafeJsonInteger(params.value(QStringLiteral("shortcut_id")));
+		const auto shortcut = params.value(QStringLiteral("shortcut"));
+		if (!shortcutId || *shortcutId <= 0 || *shortcutId > INT_MAX
+			|| !shortcut.isString() || shortcut.toString().isEmpty()
+			|| shortcut.toString().size() > 64) {
+			complete({}, QStringLiteral("EDIT_QUICK_REPLY_SHORTCUT_PARAMS_INVALID")); return;
+		}
+		session->api().request(MTPmessages_EditQuickReplyShortcut(
+			MTP_int(int(*shortcutId)), MTP_string(shortcut.toString())))
+		.done([complete](const MTPBool &result) { mtpBuffer serialized; result.write(serialized);
+			if (serialized.isEmpty()) { complete({}, QStringLiteral("EMPTY_RESPONSE")); return; }
+			const auto *from = serialized.constData(); complete(QJsonObject{{QStringLiteral("__tl_dump__"), MTP::details::DumpToText(from, from + serialized.size())}}); })
+		.fail([complete](const MTP::Error &error) { complete({}, error.type()); }).send();
+	} else if (method == QStringLiteral("messages.deleteQuickReplyShortcut")) {
+		const auto shortcutId = SafeJsonInteger(params.value(QStringLiteral("shortcut_id")));
+		if (!shortcutId || *shortcutId <= 0 || *shortcutId > INT_MAX) { complete({}, QStringLiteral("DELETE_QUICK_REPLY_SHORTCUT_ID_INVALID")); return; }
+		session->api().request(MTPmessages_DeleteQuickReplyShortcut(MTP_int(int(*shortcutId))))
+		.done([complete](const MTPBool &result) { mtpBuffer serialized; result.write(serialized);
+			if (serialized.isEmpty()) { complete({}, QStringLiteral("EMPTY_RESPONSE")); return; }
+			const auto *from = serialized.constData(); complete(QJsonObject{{QStringLiteral("__tl_dump__"), MTP::details::DumpToText(from, from + serialized.size())}}); })
+		.fail([complete](const MTP::Error &error) { complete({}, error.type()); }).send();
+	} else if (method == QStringLiteral("messages.deleteQuickReplyMessages")) {
+		const auto shortcutId = SafeJsonInteger(params.value(QStringLiteral("shortcut_id")));
+		const auto values = params.value(QStringLiteral("id")).toArray();
+		if (!shortcutId || *shortcutId <= 0 || *shortcutId > INT_MAX || values.isEmpty() || values.size() > 100) { complete({}, QStringLiteral("DELETE_QUICK_REPLY_MESSAGES_PARAMS_INVALID")); return; }
+		auto ids = QVector<MTPint>(); ids.reserve(values.size());
+		for (const auto &value : values) { const auto id = SafeJsonInteger(value); if (!id || *id <= 0 || *id > INT_MAX) { complete({}, QStringLiteral("DELETE_QUICK_REPLY_MESSAGES_IDS_INVALID")); return; } ids.push_back(MTP_int(int(*id))); }
+		session->api().request(MTPmessages_DeleteQuickReplyMessages(MTP_int(int(*shortcutId)), MTP_vector<MTPint>(std::move(ids))))
+		.done([complete, session](const MTPUpdates &result) { session->api().applyUpdates(result); mtpBuffer serialized; result.write(serialized);
+			if (serialized.isEmpty()) { complete({}, QStringLiteral("EMPTY_RESPONSE")); return; }
+			const auto *from = serialized.constData(); complete(QJsonObject{{QStringLiteral("__tl_dump__"), MTP::details::DumpToText(from, from + serialized.size())}}); })
+		.fail([complete](const MTP::Error &error) { complete({}, error.type()); }).send();
 	} else if (method == QStringLiteral("messages.getQuickReplies")) {
 		bool hashValid = false;
 		const auto hash = params.value(QStringLiteral("hash"))

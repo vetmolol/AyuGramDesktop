@@ -9,6 +9,34 @@ from text_formatting import parse_text
 
 
 class ClientUtilsTests(unittest.TestCase):
+    def test_quick_reply_mutation_requests_serialize(self):
+        from android_telegram import install_modules
+        from client_utils import send_request
+        from unittest.mock import patch
+        install_modules()
+        from org.telegram.tgnet import TLRPC
+
+        requests = []
+        request = TLRPC.TL_messages_editQuickReplyShortcut()
+        request.shortcut_id = 4; request.shortcut = "hello"
+        requests.append((request, "messages.editQuickReplyShortcut",
+            {"shortcut_id": 4, "shortcut": "hello"}))
+        request = TLRPC.TL_messages_deleteQuickReplyShortcut()
+        request.shortcut_id = 4
+        requests.append((request, "messages.deleteQuickReplyShortcut",
+            {"shortcut_id": 4}))
+        request = TLRPC.TL_messages_deleteQuickReplyMessages()
+        request.shortcut_id = 4; request.id.add(11); request.id.add(22)
+        requests.append((request, "messages.deleteQuickReplyMessages",
+            {"shortcut_id": 4, "id": [11, 22]}))
+        for request, method, params in requests:
+            with patch("plugin_settings._plugin", return_value=None):
+                with collect_effects() as effects:
+                    send_request(request, lambda _response, _error: None,
+                        account=2)
+            self.assertEqual(effects[0]["method"], method)
+            self.assertEqual(effects[0]["params"], params)
+
     def test_quick_reply_requests_serialize(self):
         from android_telegram import install_modules
         from client_utils import send_request
