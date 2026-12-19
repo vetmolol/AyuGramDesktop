@@ -267,10 +267,12 @@ verification in AyuGram Desktop.
   received message ID and text as expected. Its actual `_send_forwarded_message`
   method serialized synthetic text and a pre-uploaded document through the
   worker request serializer into `messages.sendMessage` and `messages.sendMedia`
-  effects, including the peer access hash and document file reference. The probe
-  did not call `on_plugin_load()` (which starts network polling), exercise the
-  forwarding rules, upload a local file, or send a live Telegram request; those
-  paths remain unverified.
+  effects, including the peer access hash and document file reference. Its
+  `_send_album` method also serialized two pre-uploaded documents through
+  `messages.sendMultiMedia`, keeping the album caption on the first item. The
+  probe did not call `on_plugin_load()` (which starts network polling), exercise
+  the forwarding rules, upload a local file, or send a live Telegram request;
+  those paths remain unverified.
 
 ## References
 
