@@ -143,6 +143,25 @@ class AndroidUtilsTests(unittest.TestCase):
             jclass("org.telegram.ui.Components.UniversalAdapter"))
         self.assertIsNotNone(method)
 
+    def test_universal_fragment_opens_as_desktop_dialog(self):
+        from android_telegram import DesktopFragment, _DesktopUniversalFragment, install_modules
+        from android_views import TextView
+        from desktop_effects import collect_effects
+        from plugin_settings import bind_plugin
+        install_modules()
+
+        class Delegate:
+            def beforeCreateView(self):
+                return TextView()
+
+        fragment = _DesktopUniversalFragment(Delegate())
+        fragment.setTitle("Panel buttons")
+        with bind_plugin(SimpleNamespace(id="universal-test")):
+            with collect_effects() as effects:
+                self.assertTrue(DesktopFragment.getInstance(0).presentFragment(fragment))
+        self.assertTrue(any(effect.get("type") == "alert_dialog"
+            and effect.get("title") == "Panel buttons" for effect in effects))
+
     def test_asset_manager_reads_plugin_assets_and_rejects_traversal(self):
         from android_telegram import (_DesktopActivityContext,
             _DesktopAssetManager, install_modules)

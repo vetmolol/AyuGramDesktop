@@ -2654,9 +2654,19 @@ class DesktopFragment:
 		return _DesktopTheme.ResourcesProvider()
 
 	def presentFragment(self, fragment, *args, **kwargs):
+		if isinstance(fragment, _DesktopUniversalFragment):
+			from ui.alert import AlertDialogBuilder
+			view = fragment.createView(self.getParentActivity())
+			builder = AlertDialogBuilder(self.getParentActivity())
+			if fragment.getTitle():
+				builder.set_title(fragment.getTitle())
+			if view is not None:
+				builder.set_view(view)
+			fragment._desktop_dialog = builder.show()
+			return True
 		if not isinstance(fragment, _DesktopPluginSettingsActivity):
 			raise NotImplementedError(
-				"Desktop navigation only supports the exteraGram plugin settings screen")
+				"Desktop navigation only supports exteraGram plugin and universal settings screens")
 		from desktop_effects import emit_effect
 		emit_effect({"type": "open_plugin_settings",
 			"plugin_id": fragment.plugin_id})
