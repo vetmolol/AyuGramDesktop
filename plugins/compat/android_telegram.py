@@ -2466,6 +2466,7 @@ class _DesktopUniversalFragment:
 		self.delegate = delegate
 		self.fragmentView = None
 		self._title = ""
+		self._action_bar = _DesktopUniversalActionBar(self)
 
 	def createView(self, context):
 		callback = getattr(self.delegate, "beforeCreateView", None)
@@ -2479,7 +2480,7 @@ class _DesktopUniversalFragment:
 		return self._title
 
 	def getActionBar(self):
-		return None
+		return self._action_bar
 
 	def finishFragment(self, *_args):
 		dialog = getattr(self, "_desktop_dialog", None)
@@ -2487,6 +2488,59 @@ class _DesktopUniversalFragment:
 			dialog.dismiss()
 		self._desktop_dialog = None
 		return None
+
+
+class _DesktopUniversalActionBar:
+	"""Android-style action-bar facade rendered above a universal fragment."""
+
+	class _BackClickListener:
+		def __init__(self, fragment):
+			self.fragment = fragment
+		def onClick(self, _view):
+			self.fragment.finishFragment()
+
+	class _BackButton(Button):
+		def __init__(self):
+			super().__init__()
+			self.setText("‹")
+			self.setContentDescription("Back")
+			self.setLayoutParams(LinearLayout.LayoutParams(48, 48))
+
+	def __init__(self, fragment):
+		self.fragment = fragment
+		self.background_color = None
+		self._view = None
+		self._title_view = None
+		self.back_button = self._BackButton()
+		self.back_button.setOnClickListener(self._BackClickListener(fragment))
+
+	def setBackgroundColor(self, color):
+		self.background_color = color
+		if self._view is not None:
+			self._view.setBackgroundColor(color)
+
+	def setBackButtonImage(self, _resource_id):
+		return None
+
+	def setBackButtonContentDescription(self, description):
+		self.back_button.setContentDescription(description)
+
+	def getBackButton(self):
+		return self.back_button
+
+	def createView(self, context=None):
+		bar = LinearLayout(context)
+		bar.setOrientation(LinearLayout.HORIZONTAL)
+		if self.background_color is not None:
+			bar.setBackgroundColor(self.background_color)
+		bar.addView(self.back_button)
+		title = TextView(context)
+		title.setText(self.fragment.getTitle())
+		title.setGravity(0x10)
+		bar.addView(title)
+		self._view = bar
+		self._title_view = title
+		return bar
 
 
 class _DesktopOutlineTextContainerView(FrameLayout):
@@ -2661,11 +2715,14 @@ class DesktopFragment:
 		if isinstance(fragment, _DesktopUniversalFragment):
 			from ui.alert import AlertDialogBuilder
 			view = fragment.createView(self.getParentActivity())
-			builder = AlertDialogBuilder(self.getParentActivity())
-			if fragment.getTitle():
-				builder.set_title(fragment.getTitle())
+			content = LinearLayout(self.getParentActivity())
+			content.setOrientation(LinearLayout.VERTICAL)
+			content.addView(fragment.getActionBar().createView(
+				self.getParentActivity()))
 			if view is not None:
-				builder.set_view(view)
+				content.addView(view)
+			builder = AlertDialogBuilder(self.getParentActivity())
+			builder.set_view(content)
 			fragment._desktop_dialog = builder.show()
 			return True
 		if not isinstance(fragment, _DesktopPluginSettingsActivity):

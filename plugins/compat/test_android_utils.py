@@ -156,15 +156,20 @@ class AndroidUtilsTests(unittest.TestCase):
 
         fragment = _DesktopUniversalFragment(Delegate())
         fragment.setTitle("Panel buttons")
+        bar = fragment.getActionBar()
+        bar.setBackgroundColor(0xFF123456)
+        bar.setBackButtonContentDescription("Back to chats")
         with bind_plugin(SimpleNamespace(id="universal-test")):
             with collect_effects() as effects:
                 self.assertTrue(DesktopFragment.getInstance(0).presentFragment(fragment))
-        self.assertTrue(any(effect.get("type") == "alert_dialog"
-            and effect.get("title") == "Panel buttons" for effect in effects))
+        dialog = next(effect for effect in effects if effect.get("type") == "alert_dialog")
+        self.assertEqual(dialog.get("view", {}).get("children", [{}])[0]
+            .get("children", [{}])[1].get("text"), "Panel buttons")
+        self.assertEqual(bar.getBackButton().getContentDescription(), "Back to chats")
 
         with bind_plugin(SimpleNamespace(id="universal-test")):
             with collect_effects() as effects:
-                fragment.finishFragment()
+                bar.getBackButton().performClick()
         self.assertTrue(any(effect.get("type") == "dismiss_alert_dialog"
             for effect in effects))
 
