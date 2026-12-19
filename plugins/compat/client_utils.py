@@ -3674,6 +3674,7 @@ def send_message(params, parse_mode=None, *, account=None):
 		"effect_id", "searchLinks", "location", "photo", "document", "path",
 		"sendingHighQuality", "hasMediaSpoilers", "ttl", "replyMarkup", "params", "poll"}
 	allowed.update({"stars", "quick_reply_shortcut_id", "invert_media"})
+	allowed.add("disable_web_page_preview")
 	unsupported = set(params) - allowed
 	if unsupported:
 		option = sorted(unsupported)[0]
@@ -3707,6 +3708,9 @@ def send_message(params, parse_mode=None, *, account=None):
 	search_links = params.get("searchLinks", True)
 	if type(search_links) is not bool:
 		raise TypeError("searchLinks must be a boolean")
+	disable_preview = params.get("disable_web_page_preview", False)
+	if type(disable_preview) is not bool:
+		raise TypeError("disable_web_page_preview must be a boolean")
 	poll = params.get("poll")
 	if poll is not None:
 		if location is not None or photo or document or path is not None:
@@ -3887,6 +3891,8 @@ def send_message(params, parse_mode=None, *, account=None):
 		effect["reply_markup"] = _rpc_reply_markup(params["replyMarkup"])
 	if not search_links:
 		effect["searchLinks"] = False
+	if disable_preview:
+		effect["no_webpage"] = True
 	for key in ("replyToMsg", "replyToTopMsg", "scheduleDate", "scheduleRepeatPeriod", "effect_id"):
 		value = params.get(key)
 		if value is not None:

@@ -2877,8 +2877,13 @@ class Plugin(BasePlugin):
                 send_text(1, "")
             with self.assertRaises(ValueError):
                 send_text(1, "hello", parse_mode="invalid")
-            with self.assertRaises(NotImplementedError):
-                send_text(1, "hello", disable_web_page_preview=True)
+            with self.assertRaises(TypeError):
+                send_text(1, "hello", disable_web_page_preview="yes")
+
+    def test_send_text_disables_web_page_preview(self):
+        with collect_effects() as effects:
+            send_text(1, "https://example.test", disable_web_page_preview=True)
+        self.assertTrue(effects[0]["no_webpage"])
 
     def test_send_text_markdown_and_reply_options_are_translated(self):
         with collect_effects() as effects, account_scope(7):
