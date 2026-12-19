@@ -1762,6 +1762,60 @@ class Plugin(BasePlugin):
             with self.assertRaisesRegex(RuntimeError, "only available"):
                 get_setting(plugin.id, "token")
 
+    def test_exteragram_pill_stack_preferences_screen_toggles_and_orders_pills(self):
+        from android_telegram import (
+            DesktopFragment, _DesktopPillRegistry, _DesktopPillStackConfig,
+            install_modules)
+        install_modules()
+        from android.widget import LinearLayout, ScrollView
+        from com.exteragram.messenger.pillstack.ui import PillStackPreferencesActivity
+
+        class Creator:
+            def create(self, _context, _resources_provider):
+                return LinearLayout()
+
+        config = _DesktopPillStackConfig
+        old_file, old_loaded = config._state_file, config._state_loaded
+        old_active, old_hidden = list(config.activePills), list(config.hiddenPills)
+        pill_ids = (17701, 17702)
+        try:
+            with tempfile.TemporaryDirectory() as directory:
+                config._state_file = Path(directory) / "pill-stack.json"
+                config._state_loaded = True
+                config.activePills.clear()
+                config.hiddenPills.clear()
+                _DesktopPillRegistry.register(_DesktopPillRegistry.PillInfo(
+                    pill_ids[0], "First", 1, 0, 0, Creator()))
+                _DesktopPillRegistry.register(_DesktopPillRegistry.PillInfo(
+                    pill_ids[1], "Second", 1, 0, 0, Creator()))
+
+                activity = PillStackPreferencesActivity()
+                root = activity.createView(None)
+                self.assertIsInstance(root, ScrollView)
+                rows = root.children[0].children
+                self.assertEqual(len(rows), 2)
+                rows[0].children[1].setChecked(True)
+                rows[1].children[1].setChecked(True)
+                self.assertEqual(config.activePills, list(pill_ids))
+                self.assertTrue(rows[1].children[2].performClick())
+                self.assertEqual(config.activePills, [pill_ids[1], pill_ids[0]])
+                from plugin_settings import bind_plugin
+                from types import SimpleNamespace
+                with bind_plugin(SimpleNamespace(id="pill_preferences_test")):
+                    with collect_effects() as effects:
+                        self.assertTrue(DesktopFragment.getInstance(0)
+                            .presentFragment(activity))
+                dialog = next(effect for effect in effects
+                    if effect.get("type") == "alert_dialog")
+                self.assertEqual(dialog.get("view", {}).get("children", [{}])[0]
+                    .get("children", [{}])[1].get("text"), "Plugin pills")
+        finally:
+            for pill_id in pill_ids:
+                _DesktopPillRegistry.unregister(pill_id)
+            config.activePills[:] = old_active
+            config.hiddenPills[:] = old_hidden
+            config._state_file, config._state_loaded = old_file, old_loaded
+
     def test_exteragram_locale_utils_plain_text_bridge(self):
         from android_telegram import install_modules
         install_modules()

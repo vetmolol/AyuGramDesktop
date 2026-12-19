@@ -10098,6 +10098,84 @@ class _DesktopBasePill(ViewGroup):
 		return None
 
 
+class _DesktopPillStackPreferencesActivity(_DesktopUniversalFragment):
+	"""Desktop settings screen for enabling and ordering registered plugin pills."""
+
+	class _Delegate:
+		def beforeCreateView(self):
+			return _create_pill_stack_preferences_view()
+
+	def __init__(self):
+		super().__init__(self._Delegate())
+		self.setTitle("Plugin pills")
+
+
+def _create_pill_stack_preferences_view():
+	_DesktopPillStackConfig.loadPillsLayout()
+	root = ScrollView()
+	content = LinearLayout()
+	content.setOrientation(LinearLayout.VERTICAL)
+	root.addView(content, ScrollView.LayoutParams(
+		ScrollView.LayoutParams.MATCH_PARENT,
+		ScrollView.LayoutParams.WRAP_CONTENT))
+	pills = sorted(_DesktopPillRegistry._pills.values(),
+		key=lambda item: (item.label.casefold(), item.id))
+	if not pills:
+		empty = TextView()
+		empty.setText("No registered plugin pills yet")
+		content.addView(empty)
+		return root
+
+	active = _DesktopPillStackConfig.activePills
+	labels = {}
+	def refresh_order():
+		for pill_id, (label, name) in labels.items():
+			label.setText((f"{active.index(pill_id) + 1}. "
+				if pill_id in active else "— ") + name)
+	def move_pill(pill_id, direction):
+		if pill_id not in active:
+			return
+		index = active.index(pill_id)
+		target = max(0, min(len(active) - 1, index + direction))
+		if target != index:
+			active[index], active[target] = active[target], active[index]
+			_DesktopPillStackConfig.savePillsLayout()
+			refresh_order()
+	for info in pills:
+		row = LinearLayout()
+		row.setOrientation(LinearLayout.HORIZONTAL)
+		label = TextView()
+		labels[info.id] = (label, info.label)
+		row.addView(label, LinearLayout.LayoutParams(
+			LinearLayout.LayoutParams.MATCH_PARENT,
+			LinearLayout.LayoutParams.WRAP_CONTENT, 1))
+		check = CheckBox()
+		check.setChecked(info.id in active)
+		class Toggle:
+			def onCheckedChanged(self, _button, enabled, pill_id=info.id):
+				active_ids = _DesktopPillStackConfig.activePills
+				hidden_ids = _DesktopPillStackConfig.hiddenPills
+				for values in (active_ids, hidden_ids):
+					while pill_id in values:
+						values.remove(pill_id)
+				(active_ids if enabled else hidden_ids).append(pill_id)
+				_DesktopPillStackConfig.savePillsLayout()
+				refresh_order()
+		check.setOnCheckedChangeListener(Toggle())
+		row.addView(check)
+		for direction, title in ((-1, "↑"), (1, "↓")):
+			button = Button()
+			button.setText(title)
+			class Move:
+				def onClick(self, _view, pill_id=info.id, step=direction):
+					move_pill(pill_id, step)
+			button.setOnClickListener(Move())
+			row.addView(button)
+		content.addView(row)
+	refresh_order()
+	return root
+
+
 class _ActionBarPopupWindowLayout(LinearLayout):
 	"""Popup content container; actual popup is presented as a Qt dialog."""
 	def setFitItems(self, _fit):
@@ -16538,6 +16616,8 @@ def install_modules():
 	exteragram_pillstack_ui.pills = exteragram_pillstack_ui_pills
 	exteragram_pillstack_core.PillStackConfig = _DesktopPillStackConfig
 	exteragram_pillstack_core.PillRegistry = _DesktopPillRegistry
+	exteragram_pillstack_ui.PillStackPreferencesActivity = (
+		_DesktopPillStackPreferencesActivity)
 	exteragram_pillstack_ui_pills.BasePill = _DesktopBasePill
 	exteragram_plugins.ui = exteragram_plugins_ui
 	exteragram_plugins_ui.components = exteragram_plugins_ui_components
