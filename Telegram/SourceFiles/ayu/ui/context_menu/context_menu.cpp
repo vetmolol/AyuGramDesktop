@@ -49,6 +49,7 @@
 #include "ui/boxes/confirm_box.h"
 #include "ui/widgets/popup_menu.h"
 #include "ui/widgets/menu/menu_add_action_callback_factory.h"
+#include "ui/widgets/menu/menu_item_base.h"
 #include "window/window_peer_menu.h"
 #include "window/window_session_controller.h"
 
@@ -56,11 +57,62 @@
 #include <QtCore/QJsonArray>
 #include <QtCore/QJsonObject>
 #include <QtCore/QPointer>
+#include <QtCore/QTimer>
 #include <QtCore/QVector>
+#include <QtGui/QMouseEvent>
 
 namespace AyuUi {
 
 namespace {
+
+class PluginMenuLongPressFilter final : public QObject {
+public:
+	PluginMenuLongPressFilter(
+		not_null<Ui::Menu::ItemBase*> item,
+		Fn<void()> callback)
+	: QObject(item)
+	, _callback(std::move(callback)) {
+	_timer.setSingleShot(true);
+	_timer.setInterval(600);
+	_timer.setParent(this);
+	QObject::connect(&_timer, &QTimer::timeout, this, [this] {
+		_triggered = true;
+		_callback();
+	});
+	item->installEventFilter(this);
+}
+
+protected:
+	bool eventFilter(QObject *watched, QEvent *event) override {
+		if (event->type() == QEvent::MouseButtonPress) {
+			const auto mouse = static_cast<QMouseEvent*>(event);
+			if (mouse->button() == Qt::LeftButton) {
+				_triggered = false;
+				_timer.start();
+			}
+		} else if (event->type() == QEvent::MouseButtonRelease) {
+			_timer.stop();
+			if (_triggered) {
+				_triggered = false;
+				return true;
+			}
+		} else if (event->type() == QEvent::Leave) {
+			_timer.stop();
+		}
+		return QObject::eventFilter(watched, event);
+	}
+
+private:
+	QTimer _timer;
+	Fn<void()> _callback;
+	bool _triggered = false;
+};
+
+void AddPluginLongPress(
+		not_null<Ui::Menu::ItemBase*> item,
+		Fn<void()> callback) {
+	new PluginMenuLongPressFilter(item, std::move(callback));
+}
 
 void AddPluginMessageActions(
 		not_null<Ui::PopupMenu*> menu,
@@ -158,11 +210,28 @@ void AddPluginMessageActions(
 					qWarning() << "Could not queue message context plugin action:" << pluginId;
 				}
 			};
+			const auto longPress = [pluginId, pluginItemId, context] {
+				const auto manager = Ayu::Plugins::Instance();
+				if (!manager->active()) {
+					return;
+				}
+				if (!manager->invokeMenuItem(pluginId, pluginItemId, context, true,
+					[pluginId](QJsonObject result) {
+						if (!result.value(QStringLiteral("ok")).toBool()) {
+							qWarning() << "Message context plugin long-press action failed:" << pluginId
+								<< result.value(QStringLiteral("error")).toString();
+						}
+					})) {
+					qWarning() << "Could not queue message context plugin long-press action:" << pluginId;
+				}
+			};
 			if (subtext.isEmpty()) {
-				guard->addAction(title, callback);
+				const auto action = guard->addAction(title, callback);
+				AddPluginLongPress(action, longPress);
 			} else {
-				guard->addAction(Ui::ContextActionWithSubText(
+				const auto action = guard->addAction(Ui::ContextActionWithSubText(
 					guard->menu(), style::icon(), title, subtext, callback));
+				AddPluginLongPress(action, longPress);
 			}
 		}
 	}, context);
@@ -420,11 +489,25 @@ void AddPluginPeerActions(
 						}
 					});
 			};
+			const auto longPress = [manager, pluginId, itemId, context] {
+				if (!manager->active()) {
+					return;
+				}
+				manager->invokeMenuItem(pluginId, itemId, context, true,
+					[pluginId](QJsonObject result) {
+						if (!result.value(QStringLiteral("ok")).toBool()) {
+							qWarning() << "Plugin peer long-press action failed:" << pluginId
+								<< result.value(QStringLiteral("error")).toString();
+						}
+					});
+			};
 			if (subtext.isEmpty()) {
-				guard->addAction(title, callback);
+				const auto action = guard->addAction(title, callback);
+				AddPluginLongPress(action, longPress);
 			} else {
-				guard->addAction(Ui::ContextActionWithSubText(
+				const auto action = guard->addAction(Ui::ContextActionWithSubText(
 					guard->menu(), style::icon(), title, subtext, callback));
+				AddPluginLongPress(action, longPress);
 			}
 		}
 	}, context);
