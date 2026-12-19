@@ -15,10 +15,11 @@ import re
 from threading import RLock
 from weakref import WeakValueDictionary
 
-from java import jclass, jvoid
+from android_telegram import _JavaClassAdapter
+from java import jvoid
 
 # Match the SDK's public type alias for objects returned by jclass().
-JavaClass = type(jclass("java.lang.Object"))
+JavaClass = _JavaClassAdapter
 
 
 @dataclass(frozen=True)
