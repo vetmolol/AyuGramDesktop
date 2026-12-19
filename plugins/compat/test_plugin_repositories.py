@@ -20,6 +20,8 @@ class PluginRepositoryMirrorTests(unittest.TestCase):
 			plugin_repositories.version_key("1.9.9"))
 		self.assertEqual(plugin_repositories.version_key("2.0.0-beta.3"),
 			plugin_repositories.version_key("2.0.0"))
+		self.assertEqual(plugin_repositories.version_key("2.0"),
+			plugin_repositories.version_key("2.0.0"))
 		with self.assertRaisesRegex(ValueError, "numeric component"):
 			plugin_repositories.version_key("beta")
 

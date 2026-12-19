@@ -93,7 +93,10 @@ def version_key(version: str) -> tuple[int, ...]:
 	match = _VERSION.match(version)
 	if match is None:
 		raise ValueError("plugin version must start with a numeric component")
-	return tuple(int(item) for item in match.group(0).strip().split("."))
+	parts = [int(item) for item in match.group(0).strip().split(".")]
+	while len(parts) > 1 and parts[-1] == 0:
+		parts.pop()
+	return tuple(parts)
 
 
 @dataclass(frozen=True)
