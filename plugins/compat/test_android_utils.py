@@ -2027,6 +2027,12 @@ class Plugin(BasePlugin):
         install_modules()
         from android.os import Process
         self.assertEqual(Process.myPid(), os.getpid())
+        with patch.dict(os.environ, {"AYUGRAM_DESKTOP_HOST_PID": "4242"}):
+            self.assertEqual(Process.myPid(), 4242)
+        for invalid_pid in ("", "not-a-pid", "0", "-1"):
+            with self.subTest(host_pid=invalid_pid), patch.dict(
+                    os.environ, {"AYUGRAM_DESKTOP_HOST_PID": invalid_pid}):
+                self.assertEqual(Process.myPid(), os.getpid())
         with self.assertRaisesRegex(NotImplementedError, "process termination"):
             Process.killProcess(Process.myPid())
 

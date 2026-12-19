@@ -52,6 +52,7 @@
 #include <QtCore/QRegularExpression>
 #include <QtCore/QDir>
 #include <QtCore/QCoreApplication>
+#include <QtCore/QProcessEnvironment>
 #include <QtCore/QTimer>
 #include <QtGui/QColor>
 #include <QtGui/QClipboard>
@@ -9930,6 +9931,10 @@ bool Worker::start(const QString &python, const QString &script, const QString &
 	_buffer.clear();
 	_process.setProgram(python);
 	_process.setArguments({QStringLiteral("-u"), script, QStringLiteral("--registry"), registry});
+	auto environment = QProcessEnvironment::systemEnvironment();
+	environment.insert(QStringLiteral("AYUGRAM_DESKTOP_HOST_PID"),
+		QString::number(QCoreApplication::applicationPid()));
+	_process.setProcessEnvironment(environment);
 	_process.start();
 	return true;
 }

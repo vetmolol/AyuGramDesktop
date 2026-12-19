@@ -8265,6 +8265,12 @@ class _AndroidCanvas:
 class _AndroidProcess:
 	@staticmethod
 	def myPid():
+		try:
+			host_pid = int(os.environ.get("AYUGRAM_DESKTOP_HOST_PID", ""))
+			if host_pid > 0:
+				return host_pid
+		except (TypeError, ValueError):
+			pass
 		return os.getpid()
 
 	@staticmethod
