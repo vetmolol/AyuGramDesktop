@@ -245,7 +245,24 @@ class RepositoryIndex:
 				registry.register(target)
 			registered = True
 			if enable:
-				registry.enable(plugin.plugin_id, runtime)
+				try:
+					registry.enable(plugin.plugin_id, runtime)
+				except BaseException:
+					updated_entry = registry.entries[plugin.plugin_id]
+					if previous:
+						registry.entries[plugin.plugin_id] = previous
+					else:
+						registry.entries.pop(plugin.plugin_id, None)
+					try:
+						registry.save()
+					except BaseException:
+						registry.entries[plugin.plugin_id] = updated_entry
+						raise
+					registered = False
+					target.unlink(missing_ok=True)
+					if was_loaded and previous and not runtime.is_loaded(plugin.plugin_id):
+						registry.enable(plugin.plugin_id, runtime)
+					raise
 			old_path = Path(previous["path"]).resolve() if previous else None
 			if old_path and old_path.parent == plugin_dir and old_path != target:
 				old_path.unlink(missing_ok=True)

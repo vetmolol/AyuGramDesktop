@@ -143,6 +143,63 @@ class Plugin(BasePlugin):
 			finally:
 				runtime.close()
 
+	def test_failed_update_restores_previous_running_plugin(self):
+		from registry import PluginRegistry
+		from runtime import PluginRuntime
+
+		old_source = b'''\
+from base_plugin import BasePlugin
+from ui.settings import Input
+__id__ = "rollback_demo"
+__name__ = "Rollback Demo"
+__version__ = "1.0"
+class Plugin(BasePlugin):
+    def create_settings(self): return [Input(key="saved", text="Saved", default="init")]
+    def on_plugin_load(self): self.set_setting("loaded_version", 1)
+'''
+		new_source = b'''\
+from base_plugin import BasePlugin
+__id__ = "rollback_demo"
+__name__ = "Rollback Demo"
+__version__ = "2.0"
+class Plugin(BasePlugin):
+    def on_plugin_load(self): raise RuntimeError("load-failed")
+'''
+		with tempfile.TemporaryDirectory() as directory:
+			root = Path(directory)
+			plugin_dir = root / "data" / "plugins"
+			plugin_dir.mkdir(parents=True)
+			old_path = plugin_dir / "rollback_demo.plugin"
+			old_path.write_bytes(old_source)
+			registry = PluginRegistry(root / "registry.json")
+			runtime = PluginRuntime()
+			try:
+				registry.register(old_path)
+				registry.enable("rollback_demo", runtime)
+				registry.set_setting("rollback_demo", "saved", "keep", runtime)
+				entry = {
+					"id": "rollback_demo", "name": "Rollback Demo", "version": "2.0",
+					"file": "plugins/rollback_demo.py", "size": len(new_source),
+					"sha256": hashlib.sha256(new_source).hexdigest(),
+				}
+				repository = plugin_repositories.RepositoryIndex(
+					"https://example.com/catalog/extera-plugins.json",
+					{"schema": 1, "name": "Example", "plugins": [entry]})
+				with patch("file_utils._data_root", root / "data"), patch.object(
+					plugin_repositories, "_read_https", return_value=new_source):
+					with self.assertRaisesRegex(RuntimeError, "load-failed"):
+						repository.install(repository.plugins[0], registry, runtime, enable=True)
+
+				self.assertTrue(old_path.exists())
+				self.assertEqual(registry.entries["rollback_demo"]["path"], str(old_path))
+				self.assertTrue(registry.entries["rollback_demo"]["enabled"])
+				self.assertEqual(registry.entries["rollback_demo"]["settings"]["saved"], "keep")
+				self.assertEqual(runtime._plugins["rollback_demo"][0].get_setting(
+					"loaded_version"), 1)
+				self.assertEqual(list(plugin_dir.glob("rollback_demo*")), [old_path])
+			finally:
+				runtime.close()
+
 
 if __name__ == "__main__":
 	unittest.main()
