@@ -9,6 +9,28 @@ from text_formatting import parse_text
 
 
 class ClientUtilsTests(unittest.TestCase):
+    def test_dialog_unread_marks_request_serializes_optional_parent(self):
+        from android_telegram import install_modules
+        from client_utils import send_request
+        from unittest.mock import patch
+        install_modules()
+        from org.telegram.tgnet import TLRPC
+
+        def capture(request):
+            with patch("plugin_settings._plugin", return_value=None):
+                with collect_effects() as effects:
+                    send_request(request, lambda _response, _error: None,
+                        account=2)
+            self.assertEqual(effects[0]["method"],
+                "messages.getDialogUnreadMarks")
+            return effects[0]["params"]
+
+        request = TLRPC.TL_messages_getDialogUnreadMarks()
+        self.assertEqual(capture(request), {})
+        request.parent_peer = TLRPC.TL_inputPeerChannel(77, 123456)
+        self.assertEqual(capture(request), {"parent_peer": {
+            "kind": "channel", "id": 77, "access_hash": "123456"}})
+
     def test_forum_topic_requests_serialize_filters_and_ids(self):
         from android_telegram import install_modules
         from client_utils import send_request

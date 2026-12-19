@@ -6721,6 +6721,35 @@ void ApplyRpcRequestEffect(Worker *worker, const QJsonObject &effect) {
 		}).fail([complete](const MTP::Error &error) {
 			complete({}, error.type());
 		}).send();
+	} else if (method == QStringLiteral("messages.getDialogUnreadMarks")) {
+		using UnreadMarksFlag = MTPmessages_GetDialogUnreadMarks::Flag;
+		auto flags = MTPmessages_GetDialogUnreadMarks::Flags(0);
+		auto parentPeer = MTPInputPeer();
+		const auto parentValue = params.value(QStringLiteral("parent_peer"));
+		if (!parentValue.isUndefined()) {
+			const auto parsed = parseSendPeer(parentValue.toObject());
+			if (!parentValue.isObject() || !parsed) {
+				complete({}, QStringLiteral("GET_DIALOG_UNREAD_MARKS_PEER_INVALID"));
+				return;
+			}
+			flags |= UnreadMarksFlag::f_parent_peer;
+			parentPeer = *parsed;
+		}
+		session->api().request(MTPmessages_GetDialogUnreadMarks(
+			MTP_flags(flags), parentPeer
+		)).done([complete](const MTPVector<MTPDialogPeer> &result) {
+			mtpBuffer serialized;
+			result.write(serialized);
+			if (serialized.isEmpty()) {
+				complete({}, QStringLiteral("EMPTY_RESPONSE"));
+				return;
+			}
+			const auto *from = serialized.constData();
+			complete(QJsonObject{{QStringLiteral("__tl_dump__"),
+				MTP::details::DumpToText(from, from + serialized.size())}});
+		}).fail([complete](const MTP::Error &error) {
+			complete({}, error.type());
+		}).send();
 	} else if (method == QStringLiteral("messages.getForumTopics")
 		|| method == QStringLiteral("messages.getForumTopicsByID")) {
 		const auto peerValue = params.value(QStringLiteral("peer"));

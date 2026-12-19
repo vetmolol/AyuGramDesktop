@@ -2947,6 +2947,14 @@ class _GetForumTopicsByID(TLRequest):
 		self.topics = _MutableVector()
 
 
+class _GetDialogUnreadMarks(TLRequest):
+	method = "messages.getDialogUnreadMarks"
+
+	def __init__(self):
+		super().__init__()
+		self.parent_peer = None
+
+
 class _GetBotApp(TLRequest):
 	method = "messages.getBotApp"
 
@@ -15507,6 +15515,7 @@ def install_modules():
 		TL_messages_getOnlines=_GetOnlines,
 		TL_messages_getForumTopics=_GetForumTopics,
 		TL_messages_getForumTopicsByID=_GetForumTopicsByID,
+		TL_messages_getDialogUnreadMarks=_GetDialogUnreadMarks,
 		TL_inputBotAppID=_InputBotAppID,
 		TL_inputBotAppShortName=_InputBotAppShortName,
 		TL_messages_getBotCallbackAnswer=_GetBotCallbackAnswer,

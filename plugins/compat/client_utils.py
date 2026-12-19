@@ -2057,6 +2057,12 @@ def send_request(request, fn, *, account=None):
 				or not -9223372036854775808 <= poll_hash <= 9223372036854775807):
 			raise ValueError("messages.getPollResults poll_hash must be a signed 64-bit integer")
 		params = {"peer": peer, "msg_id": msg_id, "poll_hash": str(poll_hash)}
+	elif request.method == "messages.getDialogUnreadMarks":
+		params = {}
+		parent_peer = getattr(request, "parent_peer", None)
+		if parent_peer is not None:
+			params["parent_peer"] = _rpc_input_peer(parent_peer,
+				"messages.getDialogUnreadMarks parent_peer")
 	elif request.method == "messages.getForumTopics":
 		peer = _rpc_input_peer(getattr(request, "peer", None),
 			"messages.getForumTopics")
