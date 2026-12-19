@@ -249,6 +249,15 @@ class AndroidUtilsTests(unittest.TestCase):
         self.assertEqual(hint.getText(), "hello")
         ScaleStateListAnimator.apply(hint)
 
+    def test_dalvik_loader_has_a_safe_desktop_fallback(self):
+        from android_telegram import install_modules
+        install_modules()
+        from dalvik.system import InMemoryDexClassLoader
+
+        loader = InMemoryDexClassLoader(b"dex", None)
+        with self.assertRaises(LookupError):
+            loader.loadClass("kawaii.packetik.badges.BadgesNative")
+
     def test_desktop_fragment_exposes_theme_resource_provider(self):
         from android_telegram import DesktopFragment, _DesktopTheme, install_modules
         install_modules()

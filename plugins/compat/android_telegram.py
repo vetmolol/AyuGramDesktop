@@ -6326,6 +6326,9 @@ class _AndroidContext:
 	def getApplicationContext(self):
 		return ApplicationLoader.applicationContext
 
+	def getClassLoader(self):
+		return SimpleNamespace()
+
 	def getResources(self):
 		return _DesktopResources()
 
@@ -11316,6 +11319,17 @@ class _DesktopByteBuffer:
 			value = self._data[self._position]; self._position += 1; return value
 		count = min(len(target), self.remaining()); target[:count] = self._data[self._position:self._position + count]; self._position += count; return target
 	def array(self): return bytes(self._data)
+
+
+class _DesktopInMemoryDexClassLoader:
+	"""Import-compatible Dalvik loader with an explicit Desktop miss path."""
+	def __init__(self, byte_buffer, parent=None):
+		self.byte_buffer = byte_buffer
+		self.parent = parent
+
+	def loadClass(self, class_name):
+		raise LookupError(
+			f"Dalvik class {class_name!r} is unavailable in the Desktop runtime")
 
 
 class _DesktopMediaFormat(_AndroidBundle):
@@ -16718,6 +16732,10 @@ def install_modules():
 	java_nio = package("java.nio")
 	java.nio = java_nio
 	java_nio.ByteBuffer = _DesktopByteBuffer
+	dalvik = package("dalvik")
+	dalvik_system = package("dalvik.system")
+	dalvik.system = dalvik_system
+	dalvik_system.InMemoryDexClassLoader = _DesktopInMemoryDexClassLoader
 	de = package("de")
 	de_robv = package("de.robv")
 	de_robv_android = package("de.robv.android")
@@ -17335,7 +17353,7 @@ def install_modules():
 		"org.telegram.ui.Stories.recorder", "org.telegram.ui.ActionBar", "java", "java.lang",
 		"org.telegram.ui.Cells",
 		"java.lang.ref", "java.lang.reflect", "java.util", "java.io", "java.net",
-		"java.chaquopy", "java.chaquopy.dynamic_proxy", "java.nio", "de", "de.robv",
+		"java.chaquopy", "java.chaquopy.dynamic_proxy", "java.nio", "dalvik", "dalvik.system", "de", "de.robv",
 		"de.robv.android", "de.robv.android.xposed",
 		"android", "android.app", "android.content.pm", "android.graphics", "android.graphics.drawable",
 		"android.media", "android.os",
