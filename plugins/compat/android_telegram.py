@@ -40,7 +40,8 @@ from android_views import (BackupImageView, Button, CheckBox, CheckBox2, ColorSt
 	AdapterView, ArrayAdapter, BaseAdapter, ImageButton, LinearLayout, ListView, PopupWindow, RadioButton, RecyclerView,
 	ScrollView, Space, Spinner, Switch,
 	ImageView, ProgressBar, TextCheckCell, TextSettingsCell, TextView, Toast,
-	SeekBar, VideoView, View, ViewGroup, WindowInsets)
+	SeekBar, VideoView, View, ViewGroup, WindowInsets, Animation,
+	AnimationSet, AlphaAnimation, TranslateAnimation)
 
 _java_class_names = {}
 _desktop_resource_names = {}
@@ -10640,6 +10641,15 @@ class _DesktopDecelerateInterpolator:
 		return 1.0 - (1.0 - value) ** (2.0 * self.factor)
 
 
+class _DesktopAccelerateInterpolator:
+	def __init__(self, factor=1.0):
+		self.factor = float(factor)
+
+	def getInterpolation(self, value):
+		value = max(0.0, min(1.0, float(value)))
+		return value ** (2.0 * self.factor)
+
+
 class _MediaPlayerPreparedListener:
 	def onPrepared(self, player):
 		raise NotImplementedError
@@ -16240,7 +16250,12 @@ def install_modules():
 	android_view.TextureView = _DesktopTextureView
 	android_view.inputmethod = android_view_inputmethod
 	android_view.animation = android_view_animation
+	android_view_animation.Animation = Animation
+	android_view_animation.AnimationSet = AnimationSet
+	android_view_animation.AlphaAnimation = AlphaAnimation
+	android_view_animation.TranslateAnimation = TranslateAnimation
 	android_view_animation.DecelerateInterpolator = _DesktopDecelerateInterpolator
+	android_view_animation.AccelerateInterpolator = _DesktopAccelerateInterpolator
 	android_view_inputmethod.EditorInfo = SimpleNamespace(
 		IME_ACTION_SEARCH=3, IME_ACTION_DONE=6)
 	android_view_inputmethod.InputMethodManager = _DesktopInputMethodManager

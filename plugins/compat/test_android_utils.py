@@ -135,6 +135,25 @@ class AndroidUtilsTests(unittest.TestCase):
         view.requestApplyInsets()
         self.assertEqual(len(received), 2)
 
+    def test_legacy_android_view_animations_are_exposed_to_plugin_imports(self):
+        from android_telegram import install_modules
+        install_modules()
+        from android.view import View
+        from android.view.animation import (AccelerateInterpolator,
+            AlphaAnimation, Animation, AnimationSet, TranslateAnimation)
+
+        self.assertTrue(issubclass(AnimationSet, Animation))
+        self.assertIsInstance(AccelerateInterpolator().getInterpolation(0.5), float)
+        animation = AnimationSet(True)
+        interpolator = AccelerateInterpolator()
+        animation.setInterpolator(interpolator)
+        animation.addAnimation(TranslateAnimation(0, 0, 8, 0))
+        animation.addAnimation(AlphaAnimation(0.0, 1.0))
+        self.assertEqual(len(animation.getAnimations()), 2)
+        self.assertTrue(all(child.getInterpolator() is interpolator
+            for child in animation.getAnimations()))
+        self.assertTrue(hasattr(View(), "startAnimation"))
+
     def test_view_fading_edge_controls_match_android_shape(self):
         from android_telegram import install_modules
         install_modules()

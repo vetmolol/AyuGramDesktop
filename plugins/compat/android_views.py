@@ -119,6 +119,223 @@ class WindowInsets:
 	def hasSystemWindowInsets(self): return False
 
 
+class Animation:
+	"""Base facade for legacy Android view animations."""
+
+	class AnimationListener:
+		def onAnimationStart(self, animation): raise NotImplementedError
+		def onAnimationEnd(self, animation): raise NotImplementedError
+		def onAnimationRepeat(self, animation): raise NotImplementedError
+
+	ABSOLUTE = 0
+	RELATIVE_TO_SELF = 1
+	RELATIVE_TO_PARENT = 2
+	RESTART = 1
+	REVERSE = 2
+
+	def __init__(self):
+		self.duration = 300
+		self.start_offset = 0
+		self.interpolator = None
+		self.listener = None
+		self.fill_after = False
+		self._running = None
+
+	def setDuration(self, duration):
+		if isinstance(duration, bool) or not isinstance(duration, (int, float)) \
+				or duration < 0:
+			raise ValueError("animation duration must be non-negative")
+		self.duration = int(duration)
+		return self
+
+	def getDuration(self): return self.duration
+
+	def setStartOffset(self, offset):
+		if isinstance(offset, bool) or not isinstance(offset, (int, float)) \
+				or offset < 0:
+			raise ValueError("animation start offset must be non-negative")
+		self.start_offset = int(offset)
+		return self
+
+	def getStartOffset(self): return self.start_offset
+	def setInterpolator(self, interpolator): self.interpolator = interpolator; return self
+	def getInterpolator(self): return self.interpolator
+	def setAnimationListener(self, listener): self.listener = listener
+	def setFillAfter(self, fill_after): self.fill_after = bool(fill_after)
+	def getFillAfter(self): return self.fill_after
+	def cancel(self):
+		if self._running is not None:
+			self._running.cancel()
+			self._running = None
+
+	def _properties(self, view):
+		return []
+
+	def _create_animators(self, view):
+		from android_telegram import _DesktopObjectAnimator
+		animations = []
+		for property_name, start, end in self._properties(view):
+			setter = getattr(view, "set" + property_name[:1].upper()
+				+ property_name[1:])
+			setter(start)
+			animation = _DesktopObjectAnimator(view, property_name, (start, end))
+			animation.setDuration(self.duration).setStartDelay(self.start_offset)
+			if self.interpolator is not None:
+				animation.setInterpolator(self.interpolator)
+			animations.append(animation)
+		return animations
+
+	def _start(self, view):
+		from android_telegram import _DesktopAnimatorSet
+		originals = _animation_originals(view, self._properties(view))
+		animations = self._create_animators(view)
+		group = _DesktopAnimatorSet().playTogether(*animations)
+		group.setDuration(self.duration).setStartDelay(self.start_offset)
+		group.addListener(_LegacyAnimationListener(self, self.listener,
+			view, originals))
+		self._running = group
+		group.start()
+		return self
+
+
+def _view_property_attribute(property_name):
+	return property_name[0].lower() + "".join(
+		"_" + char.lower() if char.isupper() else char
+		for char in property_name[1:])
+
+
+def _animation_originals(view, properties):
+	return {name: getattr(view, _view_property_attribute(name))
+		for name, _start, _end in properties}
+
+
+class _LegacyAnimationListener:
+	def __init__(self, animation, listener, view, originals):
+		self.animation = animation
+		self.listener = listener
+		self.view = view
+		self.originals = originals
+
+	def onAnimationStart(self, _animator):
+		if self.listener is not None:
+			callback = getattr(self.listener, "onAnimationStart", None)
+			self._call(callback)
+
+	def onAnimationEnd(self, _animator):
+		if not self.animation.fill_after:
+			for name, value in self.originals.items():
+				setter = getattr(self.view, "set" + name[:1].upper()
+					+ name[1:])
+				setter(value)
+		if self.listener is not None:
+			callback = getattr(self.listener, "onAnimationEnd", None)
+			self._call(callback)
+		self.animation._running = None
+
+	def onAnimationCancel(self, _animator):
+		if self.listener is not None:
+			callback = getattr(self.listener, "onAnimationCancel", None)
+			self._call(callback)
+	def onAnimationRepeat(self, _animator):
+		if self.listener is not None:
+			callback = getattr(self.listener, "onAnimationRepeat", None)
+			self._call(callback)
+
+	def _call(self, callback):
+		if callable(callback):
+			try:
+				callback(self.animation)
+			except NotImplementedError:
+				pass
+
+
+class AlphaAnimation(Animation):
+	def __init__(self, from_alpha, to_alpha):
+		super().__init__()
+		self.from_alpha = _float_value(from_alpha, "from alpha")
+		self.to_alpha = _float_value(to_alpha, "to alpha")
+
+	def _properties(self, view):
+		return [("alpha", self.from_alpha, self.to_alpha)]
+
+
+class TranslateAnimation(Animation):
+	def __init__(self, *values):
+		super().__init__()
+		if len(values) == 4:
+			self.from_x, self.to_x, self.from_y, self.to_y = (
+				_float_value(value, "translation") for value in values)
+		elif len(values) == 8:
+			from_x_type, self.from_x, to_x_type, self.to_x, \
+				from_y_type, self.from_y, to_y_type, self.to_y = values
+			if any(value != self.ABSOLUTE for value in
+					(from_x_type, to_x_type, from_y_type, to_y_type)):
+				raise ValueError("relative legacy view animation offsets are unsupported")
+			self.from_x = _float_value(self.from_x, "from x")
+			self.to_x = _float_value(self.to_x, "to x")
+			self.from_y = _float_value(self.from_y, "from y")
+			self.to_y = _float_value(self.to_y, "to y")
+		else:
+			raise TypeError("TranslateAnimation expects 4 or 8 arguments")
+
+	def _properties(self, view):
+		properties = []
+		if self.from_x or self.to_x:
+			properties.append(("translationX", view.translation_x + self.from_x,
+				view.translation_x + self.to_x))
+		if self.from_y or self.to_y:
+			properties.append(("translationY", view.translation_y + self.from_y,
+				view.translation_y + self.to_y))
+		return properties
+
+
+class AnimationSet(Animation):
+	def __init__(self, share_interpolator):
+		super().__init__()
+		self.share_interpolator = bool(share_interpolator)
+		self.animations = []
+
+	def addAnimation(self, animation):
+		if not isinstance(animation, Animation):
+			raise TypeError("addAnimation expects an Android Animation")
+		if self.share_interpolator and self.interpolator is not None:
+			animation.setInterpolator(self.interpolator)
+		self.animations.append(animation)
+
+	def getAnimations(self): return tuple(self.animations)
+
+	def setInterpolator(self, interpolator):
+		super().setInterpolator(interpolator)
+		if self.share_interpolator:
+			for animation in self.animations:
+				animation.setInterpolator(interpolator)
+		return self
+
+	def setDuration(self, duration):
+		super().setDuration(duration)
+		for animation in self.animations:
+			animation.setDuration(duration)
+		return self
+
+	def _start(self, view):
+		from android_telegram import _DesktopAnimatorSet
+		groups = []
+		properties = [item for animation in self.animations
+			for item in animation._properties(view)]
+		originals = _animation_originals(view, properties)
+		for animation in self.animations:
+			groups.extend(animation._create_animators(view))
+		group = _DesktopAnimatorSet().playTogether(*groups)
+		group.setDuration(self.duration).setStartDelay(self.start_offset)
+		if self.interpolator is not None:
+			group.setInterpolator(self.interpolator)
+		group.addListener(_LegacyAnimationListener(self, self.listener,
+			view, originals))
+		self._running = group
+		group.start()
+		return self
+
+
 class _LayoutParams:
 	MATCH_PARENT = -1
 	WRAP_CONTENT = -2
@@ -275,6 +492,7 @@ class View:
 		self._dialog_builder = None
 		self._ui_handler = None
 		self._window_insets_listener = None
+		self._legacy_animation = None
 
 	def setVisibility(self, visibility):
 		# A few exteraGram plugins use the legacy truthy value 1 for visible.
@@ -360,6 +578,18 @@ class View:
 			return self._window_insets_listener.onApplyWindowInsets(
 				self, self.getRootWindowInsets())
 		return self.getRootWindowInsets()
+
+	def startAnimation(self, animation):
+		if not isinstance(animation, Animation):
+			raise TypeError("startAnimation expects an Android Animation")
+		self.clearAnimation()
+		self._legacy_animation = animation
+		animation._start(self)
+
+	def clearAnimation(self):
+		if self._legacy_animation is not None:
+			self._legacy_animation.cancel()
+			self._legacy_animation = None
 
 	def findViewById(self, view_id):
 		if isinstance(view_id, bool) or not isinstance(view_id, int):
