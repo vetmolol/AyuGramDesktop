@@ -165,6 +165,17 @@ class MetadataTests(unittest.TestCase):
             result = inspect_source(path)
             self.assertEqual(result.compatibility_warnings, [])
 
+    def test_legacy_animation_listener_lookup_is_recognized(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "animation_listener.plugin"
+            path.write_text(
+                'from hook_utils import find_class\n'
+                'Listener = find_class("android.view.animation.Animation$AnimationListener")\n',
+                encoding="utf-8")
+            warnings = inspect_source(path).compatibility_warnings
+            self.assertFalse(any("Animation$AnimationListener" in warning
+                for warning in warnings), warnings)
+
     def test_supported_import_from_adapter_module_does_not_warn(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "adapter_import.plugin"

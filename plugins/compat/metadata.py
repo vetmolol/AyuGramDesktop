@@ -87,6 +87,7 @@ SUPPORTED_ANDROID_CLASSES = {
 	"android.os.SystemClock",
 	"android.view.WindowInsets",
 	"android.view.View$OnApplyWindowInsetsListener",
+	"android.view.animation.Animation$AnimationListener",
 	"android.os.Build",
 	"android.os.Environment",
 	"android.media.MediaMetadataRetriever",
