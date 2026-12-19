@@ -60,10 +60,10 @@ an overall “remaining methods” count. The 24 compatibility surfaces above ar
 the finite progress measure; the named request handlers are tracked separately.
 
 The full Python compatibility suite collects 694 test items. Its latest
-unrestricted run passed 694 tests with four expected skips and 23 subtests.
+unrestricted run passed 695 tests with four expected skips and 23 subtests.
 In the current restricted environment, the three Windows named-pipe tests
 cannot connect to their endpoints. With those three deselected, 686 tests pass
-with four skips and 19 subtests. The Release build packages the current
+with four skips and 19 subtests. Catalog update selection treats malformed installed versions as recoverable and offers the verified repository entry. The Release build packages the current
 `dev_server_transport.py` module, verified against the source tree by SHA-256.
 The pinned exteraGram SDK `DevServer` was exercised end to end on Windows with
 a registered test plugin. Its `get_plugins`, enable, enabled-state reporting,
@@ -358,6 +358,7 @@ verification in AyuGram Desktop.
 
 The exteria project license requires permission to use its code in a separate
 project; its implementation must not be copied without the required rights.
+
 
 
 

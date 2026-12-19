@@ -183,7 +183,16 @@ class RepositoryIndex:
 		for plugin in self.plugins:
 			current = entries.get(plugin.plugin_id, {})
 			current_version = (current.get("metadata") or {}).get("version")
-			if current_version is None or version_key(plugin.version) > version_key(current_version):
+			if current_version is None:
+				result.append(plugin)
+				continue
+			try:
+				is_newer = version_key(plugin.version) > version_key(current_version)
+			except (TypeError, ValueError):
+				# A malformed installed version should be recoverable through the
+				# verified catalog entry instead of breaking the update list.
+				is_newer = True
+			if is_newer:
 				result.append(plugin)
 		return tuple(result)
 

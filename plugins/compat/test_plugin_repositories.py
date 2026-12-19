@@ -84,6 +84,19 @@ class PluginRepositoryMirrorTests(unittest.TestCase):
 					"https://plugins.example.org/catalog/extera-plugins.json")
 			self.assertEqual(read_url.call_count, 1)
 
+	def test_updates_for_recovers_from_malformed_installed_version(self):
+		repository = plugin_repositories.RepositoryIndex(
+			"https://example.com/catalog/extera-plugins.json",
+			{"schema": 1, "name": "Example", "plugins": [{
+				"id": "demo_plugin", "name": "Demo", "version": "2.0",
+				"file": "demo.plugin", "size": 1, "sha256": "0" * 64,
+			}]})
+		registry = type("Registry", (), {"entries": {
+			"demo_plugin": {"metadata": {"version": "broken"}},
+		}})()
+		self.assertEqual([item.plugin_id for item in repository.updates_for(registry)],
+			["demo_plugin"])
+
 	def test_install_updates_running_plugin_across_file_extensions(self):
 		from registry import PluginRegistry
 		from runtime import PluginRuntime
