@@ -87,6 +87,34 @@ class Probe(BasePlugin):
         self.assertEqual(result.main_file, "src/main.py")
         self.assertFalse(marker.exists())
 
+    def test_android_binary_payloads_are_reported_for_archives_and_projects(self):
+        payloads = {
+            "packit/dex/packit.dex": b"dex\n035\0payload",
+            "packit/native/arm64-v8a/libpackitdb.so": b"ELF\0payload",
+        }
+        self.write_archive(payloads)
+        archive_warnings = inspect_source(self.archive).compatibility_warnings
+        self.assertTrue(any("DEX bytecode" in warning for warning in archive_warnings),
+            archive_warnings)
+        self.assertTrue(any("native .so libraries" in warning
+            for warning in archive_warnings), archive_warnings)
+
+        project = self.root / "project"
+        for name, content in {
+            "refmap.yaml": json.dumps({"metainfo": "metainfo.yaml", "main": "src/main.py"}),
+            "metainfo.yaml": json.dumps({"__id__": "elyx_probe", "__name__": "Elyx Probe"}),
+            "src/main.py": "__id__ = 'elyx_probe'\n__name__ = 'Elyx Probe'\n",
+            **payloads,
+        }.items():
+            target = project / name
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(content.encode() if isinstance(content, str) else content)
+        project_warnings = inspect_source(project).compatibility_warnings
+        self.assertTrue(any("DEX bytecode" in warning for warning in project_warnings),
+            project_warnings)
+        self.assertTrue(any("native .so libraries" in warning
+            for warning in project_warnings), project_warnings)
+
     def test_elyx_project_directory_loads_and_validates(self):
         from elyxcore._plugin import ElyxPlugin
 
