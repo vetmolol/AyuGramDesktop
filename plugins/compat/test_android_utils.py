@@ -902,6 +902,17 @@ class AndroidUtilsTests(unittest.TestCase):
         activity.requestPermissions([permission], 42)
         self.assertEqual(activity._last_permission_request, ([permission], 42))
 
+    def test_package_manager_reports_bridge_app_version(self):
+        from android_telegram import install_modules
+        install_modules()
+        from android.content import Context
+        context = Context()
+        with patch.dict(os.environ, {"AYUGRAM_EXTERAGRAM_APP_VERSION": "13.1.1"}):
+            info = context.getPackageManager().getPackageInfo(
+                context.getPackageName(), 0)
+            self.assertEqual(info.versionName, "13.1.1")
+            self.assertEqual(info.versionCode, 1311)
+
     def test_android_resources_configuration_and_asset_manager(self):
         from android_telegram import install_modules
         install_modules()

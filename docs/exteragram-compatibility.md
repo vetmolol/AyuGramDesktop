@@ -59,8 +59,8 @@ Telegram TL schema. There is therefore no finite total from which to calculate
 an overall “remaining methods” count. The 24 compatibility surfaces above are
 the finite progress measure; the named request handlers are tracked separately.
 
-The full Python compatibility suite collects 693 test items. Its latest
-unrestricted run passed 689 tests with four expected skips and 23 subtests.
+The full Python compatibility suite collects 694 test items. Its latest
+unrestricted run passed 690 tests with four expected skips and 23 subtests.
 In the current restricted environment, the three Windows named-pipe tests
 cannot connect to their endpoints. With those three deselected, 686 tests pass
 with four skips and 19 subtests. The Release build packages the current
@@ -96,6 +96,9 @@ same PID as the AyuGram host process.
 Android `Context.getSystemService(Class)` and `getSystemServiceName(Class)`
 resolve all eleven implemented desktop service facades. Tests verify the class
 and string lookup paths return compatible service objects and names.
+`PackageManager.getPackageInfo()` reports the bridge app version from
+`AYUGRAM_EXTERAGRAM_APP_VERSION` and derives the matching numeric
+`versionCode`, so SDK app-version checks see one consistent host identity.
 Both `dalvik.system.InMemoryDexClassLoader` and file-backed
 `dalvik.system.DexClassLoader` now have import-compatible facades. They retain
 the payload, parent loader, and file path, validate the file and size limits,

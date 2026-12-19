@@ -5944,6 +5944,11 @@ class _DesktopResolveInfo:
 class _DesktopPackageInfo:
 	def __init__(self, packageName):
 		self.packageName = str(packageName)
+		self.versionName = os.environ.get("AYUGRAM_EXTERAGRAM_APP_VERSION", "12.9.0").strip() or "12.9.0"
+		try:
+			self.versionCode = int("".join(self.versionName.split(".")))
+		except ValueError:
+			self.versionCode = 0
 		self.requestedPermissions = []
 		self.applicationInfo = _DesktopApplicationInfo(self.packageName)
 
