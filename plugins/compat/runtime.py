@@ -917,6 +917,7 @@ class PluginRuntime:
                 raise ValueError("Plugin must define exactly one BasePlugin subclass")
             plugin = classes[0]()
             plugin.id = plugin_id
+            plugin._asset_root = Path(plugin_directory)
             plugin.name = name
             plugin.version = str(inspection.metadata.get("version", ""))
             plugin.description = str(inspection.metadata.get("description", ""))

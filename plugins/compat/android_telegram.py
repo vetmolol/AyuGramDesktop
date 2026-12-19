@@ -8879,8 +8879,55 @@ class _DesktopAssetManager:
 	ACCESS_RANDOM = 1
 	ACCESS_STREAMING = 2
 	ACCESS_BUFFER = 3
-	def list(self, _path): return []
-	def open(self, path, *_args): raise FileNotFoundError(str(path))
+	def _root(self):
+		try:
+			from plugin_settings import _plugin
+			plugin = _plugin()
+			root = getattr(plugin, "_asset_root", None)
+		except (ImportError, RuntimeError):
+			root = None
+		if not root:
+			return None
+		root = Path(root).resolve()
+		assets = root / "assets"
+		return assets if assets.is_dir() else root
+
+	@staticmethod
+	def _relative(path):
+		if path is None:
+			path = ""
+		if not isinstance(path, str):
+			path = os.fspath(path)
+		path = path.replace("\\", "/")
+		if path.startswith("/") or any(part == ".." for part in path.split("/")):
+			raise ValueError("Asset path must stay inside the plugin assets directory")
+		return Path(path)
+
+	def _resolve(self, path):
+		root = self._root()
+		if root is None:
+			raise FileNotFoundError(str(path))
+		relative = self._relative(path)
+		candidate = (root / relative).resolve()
+		try:
+			candidate.relative_to(root)
+		except ValueError as error:
+			raise ValueError("Asset path must stay inside the plugin assets directory") from error
+		return candidate
+
+	def list(self, path=""):
+		if self._root() is None and (path is None or path == ""):
+			return []
+		directory = self._resolve(path)
+		if not directory.is_dir():
+			raise FileNotFoundError(str(path))
+		return sorted(child.name for child in directory.iterdir())
+
+	def open(self, path, *_args):
+		asset = self._resolve(path)
+		if not asset.is_file():
+			raise FileNotFoundError(str(path))
+		return asset.open("rb")
 	def close(self): return None
 
 

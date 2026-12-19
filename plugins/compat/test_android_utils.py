@@ -71,6 +71,25 @@ class AndroidUtilsTests(unittest.TestCase):
         self.assertEqual(resources.getIdentifier(
             "msg_plugins", "color", context.getPackageName()), 0)
 
+    def test_asset_manager_reads_plugin_assets_and_rejects_traversal(self):
+        from android_telegram import _DesktopAssetManager, install_modules
+        from plugin_settings import bind_plugin
+        install_modules()
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "assets" / "nested").mkdir(parents=True)
+            (root / "assets" / "hello.txt").write_bytes(b"hello")
+            (root / "assets" / "nested" / "data.bin").write_bytes(b"data")
+            plugin = SimpleNamespace(id="asset-test", _asset_root=str(root))
+            manager = _DesktopAssetManager()
+            with bind_plugin(plugin):
+                self.assertEqual(manager.list(""), ["hello.txt", "nested"])
+                self.assertEqual(manager.list("nested"), ["data.bin"])
+                with manager.open("hello.txt") as stream:
+                    self.assertEqual(stream.read(), b"hello")
+                with self.assertRaises(ValueError):
+                    manager.open("../outside.txt")
+
     def test_android_layout_helper_create_frame_preserves_android_params(self):
         from android_telegram import install_modules
         install_modules()

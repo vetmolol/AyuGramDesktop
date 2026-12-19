@@ -296,6 +296,9 @@ class BasePlugin:
         self.description = ""
         self.author = ""
         self.icon = None
+        # Set by PluginRuntime to the extracted/source root.  Android's
+        # AssetManager uses this to expose the plugin's bundled assets.
+        self._asset_root = None
         self._custom_logger = None
         self._settings = {}
         self._send_hook_priority = None
