@@ -253,6 +253,20 @@ class MetadataTests(unittest.TestCase):
                 encoding="utf-8")
             self.assertEqual(inspect_source(path).compatibility_warnings, [])
 
+    def test_existing_exteragram_desktop_facades_are_not_reported_missing(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "desktop_facades.plugin"
+            path.write_text(
+                'from com.exteragram.messenger.utils.text import LocaleUtils\n'
+                'from com.exteragram.messenger.pillstack.core import '
+                'PillRegistry, PillStackConfig\n'
+                'from com.exteragram.messenger.pillstack.ui.pills import BasePill\n'
+                'from com.exteragram.messenger.plugins.ui.components.templates '
+                'import UniversalFragment\n'
+                '__id__ = "desktop_facades"\n__name__ = "Desktop facades"\n',
+                encoding="utf-8")
+            self.assertEqual(inspect_source(path).compatibility_warnings, [])
+
     def test_androidx_warning_identifies_the_bridged_subset(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "androidx_plugin.plugin"
