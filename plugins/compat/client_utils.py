@@ -2709,6 +2709,23 @@ def send_request(request, fn, *, account=None):
 		params = {"attached": attached}
 	elif request.method == "messages.clearRecentReactions":
 		params = {}
+	elif request.method == "messages.getMyStickers":
+		offset_id = getattr(request, "offset_id", None)
+		limit = getattr(request, "limit", None)
+		if (isinstance(offset_id, bool) or not isinstance(offset_id, int)
+				or not 0 <= offset_id <= 9223372036854775807):
+			raise ValueError("messages.getMyStickers offset_id is invalid")
+		if (isinstance(limit, bool) or not isinstance(limit, int)
+				or not 1 <= limit <= 100):
+			raise ValueError("messages.getMyStickers limit must be between 1 and 100")
+		params = {"offset_id": str(offset_id), "limit": limit}
+	elif request.method in {"messages.getEmojiProfilePhotoGroups",
+			"messages.getEmojiStickerGroups"}:
+		hash_value = getattr(request, "hash", None)
+		if (isinstance(hash_value, bool) or not isinstance(hash_value, int)
+				or not -2147483648 <= hash_value <= 2147483647):
+			raise ValueError(f"{request.method} hash must be a signed 32-bit integer")
+		params = {"hash": hash_value}
 	elif request.method in {"messages.getAllStickers",
 			"messages.getFeaturedStickers", "messages.getMaskStickers",
 			"messages.getFavedStickers"}:

@@ -9,6 +9,33 @@ from text_formatting import parse_text
 
 
 class ClientUtilsTests(unittest.TestCase):
+    def test_my_stickers_and_emoji_group_requests_serialize(self):
+        from android_telegram import install_modules
+        from client_utils import send_request
+        from unittest.mock import patch
+        install_modules()
+        from org.telegram.tgnet import TLRPC
+
+        requests = [
+            (TLRPC.TL_messages_getMyStickers(),
+                "messages.getMyStickers", {"offset_id": "123", "limit": 20}),
+            (TLRPC.TL_messages_getEmojiProfilePhotoGroups(),
+                "messages.getEmojiProfilePhotoGroups", {"hash": -42}),
+            (TLRPC.TL_messages_getEmojiStickerGroups(),
+                "messages.getEmojiStickerGroups", {"hash": 77}),
+        ]
+        requests[0][0].offset_id = 123
+        requests[0][0].limit = 20
+        requests[1][0].hash = -42
+        requests[2][0].hash = 77
+        for request, method, params in requests:
+            with patch("plugin_settings._plugin", return_value=None):
+                with collect_effects() as effects:
+                    send_request(request, lambda _response, _error: None,
+                        account=2)
+            self.assertEqual(effects[0]["method"], method)
+            self.assertEqual(effects[0]["params"], params)
+
     def test_sticker_collection_requests_serialize_signed_hash(self):
         from android_telegram import install_modules
         from client_utils import send_request

@@ -3504,6 +3504,31 @@ class _GetFavedStickers(TLRequest):
 		self.hash = 0
 
 
+class _GetMyStickers(TLRequest):
+	method = "messages.getMyStickers"
+
+	def __init__(self):
+		super().__init__()
+		self.offset_id = 0
+		self.limit = 100
+
+
+class _GetEmojiProfilePhotoGroups(TLRequest):
+	method = "messages.getEmojiProfilePhotoGroups"
+
+	def __init__(self):
+		super().__init__()
+		self.hash = 0
+
+
+class _GetEmojiStickerGroups(TLRequest):
+	method = "messages.getEmojiStickerGroups"
+
+	def __init__(self):
+		super().__init__()
+		self.hash = 0
+
+
 class _GetDefaultHistoryTTL(TLRequest):
 	method = "messages.getDefaultHistoryTTL"
 
@@ -15371,6 +15396,9 @@ def install_modules():
 		TL_messages_getFeaturedStickers=_GetFeaturedStickers,
 		TL_messages_getMaskStickers=_GetMaskStickers,
 		TL_messages_getFavedStickers=_GetFavedStickers,
+		TL_messages_getMyStickers=_GetMyStickers,
+		TL_messages_getEmojiProfilePhotoGroups=_GetEmojiProfilePhotoGroups,
+		TL_messages_getEmojiStickerGroups=_GetEmojiStickerGroups,
 		TL_messages_getDefaultHistoryTTL=_GetDefaultHistoryTTL,
 		TL_messages_getPeerSettings=_GetPeerSettings,
 		TL_messages_getEmojiURL=_GetEmojiURL,

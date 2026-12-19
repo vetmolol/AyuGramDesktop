@@ -5534,6 +5534,57 @@ void ApplyRpcRequestEffect(Worker *worker, const QJsonObject &effect) {
 		}).fail([complete](const MTP::Error &error) {
 			complete({}, error.type());
 		}).send();
+	} else if (method == QStringLiteral("messages.getMyStickers")) {
+		const auto offsetId = SafeJsonInteger(params.value(QStringLiteral("offset_id")));
+		const auto limit = SafeJsonInteger(params.value(QStringLiteral("limit")));
+		if (!offsetId || *offsetId < 0 || !limit || *limit < 1 || *limit > 100) {
+			complete({}, QStringLiteral("GET_MY_STICKERS_PARAMS_INVALID"));
+			return;
+		}
+		session->api().request(MTPmessages_GetMyStickers(
+			MTP_long(*offsetId), MTP_int(int(*limit))
+		)).done([complete](const MTPmessages_MyStickers &result) {
+			mtpBuffer serialized;
+			result.write(serialized);
+			if (serialized.isEmpty()) {
+				complete({}, QStringLiteral("EMPTY_RESPONSE"));
+				return;
+			}
+			const auto *from = serialized.constData();
+			complete(QJsonObject{{QStringLiteral("__tl_dump__"),
+				MTP::details::DumpToText(from, from + serialized.size())}});
+		}).fail([complete](const MTP::Error &error) {
+			complete({}, error.type());
+		}).send();
+	} else if (method == QStringLiteral("messages.getEmojiProfilePhotoGroups")
+		|| method == QStringLiteral("messages.getEmojiStickerGroups")) {
+		const auto hash = SafeJsonInteger(params.value(QStringLiteral("hash")));
+		if (!hash || *hash < INT_MIN || *hash > INT_MAX) {
+			complete({}, QStringLiteral("GET_EMOJI_GROUPS_HASH_INVALID"));
+			return;
+		}
+		const auto doneGroups = [complete](const MTPmessages_EmojiGroups &result) {
+			mtpBuffer serialized;
+			result.write(serialized);
+			if (serialized.isEmpty()) {
+				complete({}, QStringLiteral("EMPTY_RESPONSE"));
+				return;
+			}
+			const auto *from = serialized.constData();
+			complete(QJsonObject{{QStringLiteral("__tl_dump__"),
+				MTP::details::DumpToText(from, from + serialized.size())}});
+		};
+		if (method == QStringLiteral("messages.getEmojiProfilePhotoGroups")) {
+			session->api().request(MTPmessages_GetEmojiProfilePhotoGroups(
+				MTP_int(int(*hash)))).done(doneGroups).fail([complete](const MTP::Error &error) {
+				complete({}, error.type());
+			}).send();
+		} else {
+			session->api().request(MTPmessages_GetEmojiStickerGroups(
+				MTP_int(int(*hash)))).done(doneGroups).fail([complete](const MTP::Error &error) {
+				complete({}, error.type());
+			}).send();
+		}
 	} else if (method == QStringLiteral("messages.getAllStickers")
 		|| method == QStringLiteral("messages.getFeaturedStickers")
 		|| method == QStringLiteral("messages.getMaskStickers")
