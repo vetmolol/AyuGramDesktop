@@ -1662,7 +1662,10 @@ class PluginRuntime:
         self._plugin_wheel_dirs = {}
         self._plugin_aliases = {}
         self._pill_instances = {}
-        self._native_fallback_restore = None
+        # Install the lazy native guard as soon as the runtime exists. Elyx
+        # modules can be imported by settings discovery before the first
+        # plugin reaches ``load`` and must receive the same SCL/Desktop ABI.
+        self._native_fallback_restore = _install_persistent_native_fallbacks()
         self._dependency_dir = Path(dependency_dir) if dependency_dir is not None else None
         from android_telegram import install_modules
         self._android_telegram_modules = install_modules()

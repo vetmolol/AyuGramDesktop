@@ -81,6 +81,12 @@ class RuntimeTests(unittest.TestCase):
         finally:
             ctypes.CDLL = original
 
+    def test_runtime_installs_native_guard_before_first_plugin_load(self):
+        import ctypes
+        from runtime import _DesktopScl
+
+        self.assertIsInstance(ctypes.CDLL("libscl.so"), _DesktopScl)
+
     def test_packit_db_fallback_round_trips_values_and_awards(self):
         import ctypes
         import zlib
