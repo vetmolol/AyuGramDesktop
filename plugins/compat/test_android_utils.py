@@ -22,6 +22,15 @@ from extera_utils import lifecycle
 
 
 class AndroidUtilsTests(unittest.TestCase):
+    def test_exteragram_config_facade_exposes_desktop_safe_values(self):
+        from android_telegram import install_modules
+        install_modules()
+        from com.exteragram.messenger import ExteraConfig
+        self.assertFalse(ExteraConfig.squareFab)
+        self.assertFalse(ExteraConfig.pluginsDevMode)
+        self.assertFalse(ExteraConfig.pluginsSafeMode)
+        self.assertEqual(ExteraConfig.getAvatarCorners(23), 23)
+
     def test_android_view_post_and_remove_callbacks_use_desktop_ui_queue(self):
         from android_views import View
 

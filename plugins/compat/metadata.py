@@ -73,6 +73,7 @@ SUPPORTED_ANDROID_CLASSES = {
 	"com.exteragram.messenger.pillstack.core.PillStackConfig",
 	"com.exteragram.messenger.pillstack.ui.PillStackPreferencesActivity",
 	"com.exteragram.messenger.pillstack.ui.pills.BasePill",
+	"com.exteragram.messenger.ExteraConfig",
 	"com.exteragram.messenger.plugins.ui.components.templates.UniversalFragment",
 	"com.exteragram.messenger.utils.text.LocaleUtils",
 	"org.telegram.ui.Adapters.MentionsAdapter",

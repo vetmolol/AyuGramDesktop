@@ -2622,6 +2622,42 @@ class _DesktopBulletinFactory:
 		return _DesktopBulletin(text, "error", 3500)
 
 
+class _DesktopExteraConfig:
+	"""Small ExteraGram config facade used by portable UI plugins."""
+
+	_pluginsDevMode = None
+	_pluginsSafeMode = None
+
+	@staticmethod
+	def _env_bool(key, default=False):
+		value = os.environ.get(key)
+		if value is None or not value.strip():
+			return default
+		return value.strip().lower() in {"1", "true", "yes", "on"}
+
+	@property
+	def squareFab(self):
+		return self._env_bool("AYUGRAM_PLUGINS_SQUARE_FAB", False)
+
+	@property
+	def pluginsDevMode(self):
+		return self._env_bool("AYUGRAM_PLUGINS_DEV_MODE", False)
+
+	@property
+	def pluginsSafeMode(self):
+		return self._env_bool("AYUGRAM_PLUGINS_SAFE_MODE", False)
+
+	@staticmethod
+	def getAvatarCorners(default=0):
+		try:
+			return int(os.environ.get("AYUGRAM_AVATAR_CORNERS", default))
+		except (TypeError, ValueError):
+			return int(default)
+
+
+_DESKTOP_EXTERA_CONFIG = _DesktopExteraConfig()
+
+
 class _DesktopSecretChatHelper:
 	"""Read-only secret-chat facade for desktop plugin context."""
 	_instances = {}
@@ -16813,9 +16849,7 @@ def install_modules():
 	exteragram_plugins_ui_components.PluginRequirementsView = _DesktopPluginRequirementsView
 	exteragram_plugins_ui_components.RequiredPluginInfo = _DesktopRequiredPluginInfo
 	_bool_env = lambda key: os.environ.get(key, "").strip().lower() in {"1", "true", "yes", "on"}
-	exteragram_messenger.ExteraConfig = SimpleNamespace(
-		pluginsDevMode=_bool_env("AYUGRAM_PLUGINS_DEV_MODE"),
-		pluginsSafeMode=_bool_env("AYUGRAM_PLUGINS_SAFE_MODE"))
+	exteragram_messenger.ExteraConfig = _DESKTOP_EXTERA_CONFIG
 	exteragram_utils.AppUtils = _DesktopAppUtils
 	exteragram_utils.IntentsController = _DesktopIntentsController
 	messenger.BuildVars = SimpleNamespace(DEBUG_VERSION=False, APP_VERSION="Desktop",
