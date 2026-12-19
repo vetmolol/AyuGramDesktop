@@ -51,6 +51,21 @@ class MetadataTests(unittest.TestCase):
             self.assertEqual(len(warnings), 1)
             self.assertIn("android.util.UnknownUtility", warnings[0])
 
+    def test_android_window_insets_bridge_is_not_reported_unsupported(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "window_insets.plugin"
+            path.write_text(
+                'from android.view import View, WindowInsets\n'
+                '__id__ = "window_insets"\n__name__ = "Window insets"\n'
+                'def apply(v, insets):\n'
+                '    return insets.getInsets(WindowInsets.Type.navigationBars()).bottom\n'
+                'Listener = find_class("android.view.View$OnApplyWindowInsetsListener")\n',
+                encoding="utf-8")
+            warnings = inspect_source(path).compatibility_warnings
+            self.assertFalse(any("WindowInsets" in warning
+                or "OnApplyWindowInsetsListener" in warning
+                for warning in warnings), warnings)
+
     def test_android_media_codec_imports_are_recognized_as_supported(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "android_media.plugin"

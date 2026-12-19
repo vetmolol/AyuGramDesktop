@@ -77,6 +77,8 @@ SUPPORTED_ANDROID_CLASSES = {
 	"android.os.Message",
 	"android.os.Looper",
 	"android.os.SystemClock",
+	"android.view.WindowInsets",
+	"android.view.View$OnApplyWindowInsetsListener",
 	"android.os.Build",
 	"android.os.Environment",
 	"android.media.MediaMetadataRetriever",

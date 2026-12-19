@@ -113,6 +113,28 @@ class AndroidUtilsTests(unittest.TestCase):
         from android.view import View
         self.assertEqual(View.OVER_SCROLL_NEVER, 2)
 
+    def test_android_window_insets_listener_is_exposed_to_plugin_imports(self):
+        from android_telegram import install_modules
+        install_modules()
+        from android.view import View, WindowInsets
+
+        view = View()
+        received = []
+
+        class InsetsListener(View.OnApplyWindowInsetsListener):
+            def onApplyWindowInsets(self, target, insets):
+                received.append((target, insets))
+                return insets
+
+        listener = InsetsListener()
+        view.setOnApplyWindowInsetsListener(listener)
+        self.assertIs(received[-1][0], view)
+        self.assertIsInstance(received[-1][1], WindowInsets)
+        self.assertEqual(received[-1][1].getInsets(
+            WindowInsets.Type.navigationBars()).bottom, 0)
+        view.requestApplyInsets()
+        self.assertEqual(len(received), 2)
+
     def test_view_fading_edge_controls_match_android_shape(self):
         from android_telegram import install_modules
         install_modules()

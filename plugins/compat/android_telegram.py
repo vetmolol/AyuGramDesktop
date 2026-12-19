@@ -40,7 +40,7 @@ from android_views import (BackupImageView, Button, CheckBox, CheckBox2, ColorSt
 	AdapterView, ArrayAdapter, BaseAdapter, ImageButton, LinearLayout, ListView, PopupWindow, RadioButton, RecyclerView,
 	ScrollView, Space, Spinner, Switch,
 	ImageView, ProgressBar, TextCheckCell, TextSettingsCell, TextView, Toast,
-	SeekBar, VideoView, View, ViewGroup)
+	SeekBar, VideoView, View, ViewGroup, WindowInsets)
 
 _java_class_names = {}
 _desktop_resource_names = {}
@@ -16354,6 +16354,7 @@ def install_modules():
 	android_view.View = View
 	android_view.ViewGroup = ViewGroup
 	android_view.Gravity = Gravity
+	android_view.WindowInsets = WindowInsets
 	android_view.MotionEvent = _AndroidMotionEvent
 	android_view.KeyEvent = _AndroidKeyEvent
 	android_view.HapticFeedbackConstants = _AndroidHapticFeedbackConstants

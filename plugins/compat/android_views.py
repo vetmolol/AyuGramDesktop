@@ -77,6 +77,48 @@ class Gravity:
 	VERTICAL_GRAVITY_MASK = 0x70
 
 
+class _WindowInsetsValues:
+	"""Android inset value object; Desktop has no Android system bars."""
+
+	def __init__(self, left=0, top=0, right=0, bottom=0):
+		self.left, self.top = int(left), int(top)
+		self.right, self.bottom = int(right), int(bottom)
+
+
+class WindowInsets:
+	"""Safe system-bar inset facade for Android plugin layout code."""
+
+	class Type:
+		@staticmethod
+		def statusBars(): return 1
+		@staticmethod
+		def navigationBars(): return 2
+		@staticmethod
+		def captionBar(): return 4
+		@staticmethod
+		def ime(): return 8
+		@staticmethod
+		def systemBars(): return 7
+
+	def __init__(self, *_args, **_kwargs):
+		pass
+
+	def getInsets(self, _type_mask):
+		return _WindowInsetsValues()
+
+	def getInsetsIgnoringVisibility(self, _type_mask):
+		return _WindowInsetsValues()
+
+	def isVisible(self, _type_mask):
+		return False
+
+	def getSystemWindowInsetLeft(self): return 0
+	def getSystemWindowInsetTop(self): return 0
+	def getSystemWindowInsetRight(self): return 0
+	def getSystemWindowInsetBottom(self): return 0
+	def hasSystemWindowInsets(self): return False
+
+
 class _LayoutParams:
 	MATCH_PARENT = -1
 	WRAP_CONTENT = -2
@@ -189,6 +231,10 @@ class View:
 				old_left, old_top, old_right, old_bottom):
 			raise NotImplementedError
 
+	class OnApplyWindowInsetsListener:
+		def onApplyWindowInsets(self, view, insets):
+			raise NotImplementedError
+
 	def __init__(self, context=None):
 		self.context = context
 		self.view_id = next(_ids)
@@ -228,6 +274,7 @@ class View:
 		self.translation_y = 0.0
 		self._dialog_builder = None
 		self._ui_handler = None
+		self._window_insets_listener = None
 
 	def setVisibility(self, visibility):
 		# A few exteraGram plugins use the legacy truthy value 1 for visible.
@@ -296,6 +343,23 @@ class View:
 		while root._parent is not None:
 			root = root._parent
 		return root
+
+	def getRootWindowInsets(self):
+		return WindowInsets()
+
+	def setOnApplyWindowInsetsListener(self, listener):
+		if listener is not None and not callable(
+				getattr(listener, "onApplyWindowInsets", None)):
+			raise TypeError("listener must implement onApplyWindowInsets")
+		self._window_insets_listener = listener
+		if listener is not None:
+			listener.onApplyWindowInsets(self, self.getRootWindowInsets())
+
+	def requestApplyInsets(self):
+		if self._window_insets_listener is not None:
+			return self._window_insets_listener.onApplyWindowInsets(
+				self, self.getRootWindowInsets())
+		return self.getRootWindowInsets()
 
 	def findViewById(self, view_id):
 		if isinstance(view_id, bool) or not isinstance(view_id, int):
