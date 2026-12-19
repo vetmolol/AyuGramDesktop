@@ -98,7 +98,8 @@ resolve all eleven implemented desktop service facades. Tests verify the class
 and string lookup paths return compatible service objects and names.
 `PackageManager.getPackageInfo()` reports the bridge app version from
 `AYUGRAM_EXTERAGRAM_APP_VERSION` and derives the matching numeric
-`versionCode`, so SDK app-version checks see one consistent host identity.
+`versionCode`, falling back together with `BuildVars` when the value is
+invalid, so SDK app-version checks see one consistent host identity.
 Both `dalvik.system.InMemoryDexClassLoader` and file-backed
 `dalvik.system.DexClassLoader` now have import-compatible facades. They retain
 the payload, parent loader, and file path, validate the file and size limits,

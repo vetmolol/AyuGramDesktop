@@ -5946,9 +5946,15 @@ class _DesktopPackageInfo:
 		self.packageName = str(packageName)
 		self.versionName = os.environ.get("AYUGRAM_EXTERAGRAM_APP_VERSION", "12.9.0").strip() or "12.9.0"
 		try:
-			self.versionCode = int("".join(self.versionName.split(".")))
-		except ValueError:
-			self.versionCode = 0
+			parts = tuple(int(part) for part in self.versionName.split("."))
+			if not parts or any(part < 0 for part in parts):
+				raise ValueError
+		except (TypeError, ValueError):
+			self.versionName = "12.9.0"
+			parts = (12, 9, 0)
+		self.versionCode = (parts[0] * 10000
+			+ (parts[1] if len(parts) > 1 else 0) * 100
+			+ (parts[2] if len(parts) > 2 else 0))
 		self.requestedPermissions = []
 		self.applicationInfo = _DesktopApplicationInfo(self.packageName)
 
