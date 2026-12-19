@@ -5933,9 +5933,15 @@ class _DesktopApplicationInfo:
 		self.metaData = _AndroidBundle()
 		self.flags = 0
 		self.targetSdkVersion = 35
+		self.icon = 0
 
 	def loadLabel(self, _package_manager=None):
 		return self.nonLocalizedLabel
+
+	def loadIcon(self, _package_manager=None):
+		# The desktop host has no Android APK resource table. Return a real
+		# Drawable facade so callers can tint and bound an application icon.
+		return _AndroidDrawable.ColorDrawable(0xFF6B7280)
 
 
 class _DesktopActivityInfo:
@@ -5984,6 +5990,13 @@ class _DesktopPackageManager:
 		loader = getattr(application_info, "loadLabel", None)
 		return loader(self) if callable(loader) else getattr(
 			application_info, "nonLocalizedLabel", "AyuGram")
+	def getApplicationIcon(self, application_info):
+		if application_info is None:
+			raise TypeError("application_info cannot be None")
+		loader = getattr(application_info, "loadIcon", None)
+		if not callable(loader):
+			raise TypeError("application_info does not expose loadIcon")
+		return loader(self)
 	def getInstalledPackages(self, *_args):
 		return [_DesktopPackageInfo("org.telegram.messenger")]
 	def getLaunchIntentForPackage(self, package_name):

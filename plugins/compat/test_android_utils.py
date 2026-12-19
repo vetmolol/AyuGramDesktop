@@ -952,6 +952,20 @@ class AndroidUtilsTests(unittest.TestCase):
         self.assertEqual(package_info.applicationInfo.longVersionCode,
             package_info.versionCode)
 
+    def test_package_manager_returns_tintable_application_icon_facade(self):
+        from android_telegram import install_modules
+        install_modules()
+        from android.content import Context
+        context = Context()
+        manager = context.getPackageManager()
+        info = manager.getApplicationInfo(context.getPackageName(), 0)
+        icon = manager.getApplicationIcon(info)
+        self.assertEqual(icon.getColor(), 0xFF6B7280)
+        icon.setTint(0xFF123456)
+        self.assertEqual(icon.getTint(), 0xFF123456)
+        with self.assertRaisesRegex(TypeError, "application_info cannot be None"):
+            manager.getApplicationIcon(None)
+
     def test_android_resources_configuration_and_asset_manager(self):
         from android_telegram import install_modules
         install_modules()
