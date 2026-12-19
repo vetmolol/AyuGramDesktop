@@ -205,6 +205,19 @@ class AndroidUtilsTests(unittest.TestCase):
             ["delivered"])
         self.assertEqual(delegate.events.count("destroy"), 1)
 
+        class ConsumingDelegate(Delegate):
+            def onBackPressed(self):
+                self.events.append("back")
+                return True
+        consuming = _DesktopUniversalFragment(ConsumingDelegate())
+        with bind_plugin(SimpleNamespace(id="universal-test")):
+            with collect_effects():
+                DesktopFragment.getInstance(0).presentFragment(consuming)
+            with collect_effects() as effects:
+                consuming.getActionBar().getBackButton().performClick()
+        self.assertEqual(effects, [])
+        self.assertNotIn("destroy", consuming.delegate.events)
+
     def test_asset_manager_reads_plugin_assets_and_rejects_traversal(self):
         from android_telegram import (_DesktopActivityContext,
             _DesktopAssetManager, install_modules)
