@@ -358,6 +358,25 @@ class RuntimeTests(unittest.TestCase):
         self.assertTrue(any(effect.get("type") == "edit_message"
             for effect in follow_up), follow_up)
 
+    @unittest.skipUnless(os.environ.get("AYUGRAM_REAL_PACKIT_PLUGIN"),
+        "Set AYUGRAM_REAL_PACKIT_PLUGIN to the real PackIt Elyx archive")
+    def test_real_packit_elyx_archive_loads_and_exposes_settings(self):
+        from desktop_effects import set_async_effect_sink
+
+        source = Path(os.environ["AYUGRAM_REAL_PACKIT_PLUGIN"])
+        self.runtime.set_selected_account(0)
+        self.runtime._dependency_dir = self.root / "file-data" / "plugins" / "libs"
+        previous_sink = set_async_effect_sink(lambda _effect: None)
+        try:
+            with patch("file_utils._data_root", self.root / "file-data"):
+                inspection = self.runtime.load(source,
+                    dependency_requirements=[])
+                self.assertEqual(inspection.metadata["id"], "shareui_packit")
+                self.assertTrue(self.runtime.is_loaded("shareui_packit"))
+                self.assertGreater(len(self.runtime.settings("shareui_packit")), 0)
+        finally:
+            set_async_effect_sink(previous_sink)
+
     @unittest.skipUnless(os.environ.get("AYUGRAM_REAL_COMMANDS_PLUGIN"),
         "Set AYUGRAM_REAL_COMMANDS_PLUGIN to the real command-suggestions plugin")
     def test_real_exteragram_command_plugin_hooks_mentions_adapter(self):
