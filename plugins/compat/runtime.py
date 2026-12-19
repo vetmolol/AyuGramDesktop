@@ -594,6 +594,37 @@ class _DesktopPackitLight:
 		return min(int(count), int(limit))
 
 
+class _DesktopBitHash:
+	"""Streaming 64-bit hash ABI used by PackIt's optional hash mode."""
+
+	def __init__(self):
+		self._states = {}
+		for name, function in {
+			"bitHash_init": self._init,
+			"bitHash_update": self._update,
+			"bitHash_finish": self._finish,
+		}.items():
+			setattr(self, name, _DesktopNativeFunction(function))
+
+	@staticmethod
+	def _address(pointer):
+		return ctypes.cast(pointer, ctypes.c_void_p).value
+
+	def _init(self, state, seed):
+		self._states[self._address(state)] = bytearray(
+			int(getattr(seed, "value", seed)).to_bytes(8, "little", signed=False))
+
+	def _update(self, state, data, length):
+		key = self._address(state)
+		self._states.setdefault(key, bytearray()).extend(
+			ctypes.string_at(data, int(getattr(length, "value", length))))
+
+	def _finish(self, state):
+		import hashlib
+		data = bytes(self._states.pop(self._address(state), b""))
+		return int.from_bytes(hashlib.blake2b(data, digest_size=8).digest(), "little")
+
+
 def _install_native_fallbacks():
 	"""Temporarily route PackIt's ARM packdb loader to the Desktop ABI."""
 	if os.name != "nt":
@@ -608,6 +639,8 @@ def _install_native_fallbacks():
 			return _DesktopPackitExport()
 		if str(name).casefold().endswith("libpacklight.so"):
 			return _DesktopPackitLight()
+		if str(name).casefold().endswith("libbithash.so"):
+			return _DesktopBitHash()
 		return original(name, *args, **kwargs)
 	ctypes.CDLL = load
 	return lambda: setattr(ctypes, "CDLL", original)
@@ -623,6 +656,7 @@ def _retain_packit_db_fallback(module_names):
 		module.loadPackitKey = lambda: _DesktopPackitKey()
 		module.loadExport = lambda: _DesktopPackitExport()
 		module.loadPackLight = lambda: _DesktopPackitLight()
+		module.loadBitHash = lambda: _DesktopBitHash()
 
 
 class _PillViewObserver:

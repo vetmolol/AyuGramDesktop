@@ -144,6 +144,25 @@ class RuntimeTests(unittest.TestCase):
         self.assertTrue(all(ranges[index].char_end >= ranges[index].char_start
             for index in range(count)))
 
+    def test_packit_bit_hash_fallback_streams_data(self):
+        import ctypes
+        from runtime import _DesktopBitHash
+
+        class State(ctypes.Structure):
+            _fields_ = [("opaque", ctypes.c_ubyte * 64)]
+
+        lib = _DesktopBitHash()
+        state = State()
+        lib.bitHash_init(ctypes.byref(state), ctypes.c_uint64(0))
+        first = (ctypes.c_ubyte * 3)(*b"abc")
+        second = (ctypes.c_ubyte * 3)(*b"def")
+        lib.bitHash_update(ctypes.byref(state), first, ctypes.c_size_t(3))
+        lib.bitHash_update(ctypes.byref(state), second, ctypes.c_size_t(3))
+        value = lib.bitHash_finish(ctypes.byref(state))
+        self.assertIsInstance(value, int)
+        self.assertGreaterEqual(value, 0)
+        self.assertLess(value, 1 << 64)
+
     @unittest.skipUnless(os.environ.get("AYUGRAM_REAL_CUTE_PLUGIN"),
         "Set AYUGRAM_REAL_CUTE_PLUGIN to the real CuteMessages plugin source")
     def test_real_exteragram_cute_messages_plugin_loads_and_transforms_text(self):
