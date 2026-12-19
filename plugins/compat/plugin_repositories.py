@@ -8,6 +8,7 @@ import os
 import re
 import tempfile
 import time
+import uuid
 from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import urljoin, urlparse
@@ -25,7 +26,7 @@ _VERSION = re.compile(r"^\s*\d+(?:\.\d+)*")
 
 def _plugin_suffix(url: str) -> str:
 	path = urlparse(url).path.casefold()
-	for suffix in (".elyx.zip", ".eaf.zip", ".elyx", ".eaf", ".plugin"):
+	for suffix in (".elyx.zip", ".eaf.zip", ".elyx", ".eaf", ".plugin", ".py"):
 		if path.endswith(suffix):
 			return suffix
 	return ".plugin"
@@ -216,26 +217,47 @@ class RepositoryIndex:
 		from file_utils import get_plugins_dir
 		plugin_dir = Path(get_plugins_dir()).resolve()
 		plugin_dir.mkdir(parents=True, exist_ok=True)
-		target = plugin_dir / (plugin.plugin_id + _plugin_suffix(self.plugin_url(plugin)))
+		previous = registry.entries.get(plugin.plugin_id)
+		was_loaded = runtime.is_loaded(plugin.plugin_id)
+		if previous and previous.get("sha256") == hashlib.sha256(data).hexdigest():
+			if enable and not was_loaded:
+				registry.enable(plugin.plugin_id, runtime)
+			return Path(previous["path"])
+		suffix = _plugin_suffix(self.plugin_url(plugin))
+		name = plugin.plugin_id + suffix
+		if previous or (plugin_dir / name).exists():
+			name = f"{plugin.plugin_id}-{uuid.uuid4().hex}{suffix}"
+		target = plugin_dir / name
 		descriptor, temporary_name = tempfile.mkstemp(
 			prefix="." + plugin.plugin_id + ".", suffix=".download",
 			dir=plugin_dir)
 		os.close(descriptor)
 		temporary = Path(temporary_name)
+		registered = False
 		try:
 			temporary.write_bytes(data)
 			os.replace(temporary, target)
-			registry.register(target)
+			if was_loaded:
+				registry.disable(plugin.plugin_id, runtime)
+			if previous:
+				registry.update(target)
+			else:
+				registry.register(target)
+			registered = True
 			if enable:
 				registry.enable(plugin.plugin_id, runtime)
+			old_path = Path(previous["path"]).resolve() if previous else None
+			if old_path and old_path.parent == plugin_dir and old_path != target:
+				old_path.unlink(missing_ok=True)
 			return target
 		except BaseException:
-			target.unlink(missing_ok=True)
-			try:
-				registry.entries.pop(plugin.plugin_id, None)
-				registry.save()
-			except Exception:
-				pass
+			if not registered:
+				target.unlink(missing_ok=True)
+				if was_loaded and previous and not runtime.is_loaded(plugin.plugin_id):
+					try:
+						registry.enable(plugin.plugin_id, runtime)
+					except Exception:
+						pass
 			raise
 		finally:
 			temporary.unlink(missing_ok=True)

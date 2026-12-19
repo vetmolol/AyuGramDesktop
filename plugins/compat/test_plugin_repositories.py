@@ -1,6 +1,8 @@
 import hashlib
 import json
+import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 from urllib.error import URLError
 
@@ -81,6 +83,65 @@ class PluginRepositoryMirrorTests(unittest.TestCase):
 				plugin_repositories.RepositoryIndex.load(
 					"https://plugins.example.org/catalog/extera-plugins.json")
 			self.assertEqual(read_url.call_count, 1)
+
+	def test_install_updates_running_plugin_across_file_extensions(self):
+		from registry import PluginRegistry
+		from runtime import PluginRuntime
+
+		old_source = b'''\
+from base_plugin import BasePlugin
+from ui.settings import Input
+__id__ = "update_demo"
+__name__ = "Update Demo"
+__version__ = "1.0"
+class Plugin(BasePlugin):
+    def create_settings(self): return [Input(key="saved", text="Saved", default="init")]
+'''
+		new_source = b'''\
+from base_plugin import BasePlugin
+from ui.settings import Input
+__id__ = "update_demo"
+__name__ = "Update Demo"
+__version__ = "2.0"
+class Plugin(BasePlugin):
+    def create_settings(self): return [Input(key="saved", text="Saved", default="init")]
+    def on_plugin_load(self): self.set_setting("loaded_version", 2)
+'''
+		with tempfile.TemporaryDirectory() as directory:
+			root = Path(directory)
+			plugin_dir = root / "data" / "plugins"
+			plugin_dir.mkdir(parents=True)
+			old_path = plugin_dir / "update_demo.plugin"
+			old_path.write_bytes(old_source)
+			registry = PluginRegistry(root / "registry.json")
+			runtime = PluginRuntime()
+			try:
+				registry.register(old_path)
+				registry.enable("update_demo", runtime)
+				registry.set_setting("update_demo", "saved", "keep", runtime)
+				entry = {
+					"id": "update_demo", "name": "Update Demo", "version": "2.0",
+					"file": "plugins/update_demo.py", "size": len(new_source),
+					"sha256": hashlib.sha256(new_source).hexdigest(),
+				}
+				repository = plugin_repositories.RepositoryIndex(
+					"https://example.com/catalog/extera-plugins.json",
+					{"schema": 1, "name": "Example", "plugins": [entry]})
+				with patch("file_utils._data_root", root / "data"), patch.object(
+					plugin_repositories, "_read_https", return_value=new_source):
+					target = repository.install(
+						repository.plugins[0], registry, runtime, enable=True)
+
+				self.assertEqual(target.suffix, ".py")
+				self.assertNotEqual(target, old_path)
+				self.assertFalse(old_path.exists())
+				self.assertEqual(registry.entries["update_demo"]["path"], str(target))
+				self.assertTrue(registry.entries["update_demo"]["enabled"])
+				self.assertEqual(registry.entries["update_demo"]["settings"]["saved"], "keep")
+				self.assertEqual(runtime._plugins["update_demo"][0].get_setting(
+					"loaded_version"), 2)
+			finally:
+				runtime.close()
 
 
 if __name__ == "__main__":
