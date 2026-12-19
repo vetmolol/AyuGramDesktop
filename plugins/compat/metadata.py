@@ -582,8 +582,16 @@ def inspect_elyx_directory(path: Path) -> Inspection:
 	if not files:
 		raise ValueError("Elyx project directory is empty")
 
+	def resolve_member(name):
+		if name in files:
+			return name
+		matches = [candidate for candidate in files
+			if candidate.casefold() == str(name).casefold()]
+		return matches[0] if len(matches) == 1 else None
+
 	def read_data(name):
-		candidate = files.get(name)
+		name = resolve_member(name)
+		candidate = files.get(name) if name is not None else None
 		if candidate is None:
 			return None
 		if candidate.stat().st_size > 1024 * 1024:
@@ -614,9 +622,12 @@ def inspect_elyx_directory(path: Path) -> Inspection:
 		raise ValueError("Elyx metainfo must contain a mapping")
 	main_file = refmap.get("main", "main.py")
 	main_file = _safe_member(main_file) if isinstance(main_file, str) else "main.py"
-	if main_file not in files:
-		compiled = main_file[:-3] + ".pyc" if main_file.endswith(".py") else ""
-		if compiled and compiled in files:
+	requested_main = main_file
+	main_file = resolve_member(requested_main)
+	if main_file is None:
+		compiled = requested_main[:-3] + ".pyc" if requested_main.endswith(".py") else ""
+		compiled = resolve_member(compiled) if compiled else None
+		if compiled is not None:
 			main_file = compiled
 		else:
 			raise ValueError(f"Elyx main file not found: {main_file}")
@@ -715,7 +726,11 @@ def inspect_elyx(path: Path) -> Inspection:
 				raise ValueError("Elyx archive is empty")
 
 			def read_data(name):
-				member = members.get(name)
+				if name not in members:
+					matches = [candidate for candidate in members
+						if candidate.casefold() == str(name).casefold()]
+					name = matches[0] if len(matches) == 1 else None
+				member = members.get(name) if name is not None else None
 				if member is None:
 					return None
 				return _parse_elyx_data(archive.read(member), name)
@@ -735,10 +750,16 @@ def inspect_elyx(path: Path) -> Inspection:
 			metadata = metadata or {}
 			main_file = refmap.get("main", "main.py")
 			main_file = _safe_member(main_file) if isinstance(main_file, str) else "main.py"
-			if main_file not in members or members[main_file].is_dir():
-				compiled = main_file[:-3] + ".pyc" if main_file.endswith(".py") else ""
-				if compiled and compiled in members and not members[compiled].is_dir():
-					main_file = compiled
+			requested_main = main_file
+			matches = [candidate for candidate in members
+				if candidate.casefold() == requested_main.casefold()]
+			main_file = matches[0] if len(matches) == 1 else None
+			if main_file is None or members[main_file].is_dir():
+				compiled = requested_main[:-3] + ".pyc" if requested_main.endswith(".py") else ""
+				cmatches = [candidate for candidate in members
+					if candidate.casefold() == compiled.casefold()]
+				if len(cmatches) == 1 and not members[cmatches[0]].is_dir():
+					main_file = cmatches[0]
 				else:
 					raise ValueError(f"Elyx main file not found: {main_file}")
 			if members[main_file].file_size > MAX_SOURCE_BYTES:

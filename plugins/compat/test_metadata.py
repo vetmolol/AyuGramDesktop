@@ -389,6 +389,21 @@ class MetadataTests(unittest.TestCase):
             self.assertTrue(any("DEX bytecode" in warning for warning in warnings))
             self.assertTrue(any("Android native .so" in warning for warning in warnings))
 
+    def test_elyx_directory_resolves_main_file_case_insensitively(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "plugin"
+            path.mkdir()
+            (path / "refmap.json").write_text(
+                '{"main":"main.py","metainfo":"MetaInfo.JSON"}',
+                encoding="utf-8")
+            (path / "MetaInfo.JSON").write_text(
+                '{"id":"case_plugin","name":"Case plugin"}',
+                encoding="utf-8")
+            (path / "Main.py").write_text("", encoding="utf-8")
+            result = inspect_source(path)
+            self.assertEqual(result.main_file, "Main.py")
+            self.assertEqual(result.metadata["id"], "case_plugin")
+
     def test_android_binary_payloads_are_reported_for_elyx_archive(self):
         from zipfile import ZipFile
 
@@ -406,6 +421,21 @@ class MetadataTests(unittest.TestCase):
             warnings = inspect_source(path).compatibility_warnings
             self.assertTrue(any("DEX bytecode" in warning for warning in warnings))
             self.assertTrue(any("Android native .so" in warning for warning in warnings))
+
+    def test_elyx_archive_resolves_main_file_case_insensitively(self):
+        from zipfile import ZipFile
+
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "plugin.elyx"
+            with ZipFile(path, "w") as archive:
+                archive.writestr("refmap.json",
+                    '{"main":"main.py","metainfo":"MetaInfo.JSON"}')
+                archive.writestr("MetaInfo.JSON",
+                    '{"id":"case_plugin","name":"Case plugin"}')
+                archive.writestr("Main.py", "")
+            result = inspect_source(path)
+            self.assertEqual(result.main_file, "Main.py")
+            self.assertEqual(result.metadata["id"], "case_plugin")
 
     def test_syntax_error_and_unsupported_format(self):
         with tempfile.TemporaryDirectory() as directory:
