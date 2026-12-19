@@ -282,6 +282,42 @@ class MetadataTests(unittest.TestCase):
             path.write_text('__id__ = "minimal"\n__name__ = "Minimal"\n', encoding="utf-8")
             self.assertEqual(inspect_source(path).warnings, [])
 
+    def test_android_binary_payloads_are_reported_for_elyx_directory(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "plugin"
+            path.mkdir()
+            (path / "refmap.json").write_text(
+                '{"main":"main.py","metainfo":"metainfo.json"}',
+                encoding="utf-8")
+            (path / "metainfo.json").write_text(
+                '{"id":"android_payload","name":"Android payload"}',
+                encoding="utf-8")
+            (path / "main.py").write_text("", encoding="utf-8")
+            (path / "classes.dex").write_bytes(b"dex")
+            (path / "libplugin.so").write_bytes(b"elf")
+
+            warnings = inspect_source(path).compatibility_warnings
+            self.assertTrue(any("DEX bytecode" in warning for warning in warnings))
+            self.assertTrue(any("Android native .so" in warning for warning in warnings))
+
+    def test_android_binary_payloads_are_reported_for_elyx_archive(self):
+        from zipfile import ZipFile
+
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "plugin.elyx"
+            with ZipFile(path, "w") as archive:
+                archive.writestr("refmap.json",
+                    '{"main":"main.py","metainfo":"metainfo.json"}')
+                archive.writestr("metainfo.json",
+                    '{"id":"android_payload","name":"Android payload"}')
+                archive.writestr("main.py", "")
+                archive.writestr("packit/dex/packit.dex", b"dex")
+                archive.writestr("packit/native/arm64-v8a/libplugin.so", b"elf")
+
+            warnings = inspect_source(path).compatibility_warnings
+            self.assertTrue(any("DEX bytecode" in warning for warning in warnings))
+            self.assertTrue(any("Android native .so" in warning for warning in warnings))
+
     def test_syntax_error_and_unsupported_format(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "bad.plugin"

@@ -148,6 +148,21 @@ def is_elyx_archive(path: str | Path) -> bool:
 	return plugin_file_suffix(path) in {".elyx", ".eaf", ".elyx.zip", ".eaf.zip"}
 
 
+def _android_payload_warnings(members) -> list[str]:
+	"""Flag Android-only binaries that the Desktop runtime cannot load."""
+	suffixes = {Path(str(member)).suffix.casefold() for member in members}
+	warnings = []
+	if ".dex" in suffixes:
+		warnings.append(
+			"Plugin contains Android DEX bytecode; the Desktop runtime cannot "
+			"execute Dalvik/ART code.")
+	if ".so" in suffixes:
+		warnings.append(
+			"Plugin contains Android native .so libraries; the Desktop runtime "
+			"cannot load Android ABI libraries.")
+	return warnings
+
+
 def inspect_source(path: Path) -> Inspection:
     """Inspect a Python or Elyx plugin; never execute or import its code."""
     path = Path(path)
@@ -628,6 +643,9 @@ def inspect_elyx_directory(path: Path) -> Inspection:
 			warnings.append(f"Static scan skipped invalid Python file {member}: {error}")
 			continue
 		_scan_python_tree(tree, imports, references, hook_targets)
+	compatibility_warnings = _plugin_compatibility_warnings(
+		references, canonical, hook_targets)
+	compatibility_warnings.extend(_android_payload_warnings(files))
 	if not canonical.get("id"):
 		warnings.append("Plugin ID is missing")
 	if not canonical.get("name"):
@@ -635,8 +653,7 @@ def inspect_elyx_directory(path: Path) -> Inspection:
 	return Inspection(
 		path=str(path), sha256=hasher.hexdigest(), metadata=canonical,
 		imports=sorted(imports), warnings=warnings, main_file=main_file,
-		compatibility_warnings=_plugin_compatibility_warnings(
-			references, canonical, hook_targets))
+		compatibility_warnings=sorted(compatibility_warnings))
 
 
 def inspect_elyx(path: Path) -> Inspection:
@@ -754,6 +771,9 @@ def inspect_elyx(path: Path) -> Inspection:
 				warnings.append(f"Static scan skipped invalid Python file {member}: {error}")
 				continue
 			_scan_python_tree(tree, imports, references, hook_targets)
+	compatibility_warnings = _plugin_compatibility_warnings(
+		references, canonical, hook_targets)
+	compatibility_warnings.extend(_android_payload_warnings(members))
 	if not canonical.get("id"):
 		warnings.append("Plugin ID is missing")
 	if not canonical.get("name"):
@@ -761,6 +781,5 @@ def inspect_elyx(path: Path) -> Inspection:
 	return Inspection(
 		path=str(path), sha256=sha256, metadata=canonical,
 		imports=sorted(imports), warnings=warnings, main_file=main_file,
-		compatibility_warnings=_plugin_compatibility_warnings(
-			references, canonical, hook_targets),
+		compatibility_warnings=sorted(compatibility_warnings),
 	)
