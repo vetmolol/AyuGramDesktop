@@ -1063,6 +1063,36 @@ class ClientUtilsTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "unsupported reaction"):
                 send_request(request, lambda _response, _error: None, account=3)
 
+    def test_paid_reaction_request_bridges_count_random_id_and_privacy(self):
+        from android_telegram import install_modules
+        from client_utils import send_request
+        from unittest.mock import patch
+        install_modules()
+        from org.telegram.tgnet import TLRPC
+
+        request = TLRPC.TL_messages_sendPaidReaction()
+        request.peer = TLRPC.TL_inputPeerChannel(77, 123456)
+        request.msg_id = 42
+        request.count = 5
+        request.random_id = 987654321
+        with patch("plugin_settings._plugin", return_value=None):
+            with collect_effects() as effects:
+                send_request(request, lambda _response, _error: None, account=3)
+        self.assertEqual(effects[0]["method"], "messages.sendPaidReaction")
+        self.assertEqual(effects[0]["params"], {
+            "peer": {"kind": "channel", "id": 77, "access_hash": "123456"},
+            "msg_id": 42, "count": 5, "random_id": "987654321",
+            "private": None})
+
+        request.private = TLRPC.TL_paidReactionPrivacyPeer(
+            TLRPC.TL_inputPeerUser(55, 987654))
+        with patch("plugin_settings._plugin", return_value=None):
+            with collect_effects() as effects:
+                send_request(request, lambda _response, _error: None, account=3)
+        self.assertEqual(effects[0]["params"]["private"], {
+            "kind": "peer", "peer": {
+                "kind": "user", "id": 55, "access_hash": "987654"}})
+
     def test_unread_mention_requests_serialize_peer_and_topic_fields(self):
         from android_telegram import install_modules
         from client_utils import send_request
@@ -1378,10 +1408,8 @@ class ClientUtilsTests(unittest.TestCase):
         self.assertEqual(controller.account, 18)
         self.assertFalse(controller.showBadgeMuted)
         self.assertFalse(controller.showBadgeMessages)
-        with self.assertRaises(NotImplementedError):
-            _ = controller.showBadgeNumber
-        with self.assertRaises(NotImplementedError):
-            _ = controller.inChatSoundEnabled
+        self.assertFalse(controller.showBadgeNumber)
+        self.assertTrue(controller.inChatSoundEnabled)
 
     def test_download_controller_uses_account_peer_autodownload_limits(self):
         from client_utils import (get_account_instance,

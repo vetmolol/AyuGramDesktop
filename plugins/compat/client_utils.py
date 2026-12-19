@@ -2508,6 +2508,35 @@ def send_request(request, fn, *, account=None):
 				raise ValueError("messages.sendReaction contains an unsupported reaction")
 		params = {"peer": peer, "msg_id": message_id, "reaction": reactions,
 			"big": big, "add_to_recent": add_to_recent}
+	elif request.method == "messages.sendPaidReaction":
+		peer = _rpc_input_peer(getattr(request, "peer", None),
+			"messages.sendPaidReaction")
+		message_id = getattr(request, "msg_id", None)
+		count = getattr(request, "count", None)
+		random_id = getattr(request, "random_id", None)
+		if (isinstance(message_id, bool) or not isinstance(message_id, int)
+				or not 0 < message_id <= 2147483647):
+			raise ValueError("messages.sendPaidReaction msg_id must be positive")
+		if (isinstance(count, bool) or not isinstance(count, int)
+				or not 1 <= count <= 2147483647):
+			raise ValueError("messages.sendPaidReaction count must be positive")
+		if (isinstance(random_id, bool) or not isinstance(random_id, int)
+				or not 0 < random_id <= 9223372036854775807):
+			raise ValueError("messages.sendPaidReaction random_id must be a positive long")
+		privacy_value = getattr(request, "private", None)
+		privacy = None
+		if privacy_value is not None:
+			privacy_kind = getattr(privacy_value, "kind", None)
+			if privacy_kind in {"default", "anonymous"}:
+				privacy = {"kind": privacy_kind}
+			elif privacy_kind == "peer":
+				privacy = {"kind": "peer", "peer": _rpc_input_peer(
+					getattr(privacy_value, "peer", None),
+					"messages.sendPaidReaction privacy")}
+			else:
+				raise ValueError("messages.sendPaidReaction privacy is invalid")
+		params = {"peer": peer, "msg_id": message_id, "count": count,
+			"random_id": str(random_id), "private": privacy}
 	elif request.method == "messages.sendMessage":
 		peer = request.peer
 		peer_kind = getattr(peer, "kind", None)

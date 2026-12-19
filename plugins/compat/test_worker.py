@@ -9,6 +9,53 @@ from pathlib import Path
 
 
 class WorkerTests(unittest.TestCase):
+    def test_paid_reaction_rpc_round_trips_through_worker_protocol(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "paid_reaction.plugin"
+            path.write_text('''
+from base_plugin import BasePlugin
+from client_utils import send_request
+from org.telegram.tgnet import TLRPC
+from ui.bulletin import BulletinHelper
+__id__ = "paid_reaction"
+__name__ = "Paid reaction protocol"
+class Plugin(BasePlugin):
+    def on_plugin_load(self):
+        request = TLRPC.TL_messages_sendPaidReaction()
+        request.peer = TLRPC.TL_inputPeerChannel(77, 123456)
+        request.msg_id = 42
+        request.count = 5
+        request.random_id = 987654321
+        send_request(request, self.on_result)
+    def on_result(self, response, error):
+        BulletinHelper.show_success("paid reaction response received")
+''', encoding="utf-8")
+            requests = [
+                {"request_id": 1, "op": "set_selected_account", "account": 0},
+                {"request_id": 2, "op": "load", "path": str(path)},
+                {"request_id": 3, "op": "request_result", "rpc_request_id": 1,
+                    "response": {"ok": True}},
+                {"request_id": 4, "op": "shutdown"},
+            ]
+            worker = Path(__file__).with_name("worker.py")
+            result = subprocess.run([sys.executable, str(worker)],
+                input="".join(json.dumps(item) + "\n" for item in requests),
+                text=True, capture_output=True, timeout=10, check=True)
+            responses = [json.loads(line) for line in result.stdout.splitlines()]
+            self.assertTrue(all(response["ok"] for response in responses),
+                (responses, result.stderr))
+            rpc = next(effect for effect in responses[1]["effects"]
+                if effect["type"] == "rpc_request")
+            self.assertEqual((rpc["method"], rpc["params"]),
+                ("messages.sendPaidReaction", {
+                    "peer": {"kind": "channel", "id": 77,
+                        "access_hash": "123456"},
+                    "msg_id": 42, "count": 5,
+                    "random_id": "987654321", "private": None}))
+            self.assertEqual(responses[2]["effects"], [{
+                "type": "bulletin", "text": "paid reaction response received",
+                "kind": "success", "duration": 2500}])
+
     def test_back_press_dispatch_round_trips_through_worker_protocol(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "back_press.plugin"

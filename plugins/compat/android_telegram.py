@@ -3337,6 +3337,33 @@ class _SendReaction(TLRequest):
 		self.add_to_recent = False
 
 
+class _SendPaidReaction(TLRequest):
+	method = "messages.sendPaidReaction"
+
+	def __init__(self):
+		super().__init__()
+		self.peer = None
+		self.msg_id = 0
+		self.count = 1
+		self.random_id = 0
+		setattr(self, "private", None)
+
+
+class _PaidReactionPrivacyDefault:
+	kind = "default"
+
+
+class _PaidReactionPrivacyAnonymous:
+	kind = "anonymous"
+
+
+class _PaidReactionPrivacyPeer:
+	kind = "peer"
+
+	def __init__(self, peer=None):
+		self.peer = peer
+
+
 class _ReactionEmoji:
 	kind = "emoji"
 
@@ -14916,6 +14943,10 @@ def install_modules():
 		TL_messages_getMessagesViews=_GetMessagesViews,
 		TL_messages_getAvailableReactions=_GetAvailableReactions,
 		TL_messages_sendReaction=_SendReaction,
+		TL_messages_sendPaidReaction=_SendPaidReaction,
+		TL_paidReactionPrivacyDefault=_PaidReactionPrivacyDefault,
+		TL_paidReactionPrivacyAnonymous=_PaidReactionPrivacyAnonymous,
+		TL_paidReactionPrivacyPeer=_PaidReactionPrivacyPeer,
 		TL_reactionEmoji=_ReactionEmoji,
 		TL_reactionCustomEmoji=_ReactionCustomEmoji,
 		TL_reactionPaid=_ReactionPaid,
