@@ -63,6 +63,8 @@ For `messages.sendMessage`, `messages.sendMedia`, and
 `messages.sendMultiMedia`, the bridge also preserves `send_as`, both
 `InputQuickReplyShortcut` constructors, message effect IDs, paid-star limits,
 and the schedule fields supported by each request's TL schema.
+`messages.sendMessage` and `messages.sendMedia` also bridge `suggested_post`
+status, scheduling, and StarsAmount price fields.
 
 | Surface | Desktop status | Evidence / remaining work |
 | --- | --- | --- |

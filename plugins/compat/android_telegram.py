@@ -3876,6 +3876,7 @@ class _SendMessage(TLRequest):
 		self.allow_paid_stars = 0
 		self.schedule_date = 0
 		self.schedule_repeat_period = 0
+		self.suggested_post = None
 
 
 class _InputPhoto:
@@ -4037,6 +4038,20 @@ class _InputQuickReplyShortcutId(_InputQuickReplyShortcut):
 		self.kind = "id"
 
 
+class _StarsAmount:
+	def __init__(self):
+		self.amount = 0
+		self.nanos = 0
+
+
+class _SuggestedPost:
+	def __init__(self):
+		self.accepted = False
+		self.rejected = False
+		self.price = None
+		self.schedule_date = 0
+
+
 class _InputSingleMedia:
 	def __init__(self):
 		self.media = None
@@ -4073,6 +4088,7 @@ class _SendMedia(TLRequest):
 		self.quick_reply_shortcut = None
 		self.effect = 0
 		self.allow_paid_stars = 0
+		self.suggested_post = None
 
 
 class _SendMultiMedia(TLRequest):
@@ -15264,6 +15280,8 @@ def install_modules():
 		TL_messages_sendMultiMedia=_SendMultiMedia,
 		TL_inputQuickReplyShortcut=_InputQuickReplyShortcut,
 		TL_inputQuickReplyShortcutId=_InputQuickReplyShortcutId,
+		TL_starsAmount=_StarsAmount,
+		TL_suggestedPost=_SuggestedPost,
 		TL_inputPhoto=_InputPhoto,
 		TL_inputDocument=_InputDocument,
 		TL_inputMediaPhoto=_InputMediaPhoto,

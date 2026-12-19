@@ -457,6 +457,43 @@ def _rpc_schedule_fields(request, method, repeat=False):
 	return result
 
 
+def _rpc_suggested_post(request, method):
+	value = getattr(request, "suggested_post", None)
+	if value is None:
+		return {}
+	from android_telegram import _SuggestedPost, _StarsAmount
+	if not isinstance(value, _SuggestedPost):
+		raise ValueError(f"{method} suggested_post must be a SuggestedPost")
+	accepted = getattr(value, "accepted", False)
+	rejected = getattr(value, "rejected", False)
+	if type(accepted) is not bool or type(rejected) is not bool:
+		raise ValueError(f"{method} suggested_post status fields must be booleans")
+	if accepted and rejected:
+		raise ValueError(f"{method} suggested_post cannot be both accepted and rejected")
+	date = getattr(value, "schedule_date", 0)
+	if (isinstance(date, bool) or not isinstance(date, int)
+			or not 0 <= date <= 2147483647):
+		raise ValueError(f"{method} suggested_post schedule_date is invalid")
+	price = getattr(value, "price", None)
+	serialized_price = None
+	if price is not None:
+		if not isinstance(price, _StarsAmount):
+			raise ValueError(f"{method} suggested_post price must be a StarsAmount")
+		amount = getattr(price, "amount", None)
+		nanos = getattr(price, "nanos", None)
+		if (isinstance(amount, bool) or not isinstance(amount, int)
+				or not 0 <= amount <= 9223372036854775807
+				or isinstance(nanos, bool) or not isinstance(nanos, int)
+				or not 0 <= nanos < 1000000000):
+			raise ValueError(f"{method} suggested_post price is invalid")
+		serialized_price = {"amount": str(amount), "nanos": nanos}
+	if not (accepted or rejected or date or serialized_price is not None):
+		raise ValueError(f"{method} suggested_post must contain a status, date, or price")
+	return {"suggested_post": {"accepted": accepted,
+		"rejected": rejected, "schedule_date": date,
+		"price": serialized_price}}
+
+
 def _rpc_media(media):
 	from android_telegram import (
 		_InputMediaDocument, _InputMediaGeoPoint, _InputMediaPhoto,
@@ -1689,6 +1726,7 @@ def send_request(request, fn, *, account=None):
 				"noforwards", "update_stickersets_order", "invert_media",
 				"allow_paid_floodskip")))
 		params.update(_rpc_send_aux_fields(request, "messages.sendMedia"))
+		params.update(_rpc_suggested_post(request, "messages.sendMedia"))
 		notify = getattr(request, "notify", None)
 		if notify is not None:
 			if type(notify) is not bool:
@@ -2715,6 +2753,7 @@ def send_request(request, fn, *, account=None):
 				"clear_draft", "noforwards", "update_stickersets_order",
 				"invert_media", "allow_paid_floodskip")))
 		params.update(_rpc_send_aux_fields(request, "messages.sendMessage"))
+		params.update(_rpc_suggested_post(request, "messages.sendMessage"))
 		params.update(_rpc_schedule_fields(request, "messages.sendMessage", repeat=True))
 		if rich_message is not None:
 			params["rich_message"] = _rpc_rich_message(rich_message)

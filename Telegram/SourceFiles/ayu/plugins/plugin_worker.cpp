@@ -4100,6 +4100,50 @@ void ApplyRpcRequestEffect(Worker *worker, const QJsonObject &effect) {
 		if (!valid || result < 0) return std::nullopt;
 		return result;
 	};
+	const auto parseSuggestedPost = [](const QJsonValue &value)
+		-> std::optional<MTPSuggestedPost> {
+		if (value.isUndefined()) return MTPSuggestedPost();
+		if (!value.isObject()) return std::nullopt;
+		const auto object = value.toObject();
+		const auto accepted = object.value(QStringLiteral("accepted"));
+		const auto rejected = object.value(QStringLiteral("rejected"));
+		const auto date = SafeJsonInteger(
+			object.value(QStringLiteral("schedule_date")));
+		if (!accepted.isBool() || !rejected.isBool() || !date
+			|| *date < 0 || *date > INT_MAX
+			|| (accepted.toBool() && rejected.toBool())) {
+			return std::nullopt;
+		}
+		using Flag = MTPDsuggestedPost::Flag;
+		auto flags = MTPDsuggestedPost::Flags();
+		if (accepted.toBool()) flags |= Flag::f_accepted;
+		if (rejected.toBool()) flags |= Flag::f_rejected;
+		if (*date) flags |= Flag::f_schedule_date;
+		auto price = MTPStarsAmount();
+		bool hasPrice = false;
+		const auto priceValue = object.value(QStringLiteral("price"));
+		if (!priceValue.isUndefined() && !priceValue.isNull()) {
+			if (!priceValue.isObject()) return std::nullopt;
+			const auto priceObject = priceValue.toObject();
+			bool amountValid = false;
+			const auto amount = priceObject.value(QStringLiteral("amount"))
+				.toString().toLongLong(&amountValid);
+			const auto nanos = SafeJsonInteger(
+				priceObject.value(QStringLiteral("nanos")));
+			if (!amountValid || amount < 0 || !nanos
+				|| *nanos < 0 || *nanos >= 1000000000) {
+				return std::nullopt;
+			}
+			price = MTP_starsAmount(MTP_long(amount), MTP_int(int(*nanos)));
+			flags |= Flag::f_price;
+			hasPrice = true;
+		}
+		if (!accepted.toBool() && !rejected.toBool() && !*date && !hasPrice) {
+			return std::nullopt;
+		}
+		return MTP_suggestedPost(MTP_flags(flags), price,
+			MTP_int(int(*date)));
+	};
 	if (method == QStringLiteral("messages.setTyping")) {
 		const auto peer = params.value(QStringLiteral("peer")).toObject();
 		const auto peerId = SafeJsonInteger(peer.value(QStringLiteral("id")));
@@ -6889,7 +6933,9 @@ void ApplyRpcRequestEffect(Worker *worker, const QJsonObject &effect) {
 			? std::optional<qint64>(0) : SafeJsonInteger(scheduleDateValue);
 		const auto scheduleRepeat = scheduleRepeatValue.isUndefined()
 			? std::optional<qint64>(0) : SafeJsonInteger(scheduleRepeatValue);
-		if (!quickReply || !effectId || !paidStars) {
+		const auto suggestedPost = parseSuggestedPost(
+			params.value(QStringLiteral("suggested_post")));
+		if (!quickReply || !effectId || !paidStars || !suggestedPost) {
 			complete({}, QStringLiteral("SEND_MESSAGE_OPTIONAL_FIELDS_INVALID"));
 			return;
 		}
@@ -7129,7 +7175,7 @@ void ApplyRpcRequestEffect(Worker *worker, const QJsonObject &effect) {
 			entities,
 			MTP_int(int(*scheduleDate)), MTP_int(int(*scheduleRepeat)), sendAs,
 			*quickReply, MTP_long(*effectId), MTP_long(*paidStars),
-			MTPSuggestedPost(), richMessage
+			*suggestedPost, richMessage
 		)).done([complete, session](const MTPUpdates &result) {
 			session->api().applyUpdates(result);
 			mtpBuffer serialized;
@@ -7585,7 +7631,9 @@ void ApplyRpcRequestEffect(Worker *worker, const QJsonObject &effect) {
 			params.value(QStringLiteral("quick_reply_shortcut")));
 		const auto effectId = parseSendLong("effect");
 		const auto paidStars = parseSendLong("allow_paid_stars");
-		if (!quickReply || !effectId || !paidStars) {
+		const auto suggestedPost = parseSuggestedPost(
+			params.value(QStringLiteral("suggested_post")));
+		if (!quickReply || !effectId || !paidStars || !suggestedPost) {
 			complete({}, QStringLiteral("SEND_MEDIA_OPTIONAL_FIELDS_INVALID"));
 			return;
 		}
@@ -7680,7 +7728,7 @@ void ApplyRpcRequestEffect(Worker *worker, const QJsonObject &effect) {
 				MTP_string(message.toString()), MTP_long(randomId), *replyMarkup,
 				*entities, MTP_int(int(scheduleDate.value_or(0))),
 				MTP_int(int(scheduleRepeat.value_or(0))), sendAs,
-				*quickReply, MTP_long(*effectId), MTP_long(*paidStars), MTPSuggestedPost()
+				*quickReply, MTP_long(*effectId), MTP_long(*paidStars), *suggestedPost
 			)).done(encodeResult).fail([complete](const MTP::Error &error) {
 				complete({}, error.type());
 			}).send();

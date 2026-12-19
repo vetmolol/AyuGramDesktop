@@ -131,6 +131,12 @@ class ClientUtilsTests(unittest.TestCase):
         message.allow_paid_stars = 99
         message.schedule_date = 1700000000
         message.schedule_repeat_period = 3600
+        message.suggested_post = TLRPC.TL_suggestedPost()
+        message.suggested_post.accepted = True
+        message.suggested_post.schedule_date = 1700000030
+        message.suggested_post.price = TLRPC.TL_starsAmount()
+        message.suggested_post.price.amount = 12
+        message.suggested_post.price.nanos = 34
         requests.append(message)
 
         media = TLRPC.TL_messages_sendMedia()
@@ -149,6 +155,9 @@ class ClientUtilsTests(unittest.TestCase):
         media.allow_paid_stars = 100
         media.schedule_date = 1700000001
         media.schedule_repeat_period = 1800
+        media.suggested_post = TLRPC.TL_suggestedPost()
+        media.suggested_post.rejected = True
+        media.suggested_post.schedule_date = 1700000031
         requests.append(media)
 
         album = TLRPC.TL_messages_sendMultiMedia()
@@ -183,6 +192,12 @@ class ClientUtilsTests(unittest.TestCase):
                 if account < 2:
                     self.assertEqual(params["schedule_repeat_period"],
                         3600 if account == 0 else 1800)
+                    self.assertEqual(params["suggested_post"], {
+                        "accepted": account == 0,
+                        "rejected": account == 1,
+                        "schedule_date": 1700000030 + account,
+                        "price": ({"amount": "12", "nanos": 34}
+                            if account == 0 else None)})
 
     def test_send_message_request_serializes_rich_html_payload(self):
         from android_telegram import install_modules
