@@ -324,11 +324,22 @@ private:
 	bool _finished = false;
 };
 
-QString TelegramPluginSuffix(const QString &name) {
-	const auto suffix = QFileInfo(name).suffix().toLower();
+QString PluginSuffix(const QString &name) {
+	const auto lowerName = QFileInfo(name).fileName().toLower();
+	if (lowerName.endsWith(QStringLiteral(".elyx.zip"))) {
+		return QStringLiteral("elyx.zip");
+	}
+	if (lowerName.endsWith(QStringLiteral(".eaf.zip"))) {
+		return QStringLiteral("eaf.zip");
+	}
+	const auto suffix = QFileInfo(lowerName).suffix();
 	return (suffix == QStringLiteral("plugin") || suffix == QStringLiteral("py")
 		|| suffix == QStringLiteral("elyx") || suffix == QStringLiteral("eaf"))
 		? suffix : QString();
+}
+
+QString TelegramPluginSuffix(const QString &name) {
+	return PluginSuffix(name);
 }
 
 void ApplyPluginManagerStyle(QWidget *widget) {
@@ -886,9 +897,8 @@ private:
 				}
 				if (!fileUrl.isValid() || fileUrl.scheme() != QStringLiteral("https")
 					|| fileUrl.host().isEmpty() || !fileUrl.userInfo().isEmpty()) continue;
-				const auto suffix = QFileInfo(fileUrl.path()).suffix().toLower();
-				if (suffix != QStringLiteral("plugin") && suffix != QStringLiteral("py")
-					&& suffix != QStringLiteral("elyx") && suffix != QStringLiteral("eaf")) continue;
+				const auto suffix = PluginSuffix(fileUrl.path());
+				if (suffix.isEmpty()) continue;
 				if ((suffix == QStringLiteral("plugin") || suffix == QStringLiteral("py"))
 					&& size > 2 * 1024 * 1024) continue;
 				ids.insert(id);
@@ -1064,7 +1074,7 @@ private:
 		}
 		const auto url = QUrl(item->data(Qt::UserRole + 1).toString());
 		const auto expectedSize = entry.value(QStringLiteral("size")).toVariant().toLongLong();
-		const auto suffix = QFileInfo(url.path()).suffix().toLower();
+		const auto suffix = PluginSuffix(url.path());
 		const auto maxSize = (suffix == QStringLiteral("plugin") || suffix == QStringLiteral("py"))
 			? 2 * 1024 * 1024 : 10 * 1024 * 1024;
 		if (expectedSize <= 0 || expectedSize > maxSize) { showError(QStringLiteral("Размер превышает лимит формата плагина.")); return; }
