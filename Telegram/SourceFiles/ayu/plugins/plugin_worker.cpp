@@ -6721,6 +6721,117 @@ void ApplyRpcRequestEffect(Worker *worker, const QJsonObject &effect) {
 		}).fail([complete](const MTP::Error &error) {
 			complete({}, error.type());
 		}).send();
+	} else if (method == QStringLiteral("messages.getForumTopics")
+		|| method == QStringLiteral("messages.getForumTopicsByID")) {
+		const auto peerValue = params.value(QStringLiteral("peer"));
+		const auto peer = peerValue.toObject();
+		const auto inputPeer = parseSendPeer(peer);
+		if (!peerValue.isObject() || !inputPeer) {
+			complete({}, QStringLiteral("GET_FORUM_TOPICS_PEER_INVALID"));
+			return;
+		}
+		if (method == QStringLiteral("messages.getForumTopics")) {
+			using TopicsFlag = MTPmessages_GetForumTopics::Flag;
+			auto flags = MTPmessages_GetForumTopics::Flags(0);
+			auto query = MTPstring();
+			const auto queryValue = params.value(QStringLiteral("q"));
+			if (!queryValue.isUndefined()) {
+				if (!queryValue.isString() || queryValue.toString().size() > 255) {
+					complete({}, QStringLiteral("GET_FORUM_TOPICS_QUERY_INVALID"));
+					return;
+				}
+				flags |= TopicsFlag::f_q;
+				query = MTP_string(queryValue.toString());
+			}
+			auto iconEmojiId = MTPlong();
+			const auto iconValue = params.value(QStringLiteral("icon_emoji_id"));
+			if (!iconValue.isUndefined()) {
+				if (!iconValue.isString()) {
+					complete({}, QStringLiteral("GET_FORUM_TOPICS_ICON_INVALID"));
+					return;
+				}
+				bool valid = false;
+				const auto value = iconValue.toString().toLongLong(&valid);
+				if (!valid) {
+					complete({}, QStringLiteral("GET_FORUM_TOPICS_ICON_INVALID"));
+					return;
+				}
+				flags |= TopicsFlag::f_icon_emoji_id;
+				iconEmojiId = MTP_long(value);
+			}
+			auto closed = MTPBool();
+			const auto closedValue = params.value(QStringLiteral("closed"));
+			if (!closedValue.isUndefined()) {
+				if (!closedValue.isBool()) {
+					complete({}, QStringLiteral("GET_FORUM_TOPICS_CLOSED_INVALID"));
+					return;
+				}
+				flags |= TopicsFlag::f_closed;
+				closed = MTP_bool(closedValue.toBool());
+			}
+			const auto offsetDate = SafeJsonInteger(
+				params.value(QStringLiteral("offset_date")));
+			const auto offsetId = SafeJsonInteger(
+				params.value(QStringLiteral("offset_id")));
+			const auto offsetTopic = SafeJsonInteger(
+				params.value(QStringLiteral("offset_topic")));
+			const auto limit = SafeJsonInteger(params.value(QStringLiteral("limit")));
+			if (!offsetDate || *offsetDate < 0 || *offsetDate > INT_MAX
+				|| !offsetId || *offsetId < 0 || *offsetId > INT_MAX
+				|| !offsetTopic || *offsetTopic < 0 || *offsetTopic > INT_MAX
+				|| !limit || *limit <= 0 || *limit > 100) {
+				complete({}, QStringLiteral("GET_FORUM_TOPICS_PAGINATION_INVALID"));
+				return;
+			}
+			session->api().request(MTPmessages_GetForumTopics(
+				MTP_flags(flags), *inputPeer, query, iconEmojiId, closed,
+				MTP_int(int(*offsetDate)), MTP_int(int(*offsetId)),
+				MTP_int(int(*offsetTopic)), MTP_int(int(*limit))
+			)).done([complete](const MTPmessages_ForumTopics &result) {
+				mtpBuffer serialized;
+				result.write(serialized);
+				if (serialized.isEmpty()) {
+					complete({}, QStringLiteral("EMPTY_RESPONSE"));
+					return;
+				}
+				const auto *from = serialized.constData();
+				complete(QJsonObject{{QStringLiteral("__tl_dump__"),
+					MTP::details::DumpToText(from, from + serialized.size())}});
+			}).fail([complete](const MTP::Error &error) {
+				complete({}, error.type());
+			}).send();
+		} else {
+			const auto values = params.value(QStringLiteral("topics")).toArray();
+			if (values.isEmpty() || values.size() > 100) {
+				complete({}, QStringLiteral("GET_FORUM_TOPICS_IDS_INVALID"));
+				return;
+			}
+			auto ids = QVector<MTPint>();
+			ids.reserve(values.size());
+			for (const auto &value : values) {
+				const auto id = SafeJsonInteger(value);
+				if (!id || *id <= 0 || *id > INT_MAX) {
+					complete({}, QStringLiteral("GET_FORUM_TOPICS_IDS_INVALID"));
+					return;
+				}
+				ids.push_back(MTP_int(int(*id)));
+			}
+			session->api().request(MTPmessages_GetForumTopicsByID(
+				*inputPeer, MTP_vector<MTPint>(std::move(ids))
+			)).done([complete](const MTPmessages_ForumTopics &result) {
+				mtpBuffer serialized;
+				result.write(serialized);
+				if (serialized.isEmpty()) {
+					complete({}, QStringLiteral("EMPTY_RESPONSE"));
+					return;
+				}
+				const auto *from = serialized.constData();
+				complete(QJsonObject{{QStringLiteral("__tl_dump__"),
+					MTP::details::DumpToText(from, from + serialized.size())}});
+			}).fail([complete](const MTP::Error &error) {
+				complete({}, error.type());
+			}).send();
+		}
 	} else if (method == QStringLiteral("messages.getOnlines")) {
 		const auto peerValue = params.value(QStringLiteral("peer"));
 		const auto peer = peerValue.toObject();

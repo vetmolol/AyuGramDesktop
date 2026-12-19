@@ -2057,6 +2057,43 @@ def send_request(request, fn, *, account=None):
 				or not -9223372036854775808 <= poll_hash <= 9223372036854775807):
 			raise ValueError("messages.getPollResults poll_hash must be a signed 64-bit integer")
 		params = {"peer": peer, "msg_id": msg_id, "poll_hash": str(poll_hash)}
+	elif request.method == "messages.getForumTopics":
+		peer = _rpc_input_peer(getattr(request, "peer", None),
+			"messages.getForumTopics")
+		params = {"peer": peer}
+		q = getattr(request, "q", None)
+		if q is not None:
+			if not isinstance(q, str) or len(q) > 255:
+				raise ValueError("messages.getForumTopics q is invalid")
+			params["q"] = q
+		icon_emoji_id = getattr(request, "icon_emoji_id", None)
+		if icon_emoji_id is not None:
+			if (isinstance(icon_emoji_id, bool) or not isinstance(icon_emoji_id, int)
+					or not -9223372036854775808 <= icon_emoji_id <= 9223372036854775807):
+				raise ValueError("messages.getForumTopics icon_emoji_id is invalid")
+			params["icon_emoji_id"] = str(icon_emoji_id)
+		closed = getattr(request, "closed", None)
+		if closed is not None:
+			if type(closed) is not bool:
+				raise ValueError("messages.getForumTopics closed must be boolean")
+			params["closed"] = closed
+		for field in ("offset_date", "offset_id", "offset_topic", "limit"):
+			value = getattr(request, field, None)
+			if (isinstance(value, bool) or not isinstance(value, int)
+					or not 0 <= value <= 2147483647):
+				raise ValueError("messages.getForumTopics " + field + " is invalid")
+			params[field] = value
+		if not 1 <= params["limit"] <= 100:
+			raise ValueError("messages.getForumTopics limit must be between 1 and 100")
+	elif request.method == "messages.getForumTopicsByID":
+		peer = _rpc_input_peer(getattr(request, "peer", None),
+			"messages.getForumTopicsByID")
+		topics = list(getattr(request, "topics", ()))
+		if not topics or len(topics) > 100 or any(isinstance(item, bool)
+				or not isinstance(item, int) or not 0 < item <= 2147483647
+				for item in topics):
+			raise ValueError("messages.getForumTopicsByID requires 1 to 100 positive topic ids")
+		params = {"peer": peer, "topics": topics}
 	elif request.method == "messages.getOnlines":
 		peer = _rpc_input_peer(getattr(request, "peer", None),
 			"messages.getOnlines")

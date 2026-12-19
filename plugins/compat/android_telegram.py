@@ -2923,6 +2923,30 @@ class _GetOnlines(TLRequest):
 		self.peer = None
 
 
+class _GetForumTopics(TLRequest):
+	method = "messages.getForumTopics"
+
+	def __init__(self):
+		super().__init__()
+		self.peer = None
+		self.q = None
+		self.icon_emoji_id = None
+		self.closed = None
+		self.offset_date = 0
+		self.offset_id = 0
+		self.offset_topic = 0
+		self.limit = 100
+
+
+class _GetForumTopicsByID(TLRequest):
+	method = "messages.getForumTopicsByID"
+
+	def __init__(self):
+		super().__init__()
+		self.peer = None
+		self.topics = _MutableVector()
+
+
 class _GetBotApp(TLRequest):
 	method = "messages.getBotApp"
 
@@ -15481,6 +15505,8 @@ def install_modules():
 		TL_messages_getDiscussionMessage=_GetDiscussionMessage,
 		TL_messages_getBotApp=_GetBotApp,
 		TL_messages_getOnlines=_GetOnlines,
+		TL_messages_getForumTopics=_GetForumTopics,
+		TL_messages_getForumTopicsByID=_GetForumTopicsByID,
 		TL_inputBotAppID=_InputBotAppID,
 		TL_inputBotAppShortName=_InputBotAppShortName,
 		TL_messages_getBotCallbackAnswer=_GetBotCallbackAnswer,
