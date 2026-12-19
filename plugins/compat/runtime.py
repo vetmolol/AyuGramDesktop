@@ -821,14 +821,20 @@ class PluginRuntime:
             inspection.metadata.get("requirements", [])
             if dependency_requirements is None else dependency_requirements)
         extraction = None
+        project_root = None
         plugin_source = path
         wheel_dir = None
         if is_elyx_archive(path):
             extraction = self._extract_elyx(Path(path), inspection.sha256)
-            plugin_source = extraction / (inspection.main_file or "main.py")
-            refmap_file = next((extraction / name for name in
+            project_root = extraction
+        elif Path(path).is_dir():
+            project_root = Path(path).resolve()
+        if project_root is not None:
+            project_root = project_root.resolve()
+            plugin_source = project_root / (inspection.main_file or "main.py")
+            refmap_file = next((project_root / name for name in
                 ("refmap.yml", "refmap.yaml", "refmap.json")
-                if (extraction / name).is_file()), None)
+                if (project_root / name).is_file()), None)
             if refmap_file is not None:
                 from metadata import _parse_elyx_data, _safe_member
                 refmap = _parse_elyx_data(refmap_file.read_bytes(), refmap_file.name)
@@ -837,9 +843,9 @@ class PluginRuntime:
                     if not isinstance(wheels, str):
                         raise ValueError("Elyx wheels path must be a string")
                     relative = _safe_member(wheels)
-                    wheels_path = extraction.joinpath(*relative.split("/"))
-                    if not wheels_path.resolve().is_relative_to(extraction.resolve()):
-                        raise ValueError("Elyx wheels directory escapes the archive")
+                    wheels_path = project_root.joinpath(*relative.split("/"))
+                    if not wheels_path.resolve().is_relative_to(project_root):
+                        raise ValueError("Elyx wheels directory escapes the project")
                     if wheels_path.exists() and not wheels_path.is_dir():
                         raise ValueError("Elyx wheels path must be a directory")
                     if wheels_path.is_dir() and any(wheels_path.glob("*.whl")):
@@ -851,11 +857,14 @@ class PluginRuntime:
         package_name = "_ayugram_plugin_" + uuid.uuid4().hex
         module_name = package_name + ".main"
         package = types.ModuleType(package_name)
-        package.__path__ = [str(plugin_source.resolve().parent)]
+        plugin_root = plugin_source.resolve().parent
+        package.__path__ = [str(plugin_root)]
         package.__package__ = package_name
         sys.modules[package_name] = package
         from plugin_imports import PluginLocalImporter
-        search_roots = [plugin_source.resolve().parent]
+        search_roots = [plugin_root]
+        if project_root is not None and project_root != plugin_root:
+            search_roots.append(project_root)
         if wheel_dir is not None:
             search_roots.extend(sorted((child for child in wheel_dir.iterdir()
                 if child.is_dir()), key=lambda child: child.name.casefold()))
@@ -871,14 +880,17 @@ class PluginRuntime:
                 plugin_id, _MISSING_MODULE)
             sys.modules[plugin_id] = module
         modules_before_load = set(sys.modules)
-        plugin_directory = str(plugin_source.resolve().parent)
+        plugin_directory = str(
+            project_root if Path(path).is_dir() else plugin_root)
         try:
             with open(plugin_source, "rb") as source_file:
                 source = source_file.read()
-            # Fail if the inspected file changed before execution.
-            source_digest = hashlib.sha256(source).hexdigest()
-            if not is_elyx_archive(path) \
-                    and source_digest != inspection.sha256:
+            # Fail if the inspected source changed before execution.
+            if project_root is not None and Path(path).is_dir():
+                if inspect_source(Path(path)).sha256 != inspection.sha256:
+                    raise ValueError("Elyx project changed during loading")
+            elif not is_elyx_archive(path) \
+                    and hashlib.sha256(source).hexdigest() != inspection.sha256:
                 raise ValueError("Plugin changed during loading")
             try:
                 if plugin_source.suffix.lower() == ".pyc":

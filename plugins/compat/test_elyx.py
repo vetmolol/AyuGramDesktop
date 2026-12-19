@@ -116,10 +116,38 @@ class Probe(BasePlugin):
         self.assertEqual(plugin.get_metainfo()["id"], "elyx_directory")
         self.assertIs(ElyxPlugin.instances_by_id["elyx_directory"], plugin)
         self.assertTrue(plugin.validate())
+        self.assertEqual(plugin.load_structure().main_file_path, "src/main.py")
         env = plugin.get_environment_vars()
         self.assertEqual(env["assets"].get("badge").path.read_text(
             encoding="utf-8"), "elyx asset")
-        self.assertEqual(plugin.load_structure().main_file_path, "src/main.py")
+
+    def test_runtime_loads_elyx_project_directory(self):
+        project = self.root / "loadable_project"
+        (project / "src").mkdir(parents=True)
+        (project / "refmap.yml").write_text(json.dumps({
+            "metainfo": "metainfo.yml", "main": "src/main.py",
+        }), encoding="utf-8")
+        (project / "metainfo.yml").write_text(json.dumps({
+            "id": "elyx_dir_runtime", "name": "Directory Runtime",
+        }), encoding="utf-8")
+        (project / "src" / "helper.py").write_text(
+            'VALUE = "directory import works"\n', encoding="utf-8")
+        (project / "src" / "main.py").write_text('''
+from base_plugin import BasePlugin
+from .helper import VALUE
+__id__ = "elyx_dir_runtime"
+__name__ = "Directory Runtime"
+class Plugin(BasePlugin):
+    def on_plugin_load(self): self.set_setting("probe", VALUE)
+''', encoding="utf-8")
+        runtime = PluginRuntime()
+        try:
+            runtime.load(project, dependency_requirements=[])
+            plugin = runtime._plugins["elyx_dir_runtime"][0]
+            self.assertEqual(plugin.get_setting("probe"),
+                "directory import works")
+        finally:
+            runtime.close()
 
     def test_elyx_project_directory_rejects_missing_declared_assets(self):
         from elyxcore._plugin import ElyxPlugin, ValidationError
