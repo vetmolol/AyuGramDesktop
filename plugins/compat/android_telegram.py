@@ -3288,6 +3288,15 @@ class _ReadDiscussion(TLRequest):
 		self.read_max_id = 0
 
 
+class _DeleteTopicHistory(TLRequest):
+	method = "messages.deleteTopicHistory"
+
+	def __init__(self):
+		super().__init__()
+		self.peer = None
+		self.top_msg_id = 0
+
+
 class _ReadSavedHistory(TLRequest):
 	method = "messages.readSavedHistory"
 
@@ -15159,6 +15168,7 @@ def install_modules():
 		TL_messages_readHistory=_ReadHistory,
 		TL_channels_readHistory=_ReadChannelHistory,
 		TL_messages_readDiscussion=_ReadDiscussion,
+		TL_messages_deleteTopicHistory=_DeleteTopicHistory,
 		TL_messages_readSavedHistory=_ReadSavedHistory,
 		TL_messages_getMessageReadParticipants=_GetMessageReadParticipants,
 		TL_messages_getMessagesViews=_GetMessagesViews,

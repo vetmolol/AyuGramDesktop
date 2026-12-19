@@ -2555,6 +2555,16 @@ def send_request(request, fn, *, account=None):
 				or not 0 <= read_max_id <= 2147483647):
 			raise ValueError("messages.readDiscussion read_max_id is invalid")
 		params = {"peer": peer, "msg_id": msg_id, "read_max_id": read_max_id}
+	elif request.method == "messages.deleteTopicHistory":
+		peer = _rpc_input_peer(getattr(request, "peer", None),
+			"messages.deleteTopicHistory")
+		if peer["kind"] != "channel":
+			raise ValueError("messages.deleteTopicHistory requires a channel peer")
+		top_msg_id = getattr(request, "top_msg_id", None)
+		if (isinstance(top_msg_id, bool) or not isinstance(top_msg_id, int)
+				or not 0 < top_msg_id <= 2147483647):
+			raise ValueError("messages.deleteTopicHistory top_msg_id is invalid")
+		params = {"peer": peer, "top_msg_id": top_msg_id}
 	elif request.method == "messages.readSavedHistory":
 		parent_peer = _rpc_input_peer(getattr(request, "parent_peer", None),
 			"messages.readSavedHistory parent_peer")

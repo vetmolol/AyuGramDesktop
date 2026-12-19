@@ -1597,6 +1597,15 @@ class ClientUtilsTests(unittest.TestCase):
             "kind": "channel", "id": 77, "access_hash": "123456"},
             "msg_id": 44, "read_max_id": 45})
 
+        request = TLRPC.TL_messages_deleteTopicHistory()
+        request.peer = TLRPC.TL_inputPeerChannel(77, 123456)
+        request.top_msg_id = 47
+        effect = capture(request)
+        self.assertEqual(effect["method"], "messages.deleteTopicHistory")
+        self.assertEqual(effect["params"], {"peer": {
+            "kind": "channel", "id": 77, "access_hash": "123456"},
+            "top_msg_id": 47})
+
         request = TLRPC.TL_messages_readSavedHistory()
         request.parent_peer = TLRPC.TL_inputPeerChannel(88, 1234567)
         request.peer = TLRPC.TL_inputPeerChannel(77, 123456)

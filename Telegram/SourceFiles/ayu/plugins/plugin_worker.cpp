@@ -5044,6 +5044,42 @@ void ApplyRpcRequestEffect(Worker *worker, const QJsonObject &effect) {
 		}).fail([complete](const MTP::Error &error) {
 			complete({}, error.type());
 		}).send();
+	} else if (method == QStringLiteral("messages.deleteTopicHistory")) {
+		const auto peer = params.value(QStringLiteral("peer")).toObject();
+		const auto peerId = SafeJsonInteger(peer.value(QStringLiteral("id")));
+		const auto kind = peer.value(QStringLiteral("kind")).toString();
+		bool hashValid = false;
+		const auto accessHash = peer.value(QStringLiteral("access_hash"))
+			.toString().toLongLong(&hashValid);
+		const auto topMessageId = SafeJsonInteger(
+			params.value(QStringLiteral("top_msg_id")));
+		if (!peerId || *peerId <= 0 || kind != QStringLiteral("channel")
+			|| !hashValid || !topMessageId || *topMessageId <= 0
+			|| *topMessageId > INT_MAX) {
+			complete({}, QStringLiteral("DELETE_TOPIC_HISTORY_PARAMS_INVALID"));
+			return;
+		}
+		session->api().request(MTPmessages_DeleteTopicHistory(
+			MTP_inputPeerChannel(MTP_long(*peerId), MTP_long(accessHash)),
+			MTP_int(int(*topMessageId))
+		)).done([complete, session, peerId = *peerId](
+				const MTPmessages_AffectedHistory &result) {
+			if (const auto peer = session->data().peerLoaded(
+					peerFromChannel(ChannelId(quint64(peerId))))) {
+				session->api().applyAffectedHistory(peer, result);
+			}
+			mtpBuffer serialized;
+			result.write(serialized);
+			if (serialized.isEmpty()) {
+				complete({}, QStringLiteral("EMPTY_RESPONSE"));
+				return;
+			}
+			const auto *from = serialized.constData();
+			complete(QJsonObject{{QStringLiteral("__tl_dump__"),
+				MTP::details::DumpToText(from, from + serialized.size())}});
+		}).fail([complete](const MTP::Error &error) {
+			complete({}, error.type());
+		}).send();
 	} else if (method == QStringLiteral("messages.readDiscussion")) {
 		const auto peer = params.value(QStringLiteral("peer")).toObject();
 		const auto peerId = SafeJsonInteger(peer.value(QStringLiteral("id")));
