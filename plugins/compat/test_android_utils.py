@@ -181,6 +181,11 @@ class AndroidUtilsTests(unittest.TestCase):
         self.assertEqual(dialog.get("view", {}).get("children", [{}])[0]
             .get("children", [{}])[1].get("text"), "Panel buttons")
         self.assertEqual(bar.getBackButton().getContentDescription(), "Back to chats")
+        with bind_plugin(SimpleNamespace(id="universal-test")):
+            with collect_effects() as updates:
+                fragment.setTitle("Repositories", False, 0)
+        self.assertTrue(any(effect.get("type") == "update_alert_view"
+            and effect.get("text") == "Repositories" for effect in updates))
 
         with bind_plugin(SimpleNamespace(id="universal-test")):
             with collect_effects() as effects:
