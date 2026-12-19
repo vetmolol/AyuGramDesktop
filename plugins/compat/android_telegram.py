@@ -6969,6 +6969,33 @@ class _AndroidPorterDuff:
 		OVERLAY = 17
 
 
+class _AndroidShader:
+	class TileMode:
+		CLAMP = 0
+		REPEAT = 1
+		MIRROR = 2
+
+
+class _AndroidLinearGradient(_AndroidShader):
+	def __init__(self, x0, y0, x1, y1, colors, positions=None, tile_mode=None):
+		self.bounds = (float(x0), float(y0), float(x1), float(y1))
+		self.colors = list(colors) if isinstance(colors, (list, tuple)) else [colors]
+		self.positions = positions
+		self.tile_mode = tile_mode
+
+
+class _AndroidDashPathEffect:
+	def __init__(self, intervals, phase=0):
+		self.intervals = list(intervals) if isinstance(intervals, (list, tuple)) else [intervals]
+		self.phase = float(phase)
+
+
+class _AndroidPorterDuffColorFilter:
+	def __init__(self, color, mode):
+		self.color = int(color)
+		self.mode = mode
+
+
 class _AndroidDrawable:
 	class Drawable:
 		@classmethod
@@ -7254,7 +7281,31 @@ class _AndroidTextUtils:
 		return value[start:] if end is None else value[start:end]
 
 
+class _AndroidInputFilter:
+	class LengthFilter:
+		def __init__(self, maximum): self.maximum = max(0, int(maximum))
+		def filter(self, source, start, end, dest, dstart, dend):
+			available = self.maximum - (len(str(dest)) - (int(dend) - int(dstart)))
+			if available <= 0:
+				return ""
+			value = str(source)[int(start):int(end)]
+			return None if len(value) <= available else value[:available]
+
+
+class _AndroidTextLayout:
+	BREAK_STRATEGY_SIMPLE = 0
+	BREAK_STRATEGY_HIGH_QUALITY = 1
+	BREAK_STRATEGY_BALANCED = 2
+
+
 class _AndroidTextStyle:
+	class RelativeSizeSpan:
+		def __init__(self, proportion):
+			self.size = float(proportion)
+
+		def getSizeChange(self):
+			return self.size
+
 	class StrikethroughSpan:
 		pass
 
@@ -10513,6 +10564,19 @@ class _DialogOnDismissListener:
 class _DialogOnShowListener:
 	def onShow(self, dialog):
 		raise NotImplementedError
+
+
+class _DesktopArgbEvaluator:
+	def evaluate(self, fraction, start, end):
+		fraction = max(0.0, min(1.0, float(fraction)))
+		start, end = int(start), int(end)
+		channels = []
+		for shift in (24, 16, 8, 0):
+			a = (start >> shift) & 0xFF
+			b = (end >> shift) & 0xFF
+			channels.append(round(a + (b - a) * fraction))
+		return ((channels[0] << 24) | (channels[1] << 16)
+			| (channels[2] << 8) | channels[3])
 
 
 class _DesktopAnimator:
@@ -16611,6 +16675,7 @@ def install_modules():
 	android.widget = android_widget
 	android.animation = android_animation
 	android_animation.Animator = _DesktopAnimator
+	android_animation.ArgbEvaluator = _DesktopArgbEvaluator
 	android_animation.ValueAnimator = _DesktopAnimator
 	android_animation.ObjectAnimator = _DesktopObjectAnimator
 	android_animation.AnimatorSet = _DesktopAnimatorSet
@@ -16794,6 +16859,8 @@ def install_modules():
 		TYPE_DATETIME_VARIATION_TIME=0x20,
 	)
 	android_text.TextWatcher = _AndroidTextWatcher
+	android_text.InputFilter = _AndroidInputFilter
+	android_text.Layout = _AndroidTextLayout
 	android_text.Html = SimpleNamespace(
 		fromHtml=lambda value, *_args: str(value),
 		FROM_HTML_MODE_LEGACY=0,
@@ -16809,6 +16876,10 @@ def install_modules():
 	android_graphics.RectF = _AndroidRectF
 	android_graphics.Point = _AndroidPoint
 	android_graphics.Paint = _AndroidPaint
+	android_graphics.Shader = _AndroidShader
+	android_graphics.LinearGradient = _AndroidLinearGradient
+	android_graphics.DashPathEffect = _AndroidDashPathEffect
+	android_graphics.PorterDuffColorFilter = _AndroidPorterDuffColorFilter
 	android_graphics.Path = _AndroidPath
 	android_graphics.Canvas = _AndroidCanvas
 	android_graphics.Typeface = _DesktopTypeface
@@ -16831,6 +16902,7 @@ def install_modules():
 	android_text.TextUtils = _AndroidTextUtils
 	android_text_style.StrikethroughSpan = _AndroidTextStyle.StrikethroughSpan
 	android_text_style.UnderlineSpan = _AndroidTextStyle.UnderlineSpan
+	android_text_style.RelativeSizeSpan = _AndroidTextStyle.RelativeSizeSpan
 	android_text_style.ForegroundColorSpan = _AndroidTextStyle.ForegroundColorSpan
 	android_text_style.URLSpan = _AndroidTextStyle.URLSpan
 	android_text_style.StyleSpan = _AndroidTextStyle.StyleSpan

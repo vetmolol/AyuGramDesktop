@@ -201,6 +201,19 @@ class AndroidUtilsTests(unittest.TestCase):
         self.assertTrue(hasattr(AndroidUtilities.decelerateInterpolator,
             "getInterpolation"))
 
+    def test_android_text_filters_layout_and_relative_spans_are_available(self):
+        from android_telegram import install_modules
+        install_modules()
+        from android.text import InputFilter, Layout
+        from android.text.style import RelativeSizeSpan
+
+        self.assertEqual(Layout.BREAK_STRATEGY_BALANCED, 2)
+        length_filter = InputFilter.LengthFilter(4)
+        self.assertIsNone(length_filter.filter("xy", 0, 2, "ab", 0, 0))
+        self.assertEqual(length_filter.filter("abcdef", 0, 6, "", 0, 0), "abcd")
+        span = RelativeSizeSpan(0.6)
+        self.assertAlmostEqual(span.getSizeChange(), 0.6)
+
     def test_desktop_fragment_exposes_theme_resource_provider(self):
         from android_telegram import DesktopFragment, _DesktopTheme, install_modules
         install_modules()
