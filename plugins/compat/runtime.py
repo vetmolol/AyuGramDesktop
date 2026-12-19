@@ -2256,6 +2256,13 @@ class PluginRuntime:
                 self._notify_plugin(plugin, event)
             except Exception as error:
                 errors[plugin_id] = f"{type(error).__name__}: {error}"
+        try:
+            from android_telegram import _DesktopPluginsController
+            listener = _DesktopPluginsController.getEngines()["python"].debuggerListener
+            if listener is not None:
+                self._notify_plugin(listener, event)
+        except Exception as error:
+            errors["debugger_event_listener"] = f"{type(error).__name__}: {error}"
         return errors
 
     @staticmethod

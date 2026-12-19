@@ -12748,6 +12748,10 @@ class _DesktopPythonPluginsEngine:
 
 	def __init__(self, controller):
 		self._controller = controller
+		self.debuggerListener = None
+
+	def setDebuggerListener(self, listener):
+		self.debuggerListener = listener
 
 	def validatePluginFromFile(self, file_path):
 		try:

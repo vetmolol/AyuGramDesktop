@@ -116,6 +116,7 @@ add_custom_target(ayu_plugin_runtime ALL
         "${ayu_plugin_worker_dir}/plugin_settings.py"
         "${ayu_plugin_worker_dir}/plugin_repositories.py"
         "${ayu_plugin_worker_dir}/dependencies.py"
+        "${ayu_plugin_worker_dir}/dev_server.py"
         "${ayu_plugin_worker_dir}/dev_server_transport.py"
         "${ayu_plugin_worker_dir}/client_utils.py"
         "${ayu_plugin_worker_dir}/tl_shims.py"
