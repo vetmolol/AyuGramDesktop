@@ -260,6 +260,8 @@ class MetadataTests(unittest.TestCase):
                 'from com.exteragram.messenger.utils.text import LocaleUtils\n'
                 'from com.exteragram.messenger.pillstack.core import '
                 'PillRegistry, PillStackConfig\n'
+                'from com.exteragram.messenger.pillstack.ui import '
+                'PillStackPreferencesActivity\n'
                 'from com.exteragram.messenger.pillstack.ui.pills import BasePill\n'
                 'from com.exteragram.messenger.plugins.ui.components.templates '
                 'import UniversalFragment\n'
