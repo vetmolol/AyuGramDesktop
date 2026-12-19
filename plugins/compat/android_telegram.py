@@ -4642,6 +4642,18 @@ class _JavaClassReflection:
 		return self._component_type
 
 	def isInstance(self, value):
+		if self.isArray():
+			if not isinstance(value, _JavaArray):
+				return False
+			from hook_utils import java_class
+			actual_type = java_class(getattr(value, "_component_type", None))
+			if actual_type is None:
+				return False
+			if self._component_type.isPrimitive() or actual_type.isPrimitive():
+				return (self._component_type.isPrimitive()
+					and actual_type.isPrimitive()
+					and self._component_type.getName() == actual_type.getName())
+			return self._component_type.isAssignableFrom(actual_type)
 		return isinstance(value, self.target)
 
 	def isAssignableFrom(self, other):

@@ -454,6 +454,15 @@ class Plugin(BasePlugin):
         self.assertTrue(ChatObject.isChannel(SimpleNamespace(is_channel=True)))
         self.assertEqual(plugin.result_filter_calls, 2)
 
+    def test_java_array_class_instance_checks_component_type(self):
+        from hook_utils import jarray, java_class
+
+        integer_array = jarray(int)([1, 2])
+        string_array = jarray(str)(["a", "b"])
+        integer_array_class = java_class("int[]")
+        self.assertTrue(integer_array_class.isInstance(integer_array))
+        self.assertFalse(integer_array_class.isInstance(string_array))
+
     def test_java_class_adapter_installs_media_method_hooks(self):
         self.runtime
         plugin = self._plugin('''
