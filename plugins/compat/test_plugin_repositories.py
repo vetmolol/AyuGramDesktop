@@ -2,6 +2,8 @@ import hashlib
 import json
 import tempfile
 import unittest
+import io
+import zipfile
 from pathlib import Path
 from unittest.mock import patch
 from urllib.error import URLError
@@ -96,6 +98,26 @@ class PluginRepositoryMirrorTests(unittest.TestCase):
 		}})()
 		self.assertEqual([item.plugin_id for item in repository.updates_for(registry)],
 			["demo_plugin"])
+
+	def test_download_verified_accepts_elyx_zip_catalog_entry(self):
+		archive_stream = io.BytesIO()
+		with zipfile.ZipFile(archive_stream, "w") as archive:
+			archive.writestr("refmap.yml", json.dumps({"main": "main.py", "metainfo": "metainfo.yml"}))
+			archive.writestr("metainfo.yml", json.dumps({
+				"__id__": "archive_demo", "__name__": "Archive Demo",
+				"__version__": "1.0"}))
+			archive.writestr("main.py", "class Plugin: pass\n")
+		payload = archive_stream.getvalue()
+		entry = {
+			"id": "archive_demo", "name": "Archive Demo", "version": "1.0",
+			"file": "plugins/archive_demo.elyx.zip", "size": len(payload),
+			"sha256": hashlib.sha256(payload).hexdigest(),
+		}
+		repository = plugin_repositories.RepositoryIndex(
+			"https://example.com/catalog/extera-plugins.json",
+			{"schema": 1, "name": "Example", "plugins": [entry]})
+		with patch.object(plugin_repositories, "_read_https", return_value=payload):
+			self.assertEqual(repository.download_verified(repository.plugins[0]), payload)
 
 	def test_install_updates_running_plugin_across_file_extensions(self):
 		from registry import PluginRegistry
