@@ -2482,6 +2482,9 @@ class _DesktopUniversalFragment:
 
 	def setTitle(self, title, *_args):
 		self._title = str(title)
+		title_view = getattr(self._action_bar, "_title_view", None)
+		if title_view is not None:
+			title_view.setText(self._title)
 
 	def getTitle(self):
 		return self._title
