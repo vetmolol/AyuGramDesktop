@@ -123,6 +123,49 @@ constexpr auto kPlayStatusLimit = 12;
 		|| (now.month() == 1 && now.day() == 1);
 }
 
+[[nodiscard]] const style::icon *PluginDrawerIcon(QString name) {
+	name = name.toLower();
+	if (name.contains(QLatin1Char('/'))) {
+		name = name.mid(name.lastIndexOf(QLatin1Char('/')) + 1);
+	}
+	if (name.startsWith(QStringLiteral("msg_"))) {
+		name.remove(0, 4);
+	}
+	if (name.startsWith(QStringLiteral("menuicon"))) {
+		name.remove(0, 8);
+	}
+	if (name == u"info" || name == u"help" || name == u"about") {
+		return &st::menuIconInfo;
+	} else if (name == u"settings" || name == u"options") {
+		return &st::menuIconSettings;
+	} else if (name == u"search" || name == u"user_search") {
+		return &st::menuIconSearch;
+	} else if (name == u"download" || name == u"save") {
+		return &st::menuIconDownload;
+	} else if (name == u"delete" || name == u"remove" || name == u"trash") {
+		return &st::menuIconDelete;
+	} else if (name == u"copy" || name == u"copy_link") {
+		return &st::menuIconCopy;
+	} else if (name == u"edit") {
+		return &st::menuIconEdit;
+	} else if (name == u"link" || name == u"url") {
+		return &st::menuIconLink;
+	} else if (name == u"invite" || name == u"add_member") {
+		return &st::menuIconInvite;
+	} else if (name == u"share" || name == u"forward") {
+		return &st::menuIconShare;
+	} else if (name == u"archive") {
+		return &st::menuIconArchive;
+	} else if (name == u"phone" || name == u"call") {
+		return &st::menuIconPhone;
+	} else if (name == u"profile" || name == u"user") {
+		return &st::menuIconProfile;
+	} else if (name == u"chat" || name == u"message") {
+		return &st::menuIconChatBubble;
+	}
+	return &st::menuIconSettings;
+}
+
 [[nodiscard]] rpl::producer<TextWithEntities> SetStatusLabel(
 		not_null<Main::Session*> session) {
 	return tr::ayu_AyuPreferences() | rpl::map([](const QString& text) {
@@ -1072,7 +1115,8 @@ void MainMenu::setupMenu() {
 					: (title + QLatin1Char('\n') + subtext);
 				const auto button = AddButtonWithIcon(guard->_menu,
 					rpl::single(label), st::mainMenuButton,
-					{ &st::menuIconSettings });
+					{ PluginDrawerIcon(item.value(
+						QStringLiteral("icon")).toString()) });
 				if (!subtext.isEmpty()) {
 					button->setAllowTextLines(2);
 				}
