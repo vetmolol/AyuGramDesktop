@@ -2138,6 +2138,33 @@ class Button(TextView):
 		self.setFocusable(True)
 
 
+class _DataSetObservable:
+	def _data_set_observers(self):
+		observers = getattr(self, "_observers", None)
+		if observers is None:
+			observers = []
+			self._observers = observers
+		return observers
+
+	def registerDataSetObserver(self, observer):
+		observers = self._data_set_observers()
+		if observer not in observers: observers.append(observer)
+
+	def unregisterDataSetObserver(self, observer):
+		observers = self._data_set_observers()
+		if observer in observers: observers.remove(observer)
+
+	def notifyDataSetChanged(self):
+		for observer in tuple(self._data_set_observers()):
+			callback = getattr(observer, "onChanged", None)
+			if callable(callback): callback()
+
+	def notifyDataSetInvalidated(self):
+		for observer in tuple(self._data_set_observers()):
+			callback = getattr(observer, "onInvalidated", None)
+			if callable(callback): callback()
+
+
 class AdapterView(ViewGroup):
 	class OnItemClickListener:
 		def onItemClick(self, parent, view, position, item_id):
@@ -2148,11 +2175,47 @@ class AdapterView(ViewGroup):
 		self.adapter = None
 		self.item_click_listener = None
 		self.selected_position = -1
+		self._adapter_observer = self._DataSetObserver(self)
+
+	class _DataSetObserver:
+		def __init__(self, owner): self.owner = owner
+		def onChanged(self): self.owner._refresh_items()
+		def onInvalidated(self): self.owner._clear_items()
 
 	def setAdapter(self, adapter):
+		if self.adapter is adapter: return None
+		if self.adapter is not None:
+			unregister = getattr(self.adapter, "unregisterDataSetObserver", None)
+			if callable(unregister): unregister(self._adapter_observer)
+			self._clear_items()
 		self.adapter = adapter
-		self.children = []
+		if adapter is not None:
+			register = getattr(adapter, "registerDataSetObserver", None)
+			if callable(register): register(self._adapter_observer)
+			self._refresh_items()
 		return None
+
+	def _clear_items(self):
+		self.removeAllViews()
+		self.selected_position = -1
+
+	def _refresh_items(self):
+		if self.adapter is None:
+			self._clear_items()
+			return
+		count = int(self.adapter.getCount())
+		if count < 0 or count > 512:
+			raise ValueError("AdapterView item count must be between 0 and 512")
+		old_children = list(self.children)
+		self.removeAllViews()
+		for position in range(count):
+			convert_view = old_children[position] if position < len(old_children) else None
+			view = self.adapter.getView(position, convert_view, self)
+			if not isinstance(view, View):
+				raise TypeError("AdapterView adapter getView must return an Android View")
+			self.addView(view)
+		if self.selected_position >= count:
+			self.selected_position = -1
 
 	def getAdapter(self): return self.adapter
 
@@ -2165,13 +2228,17 @@ class AdapterView(ViewGroup):
 		if self.adapter is None or position < 0 or position >= self.adapter.getCount():
 			return False
 		self.selected_position = int(position)
-		if item_id is None: item_id = position
+		if view is None and position < len(self.children):
+			view = self.children[position]
+		if item_id is None:
+			get_item_id = getattr(self.adapter, "getItemId", None)
+			item_id = get_item_id(position) if callable(get_item_id) else position
 		callback = getattr(self.item_click_listener, "onItemClick", None)
 		if callable(callback): callback(self, view, position, item_id)
 		return True
 
 
-class ArrayAdapter:
+class ArrayAdapter(_DataSetObservable):
 	def __init__(self, context, resource=0, objects=None):
 		self.context = context
 		self.resource = resource
@@ -2189,19 +2256,23 @@ class ArrayAdapter:
 			getattr(parent, "context", self.context))
 		view.setText(self.getItem(position))
 		return view
-	def add(self, item): self.items.append(item)
-	def addAll(self, values): self.items.extend(values)
-	def clear(self): self.items.clear()
-	def notifyDataSetChanged(self): return None
+	def add(self, item):
+		self.items.append(item)
+		self.notifyDataSetChanged()
+	def addAll(self, values):
+		self.items.extend(values)
+		self.notifyDataSetChanged()
+	def clear(self):
+		self.items.clear()
+		self.notifyDataSetChanged()
 
 
-class BaseAdapter:
+
+class BaseAdapter(_DataSetObservable):
 	def getCount(self): return 0
 	def getItem(self, position): raise IndexError(position)
 	def getItemId(self, position): return int(position)
 	def getView(self, position, convert_view=None, parent=None): raise NotImplementedError
-	def notifyDataSetChanged(self): return None
-	def notifyDataSetInvalidated(self): return None
 
 
 class PopupWindow:
