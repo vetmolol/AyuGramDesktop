@@ -9,6 +9,24 @@ from text_formatting import parse_text
 
 
 class ClientUtilsTests(unittest.TestCase):
+    def test_recent_stickers_request_serializes_flags_and_signed_hash(self):
+        from android_telegram import install_modules
+        from client_utils import send_request
+        from unittest.mock import patch
+        install_modules()
+        from org.telegram.tgnet import TLRPC
+
+        request = TLRPC.TL_messages_getRecentStickers()
+        request.attached = True
+        request.hash = -1234567890123
+        with patch("plugin_settings._plugin", return_value=None):
+            with collect_effects() as effects:
+                send_request(request, lambda _response, _error: None,
+                    account=2)
+        self.assertEqual(effects[0]["method"], "messages.getRecentStickers")
+        self.assertEqual(effects[0]["params"], {
+            "attached": True, "hash": "-1234567890123"})
+
     def test_dialog_unread_marks_request_serializes_optional_parent(self):
         from android_telegram import install_modules
         from client_utils import send_request

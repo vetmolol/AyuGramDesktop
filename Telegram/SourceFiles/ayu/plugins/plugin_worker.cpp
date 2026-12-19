@@ -5451,6 +5451,34 @@ void ApplyRpcRequestEffect(Worker *worker, const QJsonObject &effect) {
 		}).fail([complete](const MTP::Error &error) {
 			complete({}, error.type());
 		}).send();
+	} else if (method == QStringLiteral("messages.getRecentStickers")) {
+		const auto attached = params.value(QStringLiteral("attached"));
+		bool hashValid = false;
+		const auto hash = params.value(QStringLiteral("hash"))
+			.toString().toLongLong(&hashValid);
+		if (!attached.isBool() || !hashValid) {
+			complete({}, QStringLiteral("GET_RECENT_STICKERS_PARAMS_INVALID"));
+			return;
+		}
+		auto flags = MTPmessages_GetRecentStickers::Flags(0);
+		if (attached.toBool()) {
+			flags |= MTPmessages_GetRecentStickers::Flag::f_attached;
+		}
+		session->api().request(MTPmessages_GetRecentStickers(
+			MTP_flags(flags), MTP_long(hash)
+		)).done([complete](const MTPmessages_RecentStickers &result) {
+			mtpBuffer serialized;
+			result.write(serialized);
+			if (serialized.isEmpty()) {
+				complete({}, QStringLiteral("EMPTY_RESPONSE"));
+				return;
+			}
+			const auto *from = serialized.constData();
+			complete(QJsonObject{{QStringLiteral("__tl_dump__"),
+				MTP::details::DumpToText(from, from + serialized.size())}});
+		}).fail([complete](const MTP::Error &error) {
+			complete({}, error.type());
+		}).send();
 	} else if (method == QStringLiteral("messages.getStickerSet")) {
 		const auto stickerSet = params.value(QStringLiteral("stickerset")).toObject();
 		const auto kind = stickerSet.value(QStringLiteral("kind")).toString();
