@@ -138,6 +138,22 @@ def install(sdk_module):
 	if server_class is None:
 		return False
 
+	get_plugins_map = getattr(server_class, "_get_plugins_map", None)
+	if callable(get_plugins_map):
+		def desktop_get_plugins_map():
+			controller = getattr(sdk_module, "PluginsController", None)
+			get_instance = getattr(controller, "getInstance", None)
+			instance = get_instance() if callable(get_instance) else None
+			if instance is not None:
+				sync_plugins = getattr(instance, "_sync_plugins", None)
+				if callable(sync_plugins):
+					sync_plugins(include_registered=True)
+			plugins = get_plugins_map()
+			if instance is not None and callable(sync_plugins):
+				sync_plugins(include_registered=True)
+			return plugins
+		server_class._get_plugins_map = staticmethod(desktop_get_plugins_map)
+
 	def start_server(cls):
 		with _LOCK:
 			if cls._is_running and cls._server_thread and cls._server_thread.is_alive():

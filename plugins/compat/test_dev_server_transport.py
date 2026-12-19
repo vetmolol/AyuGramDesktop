@@ -14,6 +14,32 @@ from plugin_imports import PluginLocalImporter
 
 @unittest.skipUnless(os.name == "nt", "Windows named pipes are required")
 class WindowsDevServerTransportTests(unittest.TestCase):
+	def test_sdk_plugin_lookup_refreshes_registered_disabled_plugins(self):
+		plugin_map = {}
+		class Controller:
+			def getInstance(self):
+				self._sync_plugins()
+				return self
+
+			def _sync_plugins(self, include_registered=False):
+				plugin_map.clear()
+				if include_registered:
+					plugin_map["demo"] = object()
+
+		controller = Controller()
+		class FakeDevServer:
+			@staticmethod
+			def _get_plugins_map():
+				return module.PluginsController.getInstance().plugins
+
+		controller.plugins = plugin_map
+		module = SimpleNamespace(DevServer=FakeDevServer,
+			PluginsController=SimpleNamespace(getInstance=controller.getInstance))
+		with patch("dev_server_transport.os.name", "nt"):
+			self.assertTrue(dev_server_transport.install(module))
+		self.assertIs(module.DevServer._get_plugins_map(), plugin_map)
+		self.assertIn("demo", plugin_map)
+
 	def test_authenticated_pipe_runs_sdk_client_handler_and_stops_cleanly(self):
 		state_root = tempfile.TemporaryDirectory()
 		self.addCleanup(state_root.cleanup)
