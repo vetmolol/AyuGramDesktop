@@ -115,6 +115,10 @@ class AndroidUtilsTests(unittest.TestCase):
                     self.assertGreaterEqual(descriptor.getFileDescriptor(), 0)
                     self.assertEqual(descriptor.getStartOffset(), 0)
                     self.assertEqual(descriptor.getLength(), 5)
+                with manager.openNonAsset(0, "hello.txt") as stream:
+                    self.assertEqual(stream.read(), b"hello")
+                with manager.openNonAssetFd(0, "hello.txt") as descriptor:
+                    self.assertEqual(descriptor.getLength(), 5)
                 with self.assertRaises(ValueError):
                     manager.open("../outside.txt")
 

@@ -8958,6 +8958,18 @@ class _DesktopAssetManager:
 			raise FileNotFoundError(str(path))
 		return _DesktopAssetFileDescriptor(asset.open("rb"), asset.stat().st_size)
 
+	def openNonAsset(self, *args):
+		if not args:
+			raise TypeError("openNonAsset requires a path")
+		path = args[-1] if isinstance(args[-1], str) else args[0]
+		return self.open(path)
+
+	def openNonAssetFd(self, *args):
+		if not args:
+			raise TypeError("openNonAssetFd requires a path")
+		path = args[-1] if isinstance(args[-1], str) else args[0]
+		return self.openFd(path)
+
 	def close(self):
 		return None
 
