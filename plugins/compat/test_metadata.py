@@ -55,7 +55,7 @@ class MetadataTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "window_insets.plugin"
             path.write_text(
-                'from android.view import View, WindowInsets\n'
+                'from android.view import View, WindowInsets, VelocityTracker\n'
                 '__id__ = "window_insets"\n__name__ = "Window insets"\n'
                 'def apply(v, insets):\n'
                 '    return insets.getInsets(WindowInsets.Type.navigationBars()).bottom\n'
@@ -80,6 +80,7 @@ class MetadataTests(unittest.TestCase):
                 if warning.startswith("android.view:")]
             self.assertEqual(len(view_warnings), 1, warnings)
             self.assertNotIn("AlphaAnimation:", "\n".join(warnings))
+            self.assertNotIn("VelocityTracker:", "\n".join(warnings))
 
     def test_android_media_codec_imports_are_recognized_as_supported(self):
         with tempfile.TemporaryDirectory() as directory:

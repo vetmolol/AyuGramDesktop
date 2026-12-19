@@ -7226,6 +7226,90 @@ class _AndroidMotionEvent:
 		return self.button_state
 
 
+class _AndroidVelocityTracker:
+	"""Single-pointer velocity estimation for Android-style touch handlers."""
+
+	_HISTORY_MS = 100
+	_MAX_SAMPLES = 20
+
+	def __init__(self):
+		self._samples = []
+		self._x_velocity = 0.0
+		self._y_velocity = 0.0
+		self._recycled = False
+
+	@classmethod
+	def obtain(cls):
+		return cls()
+
+	def _ensure_active(self):
+		if self._recycled:
+			raise RuntimeError("VelocityTracker has been recycled")
+
+	def addMovement(self, event):
+		self._ensure_active()
+		if not callable(getattr(event, "getEventTime", None)):
+			raise TypeError("addMovement expects an Android MotionEvent")
+		sample = (float(event.getEventTime()), float(event.getX()),
+			float(event.getY()))
+		if self._samples and sample[0] < self._samples[-1][0]:
+			self._samples.clear()
+		self._samples.append(sample)
+		cutoff = sample[0] - self._HISTORY_MS
+		self._samples = [item for item in self._samples if item[0] >= cutoff]
+		if len(self._samples) > self._MAX_SAMPLES:
+			self._samples = self._samples[-self._MAX_SAMPLES:]
+		self._x_velocity = self._y_velocity = 0.0
+		return True
+
+	@staticmethod
+	def _slope(samples, axis):
+		if len(samples) < 2:
+			return 0.0
+		mean_time = sum(item[0] for item in samples) / len(samples)
+		mean_value = sum(item[axis] for item in samples) / len(samples)
+		variance = sum((item[0] - mean_time) ** 2 for item in samples)
+		if variance <= 0.0:
+			return 0.0
+		covariance = sum((item[0] - mean_time) * (item[axis] - mean_value)
+			for item in samples)
+		return covariance / variance
+
+	def computeCurrentVelocity(self, units, max_velocity=None):
+		self._ensure_active()
+		if isinstance(units, bool) or not isinstance(units, (int, float)):
+			raise TypeError("velocity units must be numeric")
+		units = float(units)
+		if not math.isfinite(units) or units < 0:
+			raise ValueError("velocity units must be finite and non-negative")
+		limit = None if max_velocity is None else float(max_velocity)
+		if limit is not None and (not math.isfinite(limit) or limit < 0):
+			raise ValueError("maximum velocity must be finite and non-negative")
+		self._x_velocity = self._slope(self._samples, 1) * units
+		self._y_velocity = self._slope(self._samples, 2) * units
+		if limit is not None:
+			self._x_velocity = max(-limit, min(limit, self._x_velocity))
+			self._y_velocity = max(-limit, min(limit, self._y_velocity))
+
+	def getXVelocity(self, pointer_id=0):
+		self._ensure_active()
+		return self._x_velocity if pointer_id == 0 else 0.0
+
+	def getYVelocity(self, pointer_id=0):
+		self._ensure_active()
+		return self._y_velocity if pointer_id == 0 else 0.0
+
+	def clear(self):
+		self._ensure_active()
+		self._samples.clear()
+		self._x_velocity = self._y_velocity = 0.0
+
+	def recycle(self):
+		self._samples.clear()
+		self._x_velocity = self._y_velocity = 0.0
+		self._recycled = True
+
+
 class _AndroidHapticFeedbackConstants:
 	VIRTUAL_KEY = 1
 	KEYBOARD_TAP = 3
@@ -16449,6 +16533,7 @@ def install_modules():
 	android_view.Gravity = Gravity
 	android_view.WindowInsets = WindowInsets
 	android_view.MotionEvent = _AndroidMotionEvent
+	android_view.VelocityTracker = _AndroidVelocityTracker
 	android_view.KeyEvent = _AndroidKeyEvent
 	android_view.HapticFeedbackConstants = _AndroidHapticFeedbackConstants
 	android_view.ViewTreeObserver = _DesktopViewTreeObserver

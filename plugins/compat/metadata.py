@@ -47,7 +47,7 @@ SUPPORTED_ANDROID_SYMBOLS = {
 	"android.text.method": {"ArrowKeyMovementMethod", "LinkMovementMethod"},
 	"android.text.style": {"ForegroundColorSpan", "StrikethroughSpan", "StyleSpan", "UnderlineSpan", "URLSpan"},
 	"androidx.core.content": {"FileProvider"},
-	"android.view": {"View", "Gravity", "HapticFeedbackConstants", "KeyEvent", "LayoutInflater", "MotionEvent", "Surface", "SurfaceHolder", "SurfaceView", "TextureView", "ViewGroup", "ViewTreeObserver", "Window", "WindowManager"},
+	"android.view": {"View", "Gravity", "HapticFeedbackConstants", "KeyEvent", "LayoutInflater", "MotionEvent", "Surface", "SurfaceHolder", "SurfaceView", "TextureView", "VelocityTracker", "ViewGroup", "ViewTreeObserver", "Window", "WindowManager"},
 	"android.view.animation": {"Animation", "AnimationSet", "AlphaAnimation",
 		"TranslateAnimation", "AccelerateInterpolator", "DecelerateInterpolator"},
 	"android.view.inputmethod": {"EditorInfo", "InputMethodManager"},
