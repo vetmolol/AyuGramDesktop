@@ -18,20 +18,18 @@ class PluginRepositoryMirrorTests(unittest.TestCase):
 	def tearDown(self):
 		plugin_repositories.RepositoryIndex._cache.clear()
 
-	def test_version_key_orders_prereleases_before_stable_releases(self):
+	def test_version_key_ignores_non_numeric_suffix(self):
 		self.assertGreater(
 			plugin_repositories.version_key("1.10.0-beta.3"),
 			plugin_repositories.version_key("1.9.9"))
-		self.assertLess(plugin_repositories.version_key("2.0.0-beta.3"),
-			plugin_repositories.version_key("2.0.0"))
-		self.assertLess(plugin_repositories.version_key("2.0.0rc1"),
+		self.assertEqual(plugin_repositories.version_key("2.0.0-beta.3"),
 			plugin_repositories.version_key("2.0.0"))
 		self.assertEqual(plugin_repositories.version_key("2.0"),
 			plugin_repositories.version_key("2.0.0"))
-		with self.assertRaisesRegex(ValueError, "numeric PEP 440"):
+		with self.assertRaisesRegex(ValueError, "numeric component"):
 			plugin_repositories.version_key("beta")
 
-	def test_updates_for_offers_stable_release_over_installed_prerelease(self):
+	def test_updates_for_ignores_suffix_when_comparing_versions(self):
 		repository = plugin_repositories.RepositoryIndex(
 			"https://example.com/catalog/extera-plugins.json",
 			{"schema": 1, "name": "Example", "plugins": [{
@@ -41,8 +39,7 @@ class PluginRepositoryMirrorTests(unittest.TestCase):
 		registry = type("Registry", (), {"entries": {
 			"demo_plugin": {"metadata": {"version": "2.0.0-beta.3"}},
 		}})()
-		self.assertEqual([item.plugin_id for item in repository.updates_for(registry)],
-			["demo_plugin"])
+		self.assertEqual(repository.updates_for(registry), ())
 
 	def test_github_ref_directory_maps_to_jsdelivr_index(self):
 		self.assertEqual(

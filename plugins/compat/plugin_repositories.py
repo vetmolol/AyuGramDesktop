@@ -21,6 +21,7 @@ MAX_INDEX_BYTES = 1 * 1024 * 1024
 MAX_PLUGIN_BYTES = 10 * 1024 * 1024
 SUPPORTED_SCHEMA = 1
 _HEX = re.compile(r"^[0-9a-f]{64}$")
+_VERSION = re.compile(r"^\s*(\d+(?:\.\d+)*)")
 
 
 def _plugin_suffix(url: str) -> str:
@@ -90,12 +91,13 @@ def _read_https(url: str, limit: int) -> bytes:
 def version_key(version: str):
 	if not isinstance(version, str) or not version:
 		raise ValueError("plugin version must be a non-empty string")
-	from pip._vendor.packaging.version import InvalidVersion, Version
-	try:
-		return Version(version)
-	except InvalidVersion as error:
-		raise ValueError(
-			"plugin version must use a valid numeric PEP 440 version") from error
+	match = _VERSION.match(version)
+	if match is None:
+		raise ValueError("plugin version must start with a numeric component")
+	parts = [int(item) for item in match.group(1).split(".")]
+	while len(parts) > 1 and parts[-1] == 0:
+		parts.pop()
+	return tuple(parts)
 
 
 @dataclass(frozen=True)
