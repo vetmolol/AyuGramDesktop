@@ -174,6 +174,10 @@ class AndroidUtilsTests(unittest.TestCase):
         dialog = next(effect for effect in effects if effect.get("type") == "alert_dialog")
         self.assertEqual([event if isinstance(event, str) else event[0]
             for event in delegate.events], ["create", "before", "after"])
+        fragment.createView(None)
+        self.assertEqual([event if isinstance(event, str) else event[0]
+            for event in delegate.events],
+            ["create", "before", "after", "before", "after"])
         self.assertEqual(dialog.get("view", {}).get("children", [{}])[0]
             .get("children", [{}])[1].get("text"), "Panel buttons")
         self.assertEqual(bar.getBackButton().getContentDescription(), "Back to chats")
