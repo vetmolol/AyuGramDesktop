@@ -2,6 +2,7 @@ import os
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from runtime import PluginRuntime
 
@@ -20,6 +21,50 @@ class RuntimeTests(unittest.TestCase):
         controller._registry = None
         controller.pluginsDir = _DesktopFile(get_plugins_dir())
         self.directory.cleanup()
+
+    def test_elyx_packit_assets_are_materialized_at_android_files_path(self):
+        from runtime import _materialize_plugin_runtime_assets
+
+        source = self.root / "project"
+        (source / "packit" / "dex").mkdir(parents=True)
+        (source / "packit" / "dex" / "packit.dex").write_bytes(b"dex")
+        (source / "packit" / "native").mkdir()
+        (source / "packit" / "native" / "arm64-v8a").mkdir()
+        (source / "packit" / "native" / "arm64-v8a" / "libpackitdb.so").write_bytes(b"so")
+        with patch("file_utils.get_files_dir", return_value=str(self.root / "files")):
+            target = _materialize_plugin_runtime_assets(source, "shareui_packit")
+        self.assertEqual(target, self.root / "files" / "plugins" / "ElyxPlugins"
+            / "shareui_packit")
+        self.assertEqual((target / "packit" / "dex" / "packit.dex").read_bytes(), b"dex")
+        self.assertEqual((target / "packit" / "native" / "arm64-v8a"
+            / "libpackitdb.so").read_bytes(), b"so")
+
+    def test_packit_db_fallback_round_trips_values_and_awards(self):
+        import ctypes
+        import zlib
+        from runtime import _DesktopPackitDb
+
+        lib = _DesktopPackitDb()
+        db = lib.packdb_open_from_payload(b"db", b"account", None, 0)
+        self.assertEqual(lib.packdb_increment(db, b"_xp", 7), 7)
+        self.assertEqual(lib.packdb_set(db, b"first", 3), 0)
+        self.assertEqual(lib.packdb_award_add(db, b"welcome"), 0)
+        raw = (ctypes.c_uint8 * 1024)()
+        size = ctypes.c_uint32(1024)
+        self.assertEqual(lib.packdb_serialize_to(db, raw, ctypes.byref(size)), 0)
+        restored = lib.packdb_open_from_payload(b"db", b"account", raw, size.value)
+        self.assertEqual(lib.packdb_get(restored, b"_xp", 0), 7)
+        self.assertEqual(lib.packdb_get(restored, b"first", 0), 3)
+        self.assertEqual(lib.packdb_award_has(restored, b"welcome"), 1)
+        self.assertEqual(zlib.decompress(zlib.compress(bytes(raw[:size.value]))),
+            bytes(raw[:size.value]))
+        path = self.root / "packitdb.packdb"
+        compressed = zlib.compress(bytes(raw[:size.value]))
+        self.assertEqual(lib.packdb_write_raw(str(path).encode(), b"account",
+            compressed, len(compressed)), 0)
+        reopened = lib.packdb_open(str(path).encode(), b"account")
+        self.assertEqual(lib.packdb_get(reopened, b"_xp", 0), 7)
+        self.assertEqual(lib.packdb_award_has(reopened, b"welcome"), 1)
 
     @unittest.skipUnless(os.environ.get("AYUGRAM_REAL_CUTE_PLUGIN"),
         "Set AYUGRAM_REAL_CUTE_PLUGIN to the real CuteMessages plugin source")

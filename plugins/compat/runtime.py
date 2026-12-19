@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import base64
 import copy
+import ctypes
 import io
 import json
 import os
@@ -74,6 +75,236 @@ def _materialize_custom_rows(plugin, rows):
         row.factory.attachedView(None, view, item)
         row.view, row.item = view, item
     return rows
+
+
+def _materialize_plugin_runtime_assets(project_root, plugin_id):
+	"""Expose Elyx ``packit`` assets at the Android-compatible files path.
+
+	Some exteraGram plugins resolve DEX and native resources through
+	``ApplicationLoader.applicationContext.getFilesDir()`` instead of their
+	module directory.  Desktop keeps the same path contract and persists a
+	validated copy for the plugin lifetime and subsequent launches.
+	"""
+	if project_root is None or not re.fullmatch(
+		 r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}", str(plugin_id)):
+		return None
+	source = Path(project_root) / "packit"
+	if not source.is_dir():
+		return None
+	from file_utils import get_files_dir
+	target = Path(get_files_dir()) / "plugins" / "ElyxPlugins" / str(plugin_id)
+	target.parent.mkdir(parents=True, exist_ok=True)
+	staging = Path(tempfile.mkdtemp(prefix=f".{plugin_id}-assets-",
+		dir=target.parent))
+	try:
+		shutil.copytree(source, staging / "packit", symlinks=False)
+		if target.exists():
+			shutil.rmtree(target)
+		os.replace(staging, target)
+		return target
+	except BaseException:
+		shutil.rmtree(staging, ignore_errors=True)
+		raise
+
+
+class _DesktopNativeFunction:
+	"""Callable native-function stand-in that accepts ctypes metadata."""
+
+	def __init__(self, function):
+		self._function = function
+		self.restype = None
+		self.argtypes = None
+
+	def __call__(self, *args):
+		return self._function(*args)
+
+
+class _DesktopPackitDb:
+	"""Portable implementation of PackIt's small packdb C ABI."""
+
+	_MAGIC = b"AYUGRAM_PACKDB\x01"
+
+	def __init__(self):
+		self._functions = {
+			"packdb_write_raw": self._write_raw,
+			"packdb_read_raw": self._read_raw,
+			"packdb_open_from_payload": self._open_from_payload,
+			"packdb_serialize_to": self._serialize_to,
+			"packdb_open": self._open,
+			"packdb_close": lambda _db: 0,
+			"packdb_get": self._get,
+			"packdb_set": self._set,
+			"packdb_increment": self._increment,
+			"packdb_award_has": self._award_has,
+			"packdb_award_add": self._award_add,
+			"packdb_award_list": self._award_list,
+			"packdb_award_count": lambda db: len(db.awards),
+			"packdb_entry_count": lambda db: len(db.values),
+		}
+		for name, function in self._functions.items():
+			setattr(self, name, _DesktopNativeFunction(function))
+
+	class _Db:
+		def __init__(self, path="", account="", values=None, awards=None):
+			self.path = path
+			self.account = account
+			self.values = values or {}
+			self.awards = set(awards or ())
+
+	@staticmethod
+	def _text(value):
+		if isinstance(value, bytes):
+			return value.decode("utf-8", "replace")
+		return str(value or "")
+
+	@staticmethod
+	def _bytes(value, length=None):
+		if value is None:
+			return b""
+		if isinstance(value, bytes):
+			return value[:length] if length is not None else value
+		if isinstance(value, bytearray):
+			data = bytes(value)
+			return data[:length] if length is not None else data
+		native_restore = _install_native_fallbacks()
+		try:
+			data = bytes(value)
+			return data[:length] if length is not None else data
+		except (TypeError, ValueError):
+			return b""
+
+	@staticmethod
+	def _set_length(pointer, value):
+		ctypes.cast(pointer, ctypes.POINTER(ctypes.c_uint32))[0] = int(value)
+
+	@classmethod
+	def _decode(cls, payload):
+		data = cls._bytes(payload)
+		if not data.startswith(cls._MAGIC):
+			return {}, set()
+		position = len(cls._MAGIC)
+		try:
+			count = int.from_bytes(data[position:position + 4], "little")
+			position += 4
+			values = {}
+			for _ in range(count):
+				key_size = int.from_bytes(data[position:position + 4], "little")
+				position += 4
+				key = data[position:position + key_size].decode("utf-8")
+				position += key_size
+				values[key] = int.from_bytes(data[position:position + 8], "little", signed=True)
+				position += 8
+			award_count = int.from_bytes(data[position:position + 4], "little")
+			position += 4
+			awards = set()
+			for _ in range(award_count):
+				key_size = int.from_bytes(data[position:position + 4], "little")
+				position += 4
+				awards.add(data[position:position + key_size].decode("utf-8"))
+				position += key_size
+			return values, awards
+		except (IndexError, UnicodeDecodeError, ValueError):
+			return {}, set()
+
+	@classmethod
+	def _encode(cls, db):
+		payload = bytearray(cls._MAGIC)
+		payload.extend(len(db.values).to_bytes(4, "little"))
+		for key, value in db.values.items():
+			encoded = str(key).encode("utf-8")
+			payload.extend(len(encoded).to_bytes(4, "little"))
+			payload.extend(encoded)
+			payload.extend(int(value).to_bytes(8, "little", signed=True))
+		payload.extend(len(db.awards).to_bytes(4, "little"))
+		for award in sorted(db.awards):
+			encoded = str(award).encode("utf-8")
+			payload.extend(len(encoded).to_bytes(4, "little"))
+			payload.extend(encoded)
+		return bytes(payload)
+
+	def _write_raw(self, path, _account, payload, length):
+		path = self._text(path)
+		Path(path).parent.mkdir(parents=True, exist_ok=True)
+		Path(path).write_bytes(self._bytes(payload, int(length)))
+		return 0
+
+	def _read_raw(self, path, _account, output, length):
+		try:
+			data = Path(self._text(path)).read_bytes()
+		except OSError:
+			return -1
+		capacity = int(length.contents.value) if hasattr(length, "contents") else int(
+			ctypes.cast(length, ctypes.POINTER(ctypes.c_uint32))[0])
+		if len(data) > capacity:
+			self._set_length(length, len(data))
+			return -2
+		ctypes.memmove(output, data, len(data))
+		self._set_length(length, len(data))
+		return 0
+
+	def _open_from_payload(self, path, account, payload, length):
+		data = self._bytes(payload, int(length)) if payload else b""
+		values, awards = self._decode(data)
+		return self._Db(self._text(path), self._text(account), values, awards)
+
+	def _serialize_to(self, db, output, length):
+		data = self._encode(db)
+		capacity = int(ctypes.cast(length, ctypes.POINTER(ctypes.c_uint32))[0])
+		if len(data) > capacity:
+			self._set_length(length, len(data))
+			return -2
+		ctypes.memmove(output, data, len(data))
+		self._set_length(length, len(data))
+		return 0
+
+	def _open(self, path, account):
+		path_text = self._text(path)
+		try:
+			import zlib
+			data = zlib.decompress(Path(path_text).read_bytes())
+		except (OSError, zlib.error):
+			data = b""
+		values, awards = self._decode(data)
+		return self._Db(path_text, self._text(account), values, awards)
+
+	def _get(self, db, key, default):
+		return int(db.values.get(self._text(key), int(default)))
+
+	def _set(self, db, key, value):
+		db.values[self._text(key)] = int(value)
+		return 0
+
+	def _increment(self, db, key, amount):
+		name = self._text(key)
+		db.values[name] = int(db.values.get(name, 0)) + int(amount)
+		return db.values[name]
+
+	def _award_has(self, db, key):
+		return int(self._text(key) in db.awards)
+
+	def _award_add(self, db, key):
+		db.awards.add(self._text(key))
+		return 0
+
+	def _award_list(self, db, output, capacity):
+		data = "".join(f"{award}\n" for award in sorted(db.awards)).encode()
+		data = data[:max(0, int(capacity) - 1)]
+		ctypes.memmove(output, data, len(data))
+		ctypes.memset(ctypes.cast(output, ctypes.c_void_p).value + len(data), 0, 1)
+		return len(db.awards)
+
+
+def _install_native_fallbacks():
+	"""Temporarily route PackIt's ARM packdb loader to the Desktop ABI."""
+	if os.name != "nt":
+		return lambda: None
+	original = ctypes.CDLL
+	def load(name, *args, **kwargs):
+		if str(name).casefold().endswith("libpackitdb.so"):
+			return _DesktopPackitDb()
+		return original(name, *args, **kwargs)
+	ctypes.CDLL = load
+	return lambda: setattr(ctypes, "CDLL", original)
 
 
 class _PillViewObserver:
@@ -883,6 +1114,9 @@ class PluginRuntime:
         plugin_directory = str(
             project_root if Path(path).is_dir() else plugin_root)
         try:
+            if project_root is not None:
+                _materialize_plugin_runtime_assets(project_root, plugin_id)
+            native_restore = _install_native_fallbacks()
             with open(plugin_source, "rb") as source_file:
                 source = source_file.read()
             # Fail if the inspected source changed before execution.
@@ -905,7 +1139,7 @@ class PluginRuntime:
             except ModuleNotFoundError as error:
                 if error.name and any(error.name == root
                         or error.name.startswith(root + ".")
-                        for root in {"java", "android", "androidx", "org", "com"}):
+                    for root in {"java", "android", "androidx", "org", "com"}):
                     raise RuntimeError(
                         f"Plugin requires Android/JVM API '{error.name}', which AyuGram Desktop does not provide"
                     ) from error
@@ -932,6 +1166,8 @@ class PluginRuntime:
                 plugin.import_settings(settings)
             with _plugin_scope(plugin):
                 plugin.on_plugin_load()
+            native_restore()
+            native_restore = None
             self._plugins[plugin_id] = (plugin, module_name)
             from android_telegram import _DesktopPlugin, _DesktopPluginsController
             _DesktopPluginsController.getInstance().plugins[plugin_id] = _DesktopPlugin(plugin)
@@ -949,6 +1185,8 @@ class PluginRuntime:
                     plugin.logger.exception("Plugin failed during app START event")
             return inspection
         except BaseException:
+            if native_restore is not None:
+                native_restore()
             from extera_utils.lifecycle import stop
             stop(plugin_id)
             try:
