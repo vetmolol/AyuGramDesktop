@@ -4983,6 +4983,73 @@ void ApplyRpcRequestEffect(Worker *worker, const QJsonObject &effect) {
 		}).fail([complete](const MTP::Error &error) {
 			complete({}, error.type());
 		}).send();
+	} else if (method == QStringLiteral("messages.deleteHistory")) {
+		const auto peerValue = params.value(QStringLiteral("peer"));
+		const auto peerObject = peerValue.toObject();
+		const auto peerId = SafeJsonInteger(peerObject.value(QStringLiteral("id")));
+		const auto kind = peerObject.value(QStringLiteral("kind")).toString();
+		const auto peerInput = parseSendPeer(peerObject);
+		const auto maxId = SafeJsonInteger(params.value(QStringLiteral("max_id")));
+		const auto justClearValue = params.value(QStringLiteral("just_clear"));
+		const auto revokeValue = params.value(QStringLiteral("revoke"));
+		if (!peerValue.isObject() || !peerInput || !peerId || *peerId <= 0
+			|| !maxId || *maxId < 0 || *maxId > INT_MAX
+			|| !justClearValue.isBool() || !revokeValue.isBool()) {
+			complete({}, QStringLiteral("DELETE_HISTORY_PARAMS_INVALID"));
+			return;
+		}
+		using DeleteFlag = MTPmessages_DeleteHistory::Flag;
+		auto flags = MTPmessages_DeleteHistory::Flags(0);
+		if (justClearValue.toBool()) flags |= DeleteFlag::f_just_clear;
+		if (revokeValue.toBool()) flags |= DeleteFlag::f_revoke;
+		const auto minDateValue = params.value(QStringLiteral("min_date"));
+		const auto maxDateValue = params.value(QStringLiteral("max_date"));
+		auto minDate = MTPint();
+		auto maxDate = MTPint();
+		if (!minDateValue.isUndefined()) {
+			const auto value = SafeJsonInteger(minDateValue);
+			if (!value || *value < 0 || *value > INT_MAX) {
+				complete({}, QStringLiteral("DELETE_HISTORY_MIN_DATE_INVALID"));
+				return;
+			}
+			flags |= DeleteFlag::f_min_date;
+			minDate = MTP_int(int(*value));
+		}
+		if (!maxDateValue.isUndefined()) {
+			const auto value = SafeJsonInteger(maxDateValue);
+			if (!value || *value < 0 || *value > INT_MAX) {
+				complete({}, QStringLiteral("DELETE_HISTORY_MAX_DATE_INVALID"));
+				return;
+			}
+			flags |= DeleteFlag::f_max_date;
+			maxDate = MTP_int(int(*value));
+		}
+		session->api().request(MTPmessages_DeleteHistory(
+			MTP_flags(flags), *peerInput, MTP_int(int(*maxId)),
+			minDate, maxDate
+		)).done([complete, session, kind, peerId = *peerId](
+				const MTPmessages_AffectedHistory &result) {
+			const auto magnitude = quint64(peerId);
+			auto peer = (kind == QStringLiteral("user"))
+				? peerFromUser(UserId(magnitude))
+				: (kind == QStringLiteral("chat"))
+				? peerFromChat(ChatId(magnitude))
+				: peerFromChannel(ChannelId(magnitude));
+			if (const auto loaded = session->data().peerLoaded(peer)) {
+				session->api().applyAffectedHistory(loaded, result);
+			}
+			mtpBuffer serialized;
+			result.write(serialized);
+			if (serialized.isEmpty()) {
+				complete({}, QStringLiteral("EMPTY_RESPONSE"));
+				return;
+			}
+			const auto *from = serialized.constData();
+			complete(QJsonObject{{QStringLiteral("__tl_dump__"),
+				MTP::details::DumpToText(from, from + serialized.size())}});
+		}).fail([complete](const MTP::Error &error) {
+			complete({}, error.type());
+		}).send();
 	} else if (method == QStringLiteral("messages.readHistory")) {
 		const auto peer = params.value(QStringLiteral("peer")).toObject();
 		const auto peerId = SafeJsonInteger(peer.value(QStringLiteral("id")));

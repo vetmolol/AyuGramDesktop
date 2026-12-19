@@ -1606,6 +1606,20 @@ class ClientUtilsTests(unittest.TestCase):
             "kind": "user", "id": 55, "access_hash": "987654"},
             "max_id": 42})
 
+        request = TLRPC.TL_messages_deleteHistory()
+        request.peer = TLRPC.TL_inputPeerUser(55, 987654)
+        request.max_id = 321
+        request.just_clear = True
+        request.revoke = True
+        request.min_date = 1700000000
+        request.max_date = 1700000100
+        effect = capture(request)
+        self.assertEqual(effect["method"], "messages.deleteHistory")
+        self.assertEqual(effect["params"], {"peer": {
+            "kind": "user", "id": 55, "access_hash": "987654"},
+            "max_id": 321, "just_clear": True, "revoke": True,
+            "min_date": 1700000000, "max_date": 1700000100})
+
         request = TLRPC.TL_channels_readHistory()
         request.channel = TLRPC.TL_inputChannel(77, 123456)
         request.max_id = 43

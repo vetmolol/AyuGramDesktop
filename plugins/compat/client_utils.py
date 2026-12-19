@@ -2562,6 +2562,26 @@ def send_request(request, fn, *, account=None):
 				or not 0 <= max_id <= 2147483647):
 			raise ValueError("messages.readHistory max_id is invalid")
 		params = {"peer": peer, "max_id": max_id}
+	elif request.method == "messages.deleteHistory":
+		peer = _rpc_input_peer(getattr(request, "peer", None),
+			"messages.deleteHistory")
+		max_id = getattr(request, "max_id", None)
+		just_clear = getattr(request, "just_clear", False)
+		revoke = getattr(request, "revoke", False)
+		if (isinstance(max_id, bool) or not isinstance(max_id, int)
+				or not 0 <= max_id <= 2147483647):
+			raise ValueError("messages.deleteHistory max_id is invalid")
+		if type(just_clear) is not bool or type(revoke) is not bool:
+			raise ValueError("messages.deleteHistory flags must be booleans")
+		params = {"peer": peer, "max_id": max_id,
+			"just_clear": just_clear, "revoke": revoke}
+		for field in ("min_date", "max_date"):
+			value = getattr(request, field, None)
+			if value is not None:
+				if (isinstance(value, bool) or not isinstance(value, int)
+						or not 0 <= value <= 2147483647):
+					raise ValueError("messages.deleteHistory " + field + " is invalid")
+				params[field] = value
 	elif request.method == "channels.readHistory":
 		channel = getattr(request, "channel", None)
 		channel_id = getattr(channel, "channel_id", None)

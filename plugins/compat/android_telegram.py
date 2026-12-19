@@ -3294,6 +3294,19 @@ class _ReadHistory(TLRequest):
 		self.max_id = 0
 
 
+class _DeleteHistory(TLRequest):
+	method = "messages.deleteHistory"
+
+	def __init__(self):
+		super().__init__()
+		self.peer = None
+		self.max_id = 0
+		self.just_clear = False
+		self.revoke = False
+		self.min_date = None
+		self.max_date = None
+
+
 class _ReadChannelHistory(TLRequest):
 	method = "channels.readHistory"
 
@@ -15191,6 +15204,7 @@ def install_modules():
 		TL_messages_getUnreadMentions=_GetUnreadMentions,
 		TL_messages_readMentions=_ReadMentions,
 		TL_messages_readHistory=_ReadHistory,
+		TL_messages_deleteHistory=_DeleteHistory,
 		TL_channels_readHistory=_ReadChannelHistory,
 		TL_messages_readDiscussion=_ReadDiscussion,
 		TL_messages_deleteTopicHistory=_DeleteTopicHistory,
