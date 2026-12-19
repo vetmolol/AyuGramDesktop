@@ -3333,6 +3333,15 @@ class _GetEmojiGroups(TLRequest):
 		self.hash = 0
 
 
+class _GetSavedReactionTags(TLRequest):
+	method = "messages.getSavedReactionTags"
+
+	def __init__(self):
+		super().__init__()
+		self.peer = None
+		self.hash = 0
+
+
 class _GetEmojiStickers(TLRequest):
 	method = "messages.getEmojiStickers"
 
@@ -15054,6 +15063,7 @@ def install_modules():
 		TL_messages_getMessagesViews=_GetMessagesViews,
 		TL_messages_getAvailableReactions=_GetAvailableReactions,
 		TL_messages_getEmojiGroups=_GetEmojiGroups,
+		TL_messages_getSavedReactionTags=_GetSavedReactionTags,
 		TL_messages_getEmojiStickers=_GetEmojiStickers,
 		TL_messages_getFeaturedEmojiStickers=_GetFeaturedEmojiStickers,
 		TL_messages_getStickerSet=_GetStickerSet,

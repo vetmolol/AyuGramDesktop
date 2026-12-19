@@ -5404,6 +5404,51 @@ void ApplyRpcRequestEffect(Worker *worker, const QJsonObject &effect) {
 				complete({}, error.type());
 			}).send();
 		}
+	} else if (method == QStringLiteral("messages.getSavedReactionTags")) {
+		const auto hash = SafeJsonInteger(params.value(QStringLiteral("hash")));
+		const auto peerValue = params.value(QStringLiteral("peer"));
+		if (!hash || (!peerValue.isNull() && !peerValue.isObject())) {
+			complete({}, QStringLiteral("SAVED_REACTION_TAGS_PARAMS_INVALID"));
+			return;
+		}
+		auto flags = MTPmessages_GetSavedReactionTags::Flag(0);
+		auto peer = MTP_inputPeerEmpty();
+		if (peerValue.isObject()) {
+			const auto object = peerValue.toObject();
+			const auto id = SafeJsonInteger(object.value(QStringLiteral("id")));
+			const auto kind = object.value(QStringLiteral("kind")).toString();
+			bool accessHashValid = false;
+			const auto accessHash = object.value(QStringLiteral("access_hash"))
+				.toString().toLongLong(&accessHashValid);
+			if (!id || *id <= 0 || !accessHashValid
+				|| (kind != QStringLiteral("user")
+					&& kind != QStringLiteral("chat")
+					&& kind != QStringLiteral("channel"))) {
+				complete({}, QStringLiteral("SAVED_REACTION_TAGS_PEER_INVALID"));
+				return;
+			}
+			peer = (kind == QStringLiteral("user"))
+				? MTP_inputPeerUser(MTP_long(*id), MTP_long(accessHash))
+				: (kind == QStringLiteral("chat"))
+				? MTP_inputPeerChat(MTP_long(*id))
+				: MTP_inputPeerChannel(MTP_long(*id), MTP_long(accessHash));
+			flags = MTPmessages_GetSavedReactionTags::Flag::f_peer;
+		}
+		session->api().request(MTPmessages_GetSavedReactionTags(
+			MTP_flags(flags), peer, MTP_long(*hash)
+		)).done([complete](const MTPmessages_SavedReactionTags &result) {
+			mtpBuffer serialized;
+			result.write(serialized);
+			if (serialized.isEmpty()) {
+				complete({}, QStringLiteral("EMPTY_RESPONSE"));
+				return;
+			}
+			const auto *from = serialized.constData();
+			complete(QJsonObject{{QStringLiteral("__tl_dump__"),
+				MTP::details::DumpToText(from, from + serialized.size())}});
+		}).fail([complete](const MTP::Error &error) {
+			complete({}, error.type());
+		}).send();
 	} else if (method == QStringLiteral("messages.getEmojiGroups")) {
 		const auto hash = SafeJsonInteger(params.value(QStringLiteral("hash")));
 		if (!hash || *hash < INT_MIN || *hash > INT_MAX) {
