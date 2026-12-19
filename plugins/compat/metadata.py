@@ -52,6 +52,7 @@ SUPPORTED_ANDROID_SYMBOLS = {
 	"android.view.inputmethod": {"EditorInfo", "InputMethodManager"},
 	"android.webkit": {"MimeTypeMap", "WebChromeClient", "WebSettings", "WebView", "WebViewClient"},
 	"android.widget": {"AdapterView", "ArrayAdapter", "BaseAdapter", "Button", "CheckBox", "CompoundButton", "EditText", "FrameLayout", "HorizontalScrollView", "ImageButton", "ImageView", "LinearLayout", "ListView", "PopupWindow", "ProgressBar", "RadioButton", "ScrollView", "SeekBar", "Space", "Spinner", "Switch", "TextView", "Toast", "VideoView"},
+	"androidx.activity": {"OnBackPressedCallback"},
 	"androidx.core.widget": {"NestedScrollView"},
 	"com.exteragram.messenger.api.dto": {"BadgeDTO"},
 	"com.exteragram.messenger.api.model": {"ProfileStatus"},

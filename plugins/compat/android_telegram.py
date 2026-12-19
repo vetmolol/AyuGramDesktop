@@ -8067,6 +8067,16 @@ class _DesktopActivityContext(_AndroidContext):
 	def getResources(self):
 		return _DesktopResources()
 
+	def getOnBackPressedDispatcher(self):
+		dispatcher = getattr(self, "_on_back_pressed_dispatcher", None)
+		if dispatcher is None:
+			dispatcher = _DesktopOnBackPressedDispatcher()
+			self._on_back_pressed_dispatcher = dispatcher
+		return dispatcher
+
+	def onBackPressed(self):
+		return self.getOnBackPressedDispatcher().onBackPressed()
+
 
 
 class _DesktopDisplayMetrics:
@@ -10255,6 +10265,73 @@ class _DesktopApplication:
 	def getPackageName(self): return "org.telegram.messenger"
 
 
+class _DesktopOnBackPressedCallback:
+	def __init__(self, enabled):
+		if type(enabled) is not bool:
+			raise TypeError("OnBackPressedCallback enabled must be a boolean")
+		self._enabled = enabled
+		self._dispatcher = None
+
+	def handleOnBackPressed(self):
+		return None
+
+	def isEnabled(self):
+		return self._enabled
+
+	def setEnabled(self, enabled):
+		if type(enabled) is not bool:
+			raise TypeError("OnBackPressedCallback enabled must be a boolean")
+		self._enabled = enabled
+
+	def remove(self):
+		dispatcher, self._dispatcher = self._dispatcher, None
+		if dispatcher is not None:
+			dispatcher.removeCallback(self)
+
+
+class _DesktopOnBackPressedDispatcher:
+	def __init__(self, fallback=None):
+		self._callbacks = []
+		self._fallback = fallback
+
+	def addCallback(self, owner, callback=None):
+		# Android has ownerless and lifecycle-owner overloads.
+		if callback is None:
+			callback = owner
+		if not isinstance(callback, _DesktopOnBackPressedCallback):
+			raise TypeError("callback must be an OnBackPressedCallback")
+		if callback._dispatcher is not None:
+			callback.remove()
+		callback._dispatcher = self
+		self._callbacks.append(callback)
+		return None
+
+	def removeCallback(self, callback):
+		try:
+			self._callbacks.remove(callback)
+		except ValueError:
+			pass
+		if callback._dispatcher is self:
+			callback._dispatcher = None
+
+	def removeAllCallbacks(self):
+		for callback in self._callbacks:
+			if callback._dispatcher is self:
+				callback._dispatcher = None
+		self._callbacks.clear()
+
+	def hasEnabledCallbacks(self):
+		return any(callback.isEnabled() for callback in self._callbacks)
+
+	def onBackPressed(self):
+		for callback in reversed(self._callbacks):
+			if callback.isEnabled():
+				return callback.handleOnBackPressed()
+		if self._fallback is not None:
+			return self._fallback()
+		return None
+
+
 class _DesktopActivity(_DesktopApplication):
 	@classmethod
 	def getClass(cls):
@@ -10264,7 +10341,7 @@ class _DesktopActivity(_DesktopApplication):
 	RESULT_CANCELED = 0
 	PERMISSION_GRANTED = 0
 	PERMISSION_DENIED = -1
-	def __init__(self): self._content_view = None; self._finishing = False; self._fragment_manager = None; self._window = _DesktopWindow()
+	def __init__(self): self._content_view = None; self._finishing = False; self._fragment_manager = None; self._window = _DesktopWindow(); self._on_back_pressed_dispatcher = _DesktopOnBackPressedDispatcher(self.finish)
 	def onCreate(self, *_args): return None
 	def onStart(self): return None
 	def onResume(self): return None
@@ -10274,12 +10351,14 @@ class _DesktopActivity(_DesktopApplication):
 	def setContentView(self, view): self._content_view = view
 	def getContentView(self): return self._content_view
 	def findViewById(self, view_id): return self._content_view.findViewById(view_id) if self._content_view is not None else None
-	def finish(self): self._finishing = True
+	def finish(self): self._finishing = True; self._on_back_pressed_dispatcher.removeAllCallbacks()
 	def isFinishing(self): return self._finishing
 	def isDestroyed(self): return self._finishing
 	def getApplication(self): return self
 	def getApplicationContext(self): return self
 	def getWindow(self): return self._window
+	def getOnBackPressedDispatcher(self): return self._on_back_pressed_dispatcher
+	def onBackPressed(self): return self._on_back_pressed_dispatcher.onBackPressed()
 	def checkSelfPermission(self, permission): return _DesktopPackageManager.checkPermission(permission, self.getPackageName())
 	def requestPermissions(self, permissions, request_code): self._last_permission_request = (list(permissions), int(request_code))
 	def shouldShowRequestPermissionRationale(self, _permission): return False
@@ -15259,6 +15338,7 @@ def install_modules():
 	android_provider = package("android.provider")
 	android_location = package("android.location")
 	androidx = package("androidx")
+	androidx_activity = package("androidx.activity")
 	androidx_core = package("androidx.core")
 	androidx_core_content = package("androidx.core.content")
 	androidx_core_widget = package("androidx.core.widget")
@@ -15331,6 +15411,8 @@ def install_modules():
 	android_provider.Settings = _DesktopSettings
 	android_provider.DocumentsContract = _DesktopDocumentsContract
 	androidx.core = androidx_core
+	androidx.activity = androidx_activity
+	androidx_activity.OnBackPressedCallback = _DesktopOnBackPressedCallback
 	androidx_core.content = androidx_core_content
 	androidx_core.widget = androidx_core_widget
 	androidx.media3 = androidx_media3

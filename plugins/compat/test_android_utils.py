@@ -596,7 +596,10 @@ class AndroidUtilsTests(unittest.TestCase):
         context = Context()
         manager = context.getSystemService(Context.NOTIFICATION_SERVICE)
         audio = context.getSystemService(Context.AUDIO_SERVICE)
-        manager.notify(7, Notification.Builder(context).setContentText("hello").build())
+        with collect_effects() as effects:
+            manager.notify(7, Notification.Builder(context).setContentText("hello").build())
+        self.assertEqual(effects, [{"type": "bulletin", "text": "hello",
+            "kind": "info", "duration": 3500}])
         self.assertEqual(len(manager.getActiveNotifications()), 1)
         self.assertIsNotNone(audio)
         manager.cancel(7); self.assertEqual(manager.getActiveNotifications(), [])
@@ -642,6 +645,47 @@ class AndroidUtilsTests(unittest.TestCase):
         activity = AppCompatActivity(); self.assertIs(activity.getSupportFragmentManager(), activity.getFragmentManager())
         dialog = DialogFragment(); dialog.show(activity.getSupportFragmentManager(), "sample")
         self.assertTrue(dialog.getDialog().isShowing()); dialog.dismiss(); self.assertFalse(dialog.getDialog().isShowing())
+
+    def test_androidx_back_dispatcher_supports_java_subclass_callbacks(self):
+        from android_telegram import _DesktopActivityContext, install_modules
+        install_modules()
+        from androidx.activity import OnBackPressedCallback
+        from androidx.appcompat.app import AppCompatActivity
+        from extera_utils.classes import Base, java_subclass, joverride
+
+        handled = []
+
+        @java_subclass(OnBackPressedCallback)
+        class Callback(Base):
+            @joverride()
+            def handleOnBackPressed(self):
+                handled.append("back")
+
+        activity = AppCompatActivity()
+        callback = Callback.new_instance(True)
+        dispatcher = activity.getOnBackPressedDispatcher()
+        dispatcher.addCallback(activity, callback.java)
+        self.assertTrue(dispatcher.hasEnabledCallbacks())
+        self.assertIsNone(dispatcher.addCallback(callback.java))
+        activity.onBackPressed()
+        self.assertEqual(handled, ["back"])
+
+        callback.java.setEnabled(False)
+        self.assertFalse(dispatcher.hasEnabledCallbacks())
+        activity.onBackPressed()
+        self.assertTrue(activity.isFinishing())
+        callback.java.setEnabled(True)
+        self.assertFalse(dispatcher.hasEnabledCallbacks())
+        callback.remove()
+        self.assertFalse(dispatcher.hasEnabledCallbacks())
+
+        context = _DesktopActivityContext.instance()
+        context_callback = Callback.new_instance(True)
+        context_dispatcher = context.getOnBackPressedDispatcher()
+        context_dispatcher.addCallback(context, context_callback.java)
+        context.onBackPressed()
+        self.assertEqual(handled, ["back", "back"])
+        context_callback.remove()
 
     def test_android_provider_settings_round_trip(self):
         from android_telegram import install_modules
