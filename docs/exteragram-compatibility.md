@@ -264,9 +264,13 @@ verification in AyuGram Desktop.
   unmodified source imports through the compatibility modules, and its actual
   `MessageListener.didReceivedNotification` callback handled a synthetic
   `didReceiveNewMessages` event containing a desktop message proxy. The callback
-  received message ID and text as expected. The probe did not call
-  `on_plugin_load()` (which starts network polling), exercise the forwarding
-  rules, or send a live Telegram request; those paths remain unverified.
+  received message ID and text as expected. Its actual `_send_forwarded_message`
+  method serialized synthetic text and a pre-uploaded document through the
+  worker request serializer into `messages.sendMessage` and `messages.sendMedia`
+  effects, including the peer access hash and document file reference. The probe
+  did not call `on_plugin_load()` (which starts network polling), exercise the
+  forwarding rules, upload a local file, or send a live Telegram request; those
+  paths remain unverified.
 
 ## References
 
