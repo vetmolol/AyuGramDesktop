@@ -32,6 +32,15 @@ class AndroidUtilsTests(unittest.TestCase):
         self.assertFalse(ExteraConfig.pluginsSafeMode)
         self.assertEqual(ExteraConfig.getAvatarCorners(23), 23)
 
+    def test_exteragram_main_menu_preferences_activity_is_resolvable(self):
+        from android_telegram import install_modules
+        from hook_utils import find_class
+        install_modules()
+        activity = find_class(
+            "com.exteragram.messenger.preferences.appearance.AppNavigationPreferencesActivity")
+        self.assertIsNotNone(activity)
+        self.assertIsNotNone(activity.getClass())
+
     def test_icon_manager_installs_and_lists_icons_archive_metadata(self):
         from android_telegram import install_modules
         install_modules()

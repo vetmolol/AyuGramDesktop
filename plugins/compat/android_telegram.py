@@ -16836,10 +16836,17 @@ def install_modules():
 	exteragram_messenger.plugins = exteragram_plugins
 	exteragram_icons = package("com.exteragram.messenger.icons")
 	exteragram_icons_ui = package("com.exteragram.messenger.icons.ui")
+	exteragram_preferences = package("com.exteragram.messenger.preferences")
+	exteragram_preferences_appearance = package(
+		"com.exteragram.messenger.preferences.appearance")
 	exteragram_messenger.icons = exteragram_icons
 	exteragram_icons.ui = exteragram_icons_ui
+	exteragram_messenger.preferences = exteragram_preferences
+	exteragram_preferences.appearance = exteragram_preferences_appearance
 	exteragram_icons.IconManager = _DesktopIconManager
 	exteragram_icons_ui.IconPacksActivity = _DesktopUniversalFragment
+	exteragram_preferences_appearance.AppNavigationPreferencesActivity = (
+		_DesktopSettingsActivity)
 	exteragram_plugins.hooks = exteragram_plugins_hooks
 	exteragram_plugins.pip = exteragram_plugins_pip
 	exteragram_plugins.utils = exteragram_plugins_utils
