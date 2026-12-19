@@ -87,6 +87,56 @@ class Probe(BasePlugin):
         self.assertEqual(result.main_file, "src/main.py")
         self.assertFalse(marker.exists())
 
+    def test_elyx_project_directory_loads_and_validates(self):
+        from elyxcore._plugin import ElyxPlugin
+
+        project = self.root / "elyx_project"
+        (project / "src").mkdir(parents=True)
+        (project / "assets").mkdir()
+        (project / "strings").mkdir()
+        (project / "wheels").mkdir()
+        (project / "refmap.yaml").write_text(json.dumps({
+            "metainfo": "metainfo.yaml", "main": "src/main.py",
+            "assets": "assets", "strings": "strings", "wheels": "wheels",
+        }), encoding="utf-8")
+        (project / "metainfo.yaml").write_text(json.dumps({
+            "__id__": "elyx_directory", "__name__": "Elyx Directory",
+            "__version__": "1.0",
+        }), encoding="utf-8")
+        (project / "src" / "main.py").write_text(
+            "from base_plugin import BasePlugin\nclass Plugin(BasePlugin): pass\n",
+            encoding="utf-8")
+        (project / "strings" / "strings_en.yml").write_text(
+            '{"welcome": "Hello"}', encoding="utf-8")
+        (project / "assets" / "badge.txt").write_text(
+            "elyx asset", encoding="utf-8")
+
+        plugin = ElyxPlugin(dir_path=project)
+        self.assertEqual(plugin.structure.main_file_path, "src/main.py")
+        self.assertEqual(plugin.get_metainfo()["id"], "elyx_directory")
+        self.assertIs(ElyxPlugin.instances_by_id["elyx_directory"], plugin)
+        self.assertTrue(plugin.validate())
+        env = plugin.get_environment_vars()
+        self.assertEqual(env["assets"].get("badge").path.read_text(
+            encoding="utf-8"), "elyx asset")
+        self.assertEqual(plugin.load_structure().main_file_path, "src/main.py")
+
+    def test_elyx_project_directory_rejects_missing_declared_assets(self):
+        from elyxcore._plugin import ElyxPlugin, ValidationError
+
+        project = self.root / "elyx_invalid_directory"
+        project.mkdir()
+        (project / "refmap.yml").write_text(json.dumps({
+            "metainfo": "metainfo.yml", "main": "main.py",
+            "assets": "missing_assets",
+        }), encoding="utf-8")
+        (project / "metainfo.yml").write_text(json.dumps({
+            "__id__": "elyx_invalid", "__name__": "Invalid Elyx",
+        }), encoding="utf-8")
+        (project / "main.py").write_text("class Plugin: pass\n", encoding="utf-8")
+        with self.assertRaisesRegex(ValidationError, "assets directory not found"):
+            ElyxPlugin(dir_path=project)
+
     def test_elyx_zip_suffixes_are_inspected_and_loaded(self):
         self.write_archive()
         for suffix in (".elyx.zip", ".eaf.zip"):

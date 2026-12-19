@@ -98,17 +98,88 @@ class ElyxPlugin:
 		path = self.file_path
 		if not path:
 			raise ValueError("Elyx archive must have a filesystem path")
+		self.errors = []
 		self.__inspection = inspect_source(Path(path))
 		self.__metainfo = dict(self.__inspection.metadata)
 		self.__refmap = self._read_refmap()
 		self.__strings = self._read_strings()
+		assets = self.__refmap.get("assets", "")
+		if not assets:
+			if self.is_archive:
+				assets = "assets" if any(
+					name.startswith("assets/")
+					for name in self.plzip.namelist()) else ""
+			elif (Path(self.dir_path) / "assets").is_dir():
+				assets = "assets"
 		self.__structure = self.Structure(
 			refmap=dict(self.__refmap), metainfo=dict(self.__metainfo),
-			assets=self.__refmap.get("assets", ""), strings=self.__strings,
+			assets=assets, strings=self.__strings,
 			main_file_path=self.__inspection.main_file or "",
 			wheels_path=self.__refmap.get("wheels", ""),
 			validation_result=self.__inspection)
+		self.validate()
+		if not self.is_archive and self.__metainfo.get("id"):
+			self.instances_by_id[self.__metainfo["id"]] = self
 		return self.__structure
+
+	def load_structure(self):
+		"""Reload project metadata and validate its declared file layout."""
+		return self.init()
+
+	def validate(self, files=None):
+		"""Validate the main module and declared Elyx asset directories."""
+		from metadata import _safe_member
+		structure = self.__structure
+		if structure is None:
+			self.init()
+			structure = self.__structure
+		if files is None:
+			if self.is_archive:
+				available = set(self.plzip.namelist())
+			else:
+				root = Path(self.dir_path)
+				available = {item.relative_to(root).as_posix()
+					for item in root.rglob("*") if item.is_file()}
+		else:
+			available = set(files)
+
+		def exists(path, directory=False):
+			try:
+				path = _safe_member(path)
+			except (TypeError, ValueError):
+				return False
+			if self.is_archive:
+				return (path in available if not directory else
+					any(name.startswith(path.rstrip("/") + "/")
+						for name in available))
+			base = Path(self.dir_path).resolve()
+			target = (base / Path(path)).resolve()
+			if not target.is_relative_to(base):
+				return False
+			return target.is_dir() if directory else target.is_file()
+
+		problems = []
+		if not structure.metainfo:
+			problems.append("Elyx metainfo not found or empty")
+		if not structure.main_file_path or not exists(structure.main_file_path):
+			problems.append(
+				f'Elyx main file not found: "{structure.main_file_path}"')
+		for key, declared in (("assets", structure.assets),
+				("strings", self.__refmap.get("strings")),
+				("wheels", structure.wheels_path)):
+			if key not in self.__refmap:
+				continue
+			if not isinstance(declared, str) or not declared:
+				problems.append(f'Elyx {key} path must be a non-empty string')
+			elif not (exists(declared, directory=True)
+					or key == "strings" and exists(declared)):
+				problems.append(f'Elyx {key} directory not found: "{declared}"')
+		for message in problems:
+			error = ValidationError(message)
+			if self.raise_errors:
+				raise error
+			self.errors.append((error, message))
+		return not problems
 
 	@property
 	def structure(self):
@@ -204,6 +275,10 @@ class ElyxPlugin:
 		from elyxcore.settings import SettingsController
 		from elyxcore.localization import Strings
 		result = {"settings": SettingsController(self.id)}
+		if self.__structure and self.__structure.assets and self.dir_path:
+			from elyxcore.assets import Assets
+			result["assets"] = Assets(
+				Path(self.dir_path) / self.__structure.assets, self.id)
 		if self.__refmap:
 			result["refmap"] = self.get_refmap()
 		if self.__metainfo:

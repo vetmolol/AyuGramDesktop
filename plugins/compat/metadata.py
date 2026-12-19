@@ -150,6 +150,8 @@ def is_elyx_archive(path: str | Path) -> bool:
 def inspect_source(path: Path) -> Inspection:
     """Inspect a Python or Elyx plugin; never execute or import its code."""
     path = Path(path)
+    if path.is_dir():
+        return inspect_elyx_directory(path)
     if is_elyx_archive(path):
         return inspect_elyx(path)
     if plugin_file_suffix(path) not in {".plugin", ".py"}:
@@ -497,6 +499,139 @@ def _pyc_code(raw: bytes, filename: str):
 	if not isinstance(code, types.CodeType):
 		raise ValueError(f"Elyx bytecode does not contain a module: {filename}")
 	return code
+
+
+def inspect_elyx_directory(path: Path) -> Inspection:
+	"""Inspect a source Elyx project directory without executing its code."""
+	path = Path(path).resolve()
+	if not path.is_dir():
+		raise ValueError(f"Elyx project directory not found: {path}")
+	files = {}
+	total_size = 0
+	hasher = hashlib.sha256()
+	for candidate in sorted(path.rglob("*")):
+		if candidate.is_symlink():
+			raise ValueError(f"Elyx project contains a symbolic link: {candidate}")
+		if not candidate.is_file():
+			continue
+		member = _safe_member(candidate.relative_to(path).as_posix())
+		if len(files) >= MAX_ARCHIVE_ENTRIES:
+			raise ValueError("Elyx project has too many files")
+		size = candidate.stat().st_size
+		total_size += size
+		if total_size > MAX_ARCHIVE_BYTES:
+			raise ValueError("Elyx project exceeds 512 MiB")
+		files[member] = candidate
+		hasher.update(member.encode("utf-8"))
+		hasher.update(size.to_bytes(8, "big"))
+		with candidate.open("rb") as stream:
+			for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+				hasher.update(chunk)
+	if not files:
+		raise ValueError("Elyx project directory is empty")
+
+	def read_data(name):
+		candidate = files.get(name)
+		if candidate is None:
+			return None
+		if candidate.stat().st_size > 1024 * 1024:
+			raise ValueError(f"Elyx metadata file is too large: {name}")
+		return _parse_elyx_data(candidate.read_bytes(), name)
+
+	refmap = {}
+	for candidate in ("refmap.yaml", "refmap.yml", "refmap.json"):
+		if candidate in files:
+			refmap = read_data(candidate)
+			break
+	if not isinstance(refmap, dict):
+		raise ValueError("Elyx refmap must contain a mapping")
+	metadata = None
+	metadata_path = refmap.get("metainfo")
+	if metadata_path is not None:
+		if not isinstance(metadata_path, str):
+			raise ValueError("Elyx metainfo path must be a string")
+		metadata_path = _safe_member(metadata_path)
+		metadata = read_data(metadata_path)
+	else:
+		for candidate in ("metainfo.yaml", "metainfo.yml", "metainfo.json"):
+			if candidate in files:
+				metadata = read_data(candidate)
+				break
+	metadata = metadata or {}
+	if not isinstance(metadata, dict):
+		raise ValueError("Elyx metainfo must contain a mapping")
+	main_file = refmap.get("main", "main.py")
+	main_file = _safe_member(main_file) if isinstance(main_file, str) else "main.py"
+	if main_file not in files:
+		compiled = main_file[:-3] + ".pyc" if main_file.endswith(".py") else ""
+		if compiled and compiled in files:
+			main_file = compiled
+		else:
+			raise ValueError(f"Elyx main file not found: {main_file}")
+	if files[main_file].stat().st_size > MAX_SOURCE_BYTES:
+		raise ValueError("Elyx main module exceeds 64 MiB")
+
+	canonical = {}
+	for key, value in metadata.items():
+		name = key.strip("_") if isinstance(key, str) else ""
+		if name in FIELDS:
+			canonical[name] = value
+	if "min_version" in canonical and "app_version" not in canonical:
+		canonical["app_version"] = ">=" + str(canonical["min_version"])
+	warnings = []
+	imports: set[str] = set()
+	references: set[str] = set()
+	hook_targets: set[str] = set()
+	scanned_bytes = 0
+	for member, candidate in files.items():
+		if candidate.suffix.lower() not in {".py", ".pyc"}:
+			continue
+		size = candidate.stat().st_size
+		if size > MAX_SOURCE_BYTES:
+			warnings.append(f"Static scan skipped oversized Python file: {member}")
+			continue
+		if scanned_bytes + size > MAX_STATIC_SCAN_BYTES:
+			warnings.append("Static compatibility scan stopped after 16 MiB of Python files")
+			break
+		scanned_bytes += size
+		raw = candidate.read_bytes()
+		if candidate.suffix.lower() == ".pyc":
+			try:
+				code = _pyc_code(raw, str(candidate))
+			except ValueError as error:
+				if member == main_file:
+					raise ValueError(f"Invalid Elyx main module: {error}") from error
+				warnings.append(f"Static scan skipped invalid bytecode {member}: {error}")
+				continue
+			pending = [code]
+			while pending:
+				current = pending.pop()
+				for instruction in dis.get_instructions(current):
+					if instruction.opname == "IMPORT_NAME":
+						imports.add(str(instruction.argval))
+				pending.extend(value for value in current.co_consts
+					if isinstance(value, types.CodeType))
+			references.update(imports)
+			continue
+		try:
+			encoding, _ = tokenize.detect_encoding(io.BytesIO(raw).readline)
+			tree = ast.parse(raw.decode(encoding), filename=str(candidate))
+		except (UnicodeError, SyntaxError, LookupError, MemoryError,
+			RecursionError) as error:
+			if member == main_file:
+				raise ValueError(f"Invalid Elyx main module: {error}") from error
+			warnings.append(f"Static scan skipped invalid Python file {member}: {error}")
+			continue
+		_scan_python_tree(tree, imports, references, hook_targets)
+	if not canonical.get("id"):
+		warnings.append("Plugin ID is missing")
+	if not canonical.get("name"):
+		warnings.append("Plugin name is missing")
+	return Inspection(
+		path=str(path), sha256=hasher.hexdigest(), metadata=canonical,
+		imports=sorted(imports), warnings=warnings, main_file=main_file,
+		compatibility_warnings=_plugin_compatibility_warnings(
+			references, canonical, hook_targets))
 
 
 def inspect_elyx(path: Path) -> Inspection:
