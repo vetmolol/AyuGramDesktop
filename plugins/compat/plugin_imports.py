@@ -224,4 +224,8 @@ class PluginLocalImporter:
 		module = self._local_import(name, globals, fromlist, level)
 		if module is not None:
 			return module
-		return self._original_import(name, globals, locals, fromlist, level)
+		module = self._original_import(name, globals, locals, fromlist, level)
+		if name == "dev_server":
+			from dev_server_transport import install
+			install(sys.modules.get(name, module))
+		return module

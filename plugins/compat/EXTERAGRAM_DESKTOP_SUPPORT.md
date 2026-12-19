@@ -19,7 +19,7 @@ Supported compatibility areas include
 Desktop-specific behavior
 
 - Android-only activities, camera services, GPS providers, and native JVM codecs are represented by safe desktop facades.
-- The SDK's Unix-domain-socket development server is importable but disabled on Windows Desktop; Android's abstract socket and peer-UID checks have no equivalent in the current host bridge.
+- On Windows, the SDK development server is adapted to an authenticated named pipe. Its endpoint and key are stored under `%LOCALAPPDATA%/AyuGramDesktop`. A local development client can connect with `dev_server_transport.connect()`.
 - Plugin development and safe mode can be selected with `AYUGRAM_PLUGINS_DEV_MODE` and `AYUGRAM_PLUGINS_SAFE_MODE`.
 - Local file URIs are supported by `ContentResolver`. Unsupported remote provider operations raise an explicit compatibility error.
 - Plugin effects are dispatched to the native AyuGram UI and messaging pipeline.
