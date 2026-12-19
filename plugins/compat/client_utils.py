@@ -2719,6 +2719,16 @@ def send_request(request, fn, *, account=None):
 				or not -9223372036854775808 <= hash_value <= 9223372036854775807):
 			raise ValueError("messages.getRecentReactions hash must be a signed 64-bit integer")
 		params = {"limit": limit, "hash": str(hash_value)}
+	elif request.method == "messages.getPeerSettings":
+		peer = _rpc_input_peer(getattr(request, "peer", None),
+			"messages.getPeerSettings")
+		params = {"peer": peer}
+	elif request.method == "messages.getEmojiURL":
+		lang_code = getattr(request, "lang_code", None)
+		if (not isinstance(lang_code, str) or not lang_code
+				or len(lang_code) > 64):
+			raise ValueError("messages.getEmojiURL lang_code is invalid")
+		params = {"lang_code": lang_code}
 	elif request.method == "messages.getDefaultHistoryTTL":
 		params = {}
 	elif request.method == "messages.getRecentStickers":

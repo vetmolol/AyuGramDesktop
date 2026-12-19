@@ -9,6 +9,32 @@ from text_formatting import parse_text
 
 
 class ClientUtilsTests(unittest.TestCase):
+    def test_peer_settings_and_emoji_url_requests_serialize(self):
+        from android_telegram import install_modules
+        from client_utils import send_request
+        from unittest.mock import patch
+        install_modules()
+        from org.telegram.tgnet import TLRPC
+
+        request = TLRPC.TL_messages_getPeerSettings()
+        request.peer = TLRPC.TL_inputPeerUser(55, 987654)
+        with patch("plugin_settings._plugin", return_value=None):
+            with collect_effects() as effects:
+                send_request(request, lambda _response, _error: None,
+                    account=2)
+        self.assertEqual(effects[0]["method"], "messages.getPeerSettings")
+        self.assertEqual(effects[0]["params"], {"peer": {
+            "kind": "user", "id": 55, "access_hash": "987654"}})
+
+        request = TLRPC.TL_messages_getEmojiURL()
+        request.lang_code = "ru"
+        with patch("plugin_settings._plugin", return_value=None):
+            with collect_effects() as effects:
+                send_request(request, lambda _response, _error: None,
+                    account=2)
+        self.assertEqual(effects[0]["method"], "messages.getEmojiURL")
+        self.assertEqual(effects[0]["params"], {"lang_code": "ru"})
+
     def test_recent_reactions_and_default_history_ttl_request_serialize(self):
         from android_telegram import install_modules
         from client_utils import send_request

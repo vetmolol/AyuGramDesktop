@@ -5491,6 +5491,49 @@ void ApplyRpcRequestEffect(Worker *worker, const QJsonObject &effect) {
 		}).fail([complete](const MTP::Error &error) {
 			complete({}, error.type());
 		}).send();
+	} else if (method == QStringLiteral("messages.getPeerSettings")) {
+		const auto peerValue = params.value(QStringLiteral("peer"));
+		const auto inputPeer = parseSendPeer(peerValue.toObject());
+		if (!peerValue.isObject() || !inputPeer) {
+			complete({}, QStringLiteral("GET_PEER_SETTINGS_PEER_INVALID"));
+			return;
+		}
+		session->api().request(MTPmessages_GetPeerSettings(*inputPeer))
+		.done([complete](const MTPmessages_PeerSettings &result) {
+			mtpBuffer serialized;
+			result.write(serialized);
+			if (serialized.isEmpty()) {
+				complete({}, QStringLiteral("EMPTY_RESPONSE"));
+				return;
+			}
+			const auto *from = serialized.constData();
+			complete(QJsonObject{{QStringLiteral("__tl_dump__"),
+				MTP::details::DumpToText(from, from + serialized.size())}});
+		}).fail([complete](const MTP::Error &error) {
+			complete({}, error.type());
+		}).send();
+	} else if (method == QStringLiteral("messages.getEmojiURL")) {
+		const auto langCode = params.value(QStringLiteral("lang_code"));
+		if (!langCode.isString() || langCode.toString().isEmpty()
+			|| langCode.toString().size() > 64) {
+			complete({}, QStringLiteral("GET_EMOJI_URL_LANG_CODE_INVALID"));
+			return;
+		}
+		session->api().request(MTPmessages_GetEmojiURL(
+			MTP_string(langCode.toString())
+		)).done([complete](const MTPEmojiURL &result) {
+			mtpBuffer serialized;
+			result.write(serialized);
+			if (serialized.isEmpty()) {
+				complete({}, QStringLiteral("EMPTY_RESPONSE"));
+				return;
+			}
+			const auto *from = serialized.constData();
+			complete(QJsonObject{{QStringLiteral("__tl_dump__"),
+				MTP::details::DumpToText(from, from + serialized.size())}});
+		}).fail([complete](const MTP::Error &error) {
+			complete({}, error.type());
+		}).send();
 	} else if (method == QStringLiteral("messages.getRecentReactions")) {
 		const auto limit = SafeJsonInteger(params.value(QStringLiteral("limit")));
 		bool hashValid = false;

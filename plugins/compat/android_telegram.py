@@ -3479,6 +3479,22 @@ class _GetDefaultHistoryTTL(TLRequest):
 		super().__init__()
 
 
+class _GetPeerSettings(TLRequest):
+	method = "messages.getPeerSettings"
+
+	def __init__(self):
+		super().__init__()
+		self.peer = None
+
+
+class _GetEmojiURL(TLRequest):
+	method = "messages.getEmojiURL"
+
+	def __init__(self):
+		super().__init__()
+		self.lang_code = ""
+
+
 class _ClearRecentStickers(TLRequest):
 	method = "messages.clearRecentStickers"
 
@@ -15320,6 +15336,8 @@ def install_modules():
 		TL_messages_getRecentStickers=_GetRecentStickers,
 		TL_messages_getRecentReactions=_GetRecentReactions,
 		TL_messages_getDefaultHistoryTTL=_GetDefaultHistoryTTL,
+		TL_messages_getPeerSettings=_GetPeerSettings,
+		TL_messages_getEmojiURL=_GetEmojiURL,
 		TL_messages_clearRecentStickers=_ClearRecentStickers,
 		TL_messages_clearRecentReactions=_ClearRecentReactions,
 		TL_messages_getCustomEmojiDocuments=_GetCustomEmojiDocuments,
