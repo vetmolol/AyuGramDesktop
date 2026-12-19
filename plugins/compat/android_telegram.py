@@ -6072,6 +6072,9 @@ class _AndroidContext:
 	def getResources(self):
 		return _DesktopResources()
 
+	def getAssets(self):
+		return self.getResources().getAssets()
+
 	def getString(self, resource_id, *format_args):
 		value = self.getResources().getString(resource_id)
 		return value % format_args if format_args else value

@@ -86,7 +86,8 @@ class AndroidUtilsTests(unittest.TestCase):
             AndroidR.dimen.action_bar_default_height), 56.0)
 
     def test_asset_manager_reads_plugin_assets_and_rejects_traversal(self):
-        from android_telegram import _DesktopAssetManager, install_modules
+        from android_telegram import (_DesktopActivityContext,
+            _DesktopAssetManager, install_modules)
         from plugin_settings import bind_plugin
         install_modules()
         with tempfile.TemporaryDirectory() as directory:
@@ -97,6 +98,9 @@ class AndroidUtilsTests(unittest.TestCase):
             plugin = SimpleNamespace(id="asset-test", _asset_root=str(root))
             manager = _DesktopAssetManager()
             with bind_plugin(plugin):
+                self.assertIsInstance(
+                    _DesktopActivityContext.instance().getAssets(),
+                    _DesktopAssetManager)
                 self.assertEqual(manager.list(""), ["hello.txt", "nested"])
                 self.assertEqual(manager.list("nested"), ["data.bin"])
                 with manager.open("hello.txt") as stream:
