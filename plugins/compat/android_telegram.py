@@ -6180,6 +6180,35 @@ class _DesktopNetworkCapabilities:
 	def hasTransport(self, transport): return self._connected and transport == self.TRANSPORT_ETHERNET
 
 
+class _DesktopNetworkRequest:
+	class Builder:
+		def __init__(self): self.capabilities = set()
+		def addCapability(self, capability): self.capabilities.add(int(capability)); return self
+		def removeCapability(self, capability): self.capabilities.discard(int(capability)); return self
+		def build(self): return _DesktopNetworkRequest(self.capabilities)
+
+	def __init__(self, capabilities=()): self.capabilities = frozenset(capabilities)
+
+
+class _AndroidTransition:
+	ORDERING_TOGETHER = 0
+	ORDERING_SEQUENTIAL = 1
+	def __init__(self): self.duration = 0; self.interpolator = None
+	def setDuration(self, duration): self.duration = int(duration); return self
+	def setInterpolator(self, interpolator): self.interpolator = interpolator; return self
+
+
+class _AndroidTransitionSet(_AndroidTransition):
+	def __init__(self): super().__init__(); self.ordering = self.ORDERING_TOGETHER; self.transitions = []
+	def setOrdering(self, ordering): self.ordering = int(ordering); return self
+	def addTransition(self, transition): self.transitions.append(transition); return self
+
+
+class _AndroidTransitionManager:
+	@staticmethod
+	def beginDelayedTransition(_scene_root, _transition=None): return None
+
+
 class _DesktopConnectivityManager:
 	TYPE_MOBILE = 0
 	TYPE_WIFI = 1
@@ -16640,8 +16669,10 @@ def install_modules():
 	android_text_style = package("android.text.style")
 	android_text_method = package("android.text.method")
 	android_net = package("android.net")
+	android_transition = package("android.transition")
 	android_net_ConnectivityManager = _DesktopConnectivityManager
 	android_net_Network = _DesktopNetwork
+	android_net_NetworkRequest = _DesktopNetworkRequest
 	android_net_NetworkCapabilities = _DesktopNetworkCapabilities
 	android_net_NetworkInfo = _DesktopNetworkInfo
 	android_net_nsd = package("android.net.nsd")
@@ -16715,9 +16746,15 @@ def install_modules():
 	android.net = android_net
 	android_net.ConnectivityManager = android_net_ConnectivityManager
 	android_net.Network = android_net_Network
+	android_net.NetworkRequest = android_net_NetworkRequest
 	android_net.NetworkCapabilities = android_net_NetworkCapabilities
 	android_net.NetworkInfo = android_net_NetworkInfo
 	android_net.nsd = android_net_nsd
+	android.transition = android_transition
+	android_transition.TransitionManager = _AndroidTransitionManager
+	android_transition.ChangeBounds = _AndroidTransition
+	android_transition.Fade = _AndroidTransition
+	android_transition.TransitionSet = _AndroidTransitionSet
 	android.webkit = android_webkit
 	android_webkit.WebView = _DesktopWebView
 	android_webkit.WebSettings = _DesktopWebSettings
