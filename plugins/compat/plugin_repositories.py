@@ -20,7 +20,7 @@ MAX_INDEX_BYTES = 1 * 1024 * 1024
 MAX_PLUGIN_BYTES = 10 * 1024 * 1024
 SUPPORTED_SCHEMA = 1
 _HEX = re.compile(r"^[0-9a-f]{64}$")
-_VERSION = re.compile(r"\d+")
+_VERSION = re.compile(r"^\s*\d+(?:\.\d+)*")
 
 
 def _plugin_suffix(url: str) -> str:
@@ -90,8 +90,10 @@ def _read_https(url: str, limit: int) -> bytes:
 def version_key(version: str) -> tuple[int, ...]:
 	if not isinstance(version, str) or not version:
 		raise ValueError("plugin version must be a non-empty string")
-	parts = tuple(int(item) for item in _VERSION.findall(version))
-	return parts or (0,)
+	match = _VERSION.match(version)
+	if match is None:
+		raise ValueError("plugin version must start with a numeric component")
+	return tuple(int(item) for item in match.group(0).strip().split("."))
 
 
 @dataclass(frozen=True)

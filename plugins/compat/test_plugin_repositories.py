@@ -14,6 +14,15 @@ class PluginRepositoryMirrorTests(unittest.TestCase):
 	def tearDown(self):
 		plugin_repositories.RepositoryIndex._cache.clear()
 
+	def test_version_key_ignores_non_numeric_suffix(self):
+		self.assertGreater(
+			plugin_repositories.version_key("1.10.0-beta.3"),
+			plugin_repositories.version_key("1.9.9"))
+		self.assertEqual(plugin_repositories.version_key("2.0.0-beta.3"),
+			plugin_repositories.version_key("2.0.0"))
+		with self.assertRaisesRegex(ValueError, "numeric component"):
+			plugin_repositories.version_key("beta")
+
 	def test_github_ref_directory_maps_to_jsdelivr_index(self):
 		self.assertEqual(
 			plugin_repositories._github_mirror_index_url(

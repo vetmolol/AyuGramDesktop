@@ -62,7 +62,6 @@
 #include <functional>
 #include <utility>
 #include <cmath>
-#include <algorithm>
 
 namespace Ayu::Plugins {
 namespace {
@@ -397,11 +396,12 @@ QWidget *CreatePluginCatalogCard(QWidget *parent, const QString &name,
 bool IsPluginVersionNewer(const QString &candidate, const QString &installed) {
 	const auto numbers = [](const QString &version) {
 		QVector<qulonglong> result;
-		auto matches = QRegularExpression(QStringLiteral("[0-9]+"))
-			.globalMatch(version);
-		while (matches.hasNext()) {
+		const auto match = QRegularExpression(
+			QStringLiteral("^[0-9]+(?:\\.[0-9]+)*")).match(version);
+		if (!match.hasMatch()) return result;
+		for (const auto &part : match.captured().split(QLatin1Char('.'))) {
 			bool ok = false;
-			const auto value = matches.next().captured().toULongLong(&ok);
+			const auto value = part.toULongLong(&ok);
 			if (!ok) return QVector<qulonglong>();
 			result.push_back(value);
 		}
@@ -410,7 +410,8 @@ bool IsPluginVersionNewer(const QString &candidate, const QString &installed) {
 	const auto newer = numbers(candidate);
 	const auto older = numbers(installed);
 	if (newer.isEmpty() || older.isEmpty()) return false;
-	for (auto i = 0; i != std::max(newer.size(), older.size()); ++i) {
+	const auto count = newer.size() > older.size() ? newer.size() : older.size();
+	for (auto i = 0; i != count; ++i) {
 		const auto left = i < newer.size() ? newer[i] : 0;
 		const auto right = i < older.size() ? older[i] : 0;
 		if (left != right) return left > right;
