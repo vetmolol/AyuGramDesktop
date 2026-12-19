@@ -385,7 +385,8 @@ def _matches(filters, param):
         elif kind == "result_is_false" and result is not False: return False
         elif kind == "result_equal" and result != item.object: return False
         elif kind == "result_not_equal" and result == item.object: return False
-        elif kind == "result_is_instance_of" and not isinstance(result, item.instance_of): return False
+        elif kind == "result_is_instance_of" and not _matches_instance(
+                result, item.instance_of): return False
         elif kind.startswith("argument_"):
             index = item.arg_index
             if index is None or index < 0 or index >= len(param.args): return False
@@ -396,11 +397,31 @@ def _matches(filters, param):
             if kind == "argument_is_false" and value is not False: return False
             if kind == "argument_equal" and value != item.object: return False
             if kind == "argument_not_equal" and value == item.object: return False
-            if kind == "argument_is_instance_of" and not isinstance(value, item.instance_of): return False
+            if kind == "argument_is_instance_of" and not _matches_instance(
+                    value, item.instance_of): return False
         elif kind == "condition" and not _condition(
                 item.mvel_expression or "", param, item.object):
             return False
     return True
+
+
+def _matches_instance(value, expected):
+    if isinstance(expected, type):
+        return isinstance(value, expected)
+    is_instance = getattr(expected, "isInstance", None)
+    if callable(is_instance):
+        try:
+            return bool(is_instance(value))
+        except Exception:
+            return False
+    from hook_utils import java_class
+    resolved = java_class(expected)
+    if resolved is None:
+        return False
+    try:
+        return bool(resolved.isInstance(value))
+    except Exception:
+        return False
 
 
 def _dispatch(key, this_object, args, invoke_original):

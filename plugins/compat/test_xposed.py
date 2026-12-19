@@ -417,6 +417,43 @@ class Plugin(BasePlugin):
         self.assertFalse(ChatObject.isChannel(SimpleNamespace(is_channel=True)))
         self.assertEqual(plugin.filter.calls, 1)
 
+    def test_hook_instance_filters_accept_java_class_reflection_objects(self):
+        plugin = self._plugin('''
+from base_plugin import BasePlugin, HookFilter, MethodHook
+from hook_utils import find_class, get_method, java_class
+from org.telegram.messenger import ChatObject
+from org.telegram.tgnet import TLRPC
+class DenyChannelEntity(MethodHook):
+    def before_hooked_method(self, param):
+        param.setResult(False)
+class ObserveBooleanResult(MethodHook):
+    def after_hooked_method(self, param):
+        self.plugin.result_filter_calls += 1
+class Plugin(BasePlugin):
+    def on_plugin_load(self):
+        self.channel_type = java_class("org.telegram.tgnet.TLRPC.TL_channel")
+        self.result_filter_calls = 0
+        hook = DenyChannelEntity()
+        hook.plugin = self
+        self.handle = self.hook_method(
+            get_method(ChatObject, "isChannel"), hook,
+            before_filters=[HookFilter.ArgumentIsInstanceOf(
+                0, self.channel_type)])
+        result_hook = ObserveBooleanResult()
+        result_hook.plugin = self
+        self.result_handle = self.hook_method(
+            get_method(ChatObject, "isChannel"), result_hook,
+            after_filters=[HookFilter.ResultIsInstanceOf(
+                java_class("boolean"))])
+''')
+        ChatObject = sys.modules["org.telegram.messenger"].ChatObject
+        TLRPC = sys.modules["org.telegram.tgnet"].TLRPC
+        channel = TLRPC.TL_channel(id=42, access_hash=123)
+        self.assertTrue(plugin.channel_type.isInstance(channel))
+        self.assertFalse(ChatObject.isChannel(channel))
+        self.assertTrue(ChatObject.isChannel(SimpleNamespace(is_channel=True)))
+        self.assertEqual(plugin.result_filter_calls, 2)
+
     def test_java_class_adapter_installs_media_method_hooks(self):
         self.runtime
         plugin = self._plugin('''
