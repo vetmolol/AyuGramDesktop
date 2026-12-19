@@ -1728,6 +1728,9 @@ class Plugin(BasePlugin):
             TelegramR.color.key_windowBackgroundWhiteBlueText), 0xFF3390EC)
         with self.assertRaisesRegex(ValueError, "No desktop color mapping"):
             ContextCompat.getColor(None, TelegramR.color.plugin_custom_color)
+        state_list = ContextCompat.getColorStateList(None, AndroidR.color.white)
+        self.assertEqual(state_list.getDefaultColor(), 0xFFFFFFFF)
+        self.assertEqual(ContextCompat.checkSelfPermission(None, "demo"), 0)
 
     def test_pill_stack_lists_active_pills_and_dispatches_click(self):
         from types import SimpleNamespace

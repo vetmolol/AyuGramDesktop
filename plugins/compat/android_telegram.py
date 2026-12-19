@@ -8221,6 +8221,12 @@ class _DesktopDocumentsContract:
 		return urllib.parse.unquote(parsed.path.rstrip("/").split("/")[-1])
 
 
+class _DesktopColorStateList:
+	def __init__(self, color): self._color = int(color)
+	def getDefaultColor(self): return self._color
+	def getColorForState(self, _state, fallback): return self._color if self._color is not None else fallback
+
+
 class _DesktopContextCompat:
 	@staticmethod
 	def getDrawable(_context, resource_id):
@@ -8232,6 +8238,17 @@ class _DesktopContextCompat:
 			and callable(getattr(context, "getResources", None))
 			else _DesktopResources())
 		return resources.getColor(resource_id)
+
+	@staticmethod
+	def getColorStateList(context, resource_id):
+		color = _DesktopContextCompat.getColor(context, resource_id)
+		return _DesktopColorStateList(color)
+
+	@staticmethod
+	def checkSelfPermission(_context, _permission):
+		# Desktop has no Android permission prompt.  The bridge exposes the same
+		# granted constant so plugins can continue through their normal code path.
+		return 0
 
 
 class _DesktopFileProvider:
