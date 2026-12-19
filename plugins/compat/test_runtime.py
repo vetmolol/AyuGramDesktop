@@ -1474,6 +1474,28 @@ class Plugin(BasePlugin):
         self.assertEqual(self.runtime.app_event("stop"), {})
         self.assertFalse(self.runtime._app_started)
 
+    def test_python_engine_debugger_listener_receives_lifecycle_events(self):
+        from android_telegram import _DesktopPluginsController
+
+        engine = _DesktopPluginsController.getEngines()["python"]
+        previous_listener = engine.debuggerListener
+        events = []
+
+        class Listener:
+            id = "debugger_listener_test"
+
+            def on_app_event(self, event):
+                events.append(event.value)
+
+        listener = Listener()
+        try:
+            engine.setDebuggerListener(listener)
+            self.assertEqual(self.runtime.app_event("pause"), {})
+            self.assertEqual(self.runtime.app_event("resume"), {})
+            self.assertEqual(events, ["pause", "resume"])
+        finally:
+            engine.setDebuggerListener(previous_listener)
+
     def test_selected_account_is_available_during_plugin_load(self):
         path = self.plugin("selected_account_load", '''
 from base_plugin import BasePlugin
