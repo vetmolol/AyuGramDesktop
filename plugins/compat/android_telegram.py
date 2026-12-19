@@ -6327,7 +6327,7 @@ class _AndroidContext:
 		return ApplicationLoader.applicationContext
 
 	def getClassLoader(self):
-		return SimpleNamespace()
+		return _DesktopHostClassLoader()
 
 	def getResources(self):
 		return _DesktopResources()
@@ -11378,6 +11378,12 @@ class _DesktopDexClassLoader:
 
 class _DesktopInMemoryDexClassLoader(_DesktopDexClassLoader):
 	"""Import-compatible in-memory Dalvik loader with an explicit miss path."""
+
+
+class _DesktopHostClassLoader(_DesktopDexClassLoader):
+	"""Class loader exposed as the parent of plugin-created DEX loaders."""
+	def __init__(self):
+		super().__init__(b"", None)
 
 
 class _DesktopPathDexClassLoader(_DesktopDexClassLoader):

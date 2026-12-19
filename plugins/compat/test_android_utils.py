@@ -252,10 +252,15 @@ class AndroidUtilsTests(unittest.TestCase):
     def test_dalvik_loader_has_a_safe_desktop_fallback(self):
         from android_telegram import install_modules
         install_modules()
+        from android.content import Context
         from dalvik.system import DexClassLoader, InMemoryDexClassLoader
 
-        loader = InMemoryDexClassLoader(b"dex", None)
-        self.assertIsNone(loader.getParent())
+        host_loader = Context().getClassLoader()
+        self.assertIsNone(host_loader.getParent())
+        with self.assertRaises(LookupError):
+            host_loader.loadClass("demo.HostClass")
+        loader = InMemoryDexClassLoader(b"dex", host_loader)
+        self.assertIs(loader.getParent(), host_loader)
         with self.assertRaises(LookupError):
             loader.loadClass("kawaii.packetik.badges.BadgesNative")
         with tempfile.TemporaryDirectory() as directory:

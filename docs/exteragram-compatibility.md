@@ -100,6 +100,8 @@ Both `dalvik.system.InMemoryDexClassLoader` and file-backed
 `dalvik.system.DexClassLoader` now have import-compatible facades. They retain
 the payload, parent loader, and file path, validate the file and size limits,
 and report the missing ART execution capability when `loadClass()` is called.
+`Context.getClassLoader()` now returns the same explicit host-loader facade, so
+the normal Android parent-loader chain is preserved before that diagnostic.
 
 For `messages.sendMessage`, `messages.sendMedia`, and
 `messages.sendMultiMedia`, the bridge also preserves `send_as`, both
