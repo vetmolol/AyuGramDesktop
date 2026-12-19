@@ -11,6 +11,7 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import urljoin, urlparse
+from urllib.error import URLError
 from urllib.request import Request, urlopen
 
 from metadata import inspect_source
@@ -58,6 +59,20 @@ def resolve_index_url(repository_url: str) -> str:
 	if parsed.path.casefold().endswith(".json"):
 		return url
 	return urljoin(url + "/", "extera-plugins.json")
+
+
+def _github_mirror_index_url(repository_url: str) -> str | None:
+	parsed = urlparse(_https_url(repository_url))
+	if parsed.netloc.casefold() != "github.com":
+		return None
+	parts = [part for part in parsed.path.split("/") if part]
+	if len(parts) < 4 or parts[2] != "tree":
+		return None
+	owner, repo, _, ref, *directory = parts
+	if not ref:
+		return None
+	path = "/".join((*directory, "extera-plugins.json"))
+	return f"https://cdn.jsdelivr.net/gh/{owner}/{repo}@{ref}/{path}"
 
 
 def _read_https(url: str, limit: int) -> bytes:
@@ -131,12 +146,21 @@ class RepositoryIndex:
 	@classmethod
 	def load(cls, repository_url: str, *, force=False) -> "RepositoryIndex":
 		index_url = resolve_index_url(repository_url)
-		cached = cls._cache.get(index_url)
+		cache_key = index_url
+		cached = cls._cache.get(cache_key)
 		if not force and cached is not None and time.monotonic() - cached[0] < cls.CACHE_SECONDS:
 			return cached[1]
-		data = json.loads(_read_https(index_url, MAX_INDEX_BYTES).decode("utf-8"))
+		try:
+			contents = _read_https(index_url, MAX_INDEX_BYTES)
+		except (URLError, TimeoutError, OSError):
+			mirror_url = _github_mirror_index_url(repository_url)
+			if mirror_url is None:
+				raise
+			contents = _read_https(mirror_url, MAX_INDEX_BYTES)
+			index_url = mirror_url
+		data = json.loads(contents.decode("utf-8"))
 		result = cls(index_url, data)
-		cls._cache[index_url] = (time.monotonic(), result)
+		cls._cache[cache_key] = (time.monotonic(), result)
 		return result
 
 	@classmethod
@@ -166,9 +190,14 @@ class RepositoryIndex:
 			raise ValueError("downloaded plugin size does not match repository index")
 		if hashlib.sha256(data).hexdigest() != plugin.data["sha256"]:
 			raise ValueError("downloaded plugin SHA-256 does not match repository index")
-		with tempfile.NamedTemporaryFile(suffix=_plugin_suffix(self.plugin_url(plugin))) as temporary:
-			temporary.write(data); temporary.flush()
-			inspection = inspect_source(Path(temporary.name))
+		with tempfile.NamedTemporaryFile(suffix=_plugin_suffix(self.plugin_url(plugin)),
+				delete=False) as temporary:
+			temporary_path = Path(temporary.name)
+		try:
+			temporary_path.write_bytes(data)
+			inspection = inspect_source(temporary_path)
+		finally:
+			temporary_path.unlink(missing_ok=True)
 		if inspection.metadata.get("id") != plugin.plugin_id \
 			or inspection.metadata.get("version") != plugin.version:
 			raise ValueError("downloaded plugin metadata does not match repository index")
