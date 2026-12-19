@@ -59,6 +59,10 @@ Telegram TL schema. There is therefore no finite total from which to calculate
 an overall “remaining methods” count. The 24 compatibility surfaces above are
 the finite progress measure; the named request handlers are tracked separately.
 
+The current full Python compatibility discovery run passes 614 tests with four
+expected skips. The Release build also packages the same compatibility modules
+as the source tree, verified by SHA-256 for the changed Android bridge.
+
 For `messages.sendMessage`, `messages.sendMedia`, and
 `messages.sendMultiMedia`, the bridge also preserves `send_as`, both
 `InputQuickReplyShortcut` constructors, message effect IDs, paid-star limits,
