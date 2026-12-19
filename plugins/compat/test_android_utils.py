@@ -111,6 +111,10 @@ class AndroidUtilsTests(unittest.TestCase):
                 self.assertEqual(manager.list("nested"), ["data.bin"])
                 with manager.open("hello.txt") as stream:
                     self.assertEqual(stream.read(), b"hello")
+                with manager.openFd("hello.txt") as descriptor:
+                    self.assertGreaterEqual(descriptor.getFileDescriptor(), 0)
+                    self.assertEqual(descriptor.getStartOffset(), 0)
+                    self.assertEqual(descriptor.getLength(), 5)
                 with self.assertRaises(ValueError):
                     manager.open("../outside.txt")
 

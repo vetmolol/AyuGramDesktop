@@ -8951,7 +8951,43 @@ class _DesktopAssetManager:
 		if not asset.is_file():
 			raise FileNotFoundError(str(path))
 		return asset.open("rb")
-	def close(self): return None
+
+	def openFd(self, path):
+		asset = self._resolve(path)
+		if not asset.is_file():
+			raise FileNotFoundError(str(path))
+		return _DesktopAssetFileDescriptor(asset.open("rb"), asset.stat().st_size)
+
+	def close(self):
+		return None
+
+
+class _DesktopAssetFileDescriptor:
+	def __init__(self, stream, length):
+		self._stream = stream
+		self._length = int(length)
+
+	@property
+	def fileDescriptor(self):
+		return self._stream.fileno()
+
+	def getFileDescriptor(self):
+		return self.fileDescriptor
+
+	def getStartOffset(self):
+		return 0
+
+	def getLength(self):
+		return self._length
+
+	def close(self):
+		self._stream.close()
+
+	def __enter__(self):
+		return self
+
+	def __exit__(self, _exc_type, _exc_value, _traceback):
+		self.close()
 
 
 class _DesktopResources:
@@ -16061,6 +16097,7 @@ def install_modules():
 	android_content.res = android_content_res
 	android_content_res.Configuration = _DesktopConfiguration
 	android_content_res.AssetManager = _DesktopAssetManager
+	android_content_res.AssetFileDescriptor = _DesktopAssetFileDescriptor
 	android_content_res.Resources = _DesktopResources
 	android.text = android_text
 	android_text.style = android_text_style
