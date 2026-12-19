@@ -405,6 +405,58 @@ def _rpc_boolean_request_flags(request, method, fields):
 	return result
 
 
+def _rpc_send_aux_fields(request, method):
+	result = {}
+	send_as = getattr(request, "send_as", None)
+	if send_as is not None:
+		result["send_as"] = _rpc_input_peer(send_as, f"{method} send_as")
+	shortcut = getattr(request, "quick_reply_shortcut", None)
+	if shortcut is not None:
+		kind = getattr(shortcut, "kind", None)
+		if kind == "id":
+			value = getattr(shortcut, "shortcut_id", None)
+			if isinstance(value, bool) or not isinstance(value, int) or not 1 <= value <= 2147483647:
+				raise ValueError(f"{method} quick_reply_shortcut_id must be a positive 32-bit integer")
+			result["quick_reply_shortcut"] = {"kind": "id", "shortcut_id": value}
+		elif kind == "name":
+			value = getattr(shortcut, "shortcut", None)
+			if not isinstance(value, str) or not value or len(value) > 64:
+				raise ValueError(f"{method} quick_reply_shortcut name must be 1 to 64 characters")
+			result["quick_reply_shortcut"] = {"kind": "name", "shortcut": value}
+		else:
+			raise ValueError(f"{method} quick_reply_shortcut constructor is unsupported")
+	for name in ("effect", "allow_paid_stars"):
+		value = getattr(request, name, 0)
+		if (isinstance(value, bool) or not isinstance(value, int)
+				or not -9223372036854775808 <= value <= 9223372036854775807):
+			raise ValueError(f"{method} {name} must be a signed 64-bit integer")
+		if value:
+			if value < 0:
+				raise ValueError(f"{method} {name} must not be negative")
+			result[name] = str(value)
+	return result
+
+
+def _rpc_schedule_fields(request, method, repeat=False):
+	result = {}
+	date = getattr(request, "schedule_date", 0)
+	if (isinstance(date, bool) or not isinstance(date, int)
+			or not 0 <= date <= 2147483647):
+		raise ValueError(f"{method} schedule_date must be a non-negative 32-bit integer")
+	if date:
+		result["schedule_date"] = date
+	if repeat:
+		period = getattr(request, "schedule_repeat_period", 0)
+		if (isinstance(period, bool) or not isinstance(period, int)
+				or not 0 <= period <= 2147483647):
+			raise ValueError(f"{method} schedule_repeat_period must be a non-negative 32-bit integer")
+		if period and not date:
+			raise ValueError(f"{method} schedule_repeat_period requires schedule_date")
+		if period:
+			result["schedule_repeat_period"] = period
+	return result
+
+
 def _rpc_media(media):
 	from android_telegram import (
 		_InputMediaDocument, _InputMediaGeoPoint, _InputMediaPhoto,
@@ -1636,6 +1688,7 @@ def send_request(request, fn, *, account=None):
 			"messages.sendMedia", ("silent", "background", "clear_draft",
 				"noforwards", "update_stickersets_order", "invert_media",
 				"allow_paid_floodskip")))
+		params.update(_rpc_send_aux_fields(request, "messages.sendMedia"))
 		notify = getattr(request, "notify", None)
 		if notify is not None:
 			if type(notify) is not bool:
@@ -1686,6 +1739,8 @@ def send_request(request, fn, *, account=None):
 			"messages.sendMultiMedia", ("silent", "background", "clear_draft",
 				"noforwards", "update_stickersets_order", "invert_media",
 				"allow_paid_floodskip")))
+		params.update(_rpc_send_aux_fields(request, "messages.sendMultiMedia"))
+		params.update(_rpc_schedule_fields(request, "messages.sendMultiMedia"))
 		reply_to = _rpc_reply_to(request)
 		if reply_to:
 			params["reply_to"] = reply_to
@@ -2659,6 +2714,8 @@ def send_request(request, fn, *, account=None):
 			"messages.sendMessage", ("no_webpage", "silent", "background",
 				"clear_draft", "noforwards", "update_stickersets_order",
 				"invert_media", "allow_paid_floodskip")))
+		params.update(_rpc_send_aux_fields(request, "messages.sendMessage"))
+		params.update(_rpc_schedule_fields(request, "messages.sendMessage", repeat=True))
 		if rich_message is not None:
 			params["rich_message"] = _rpc_rich_message(rich_message)
 		reply_markup = getattr(request, "reply_markup", None)

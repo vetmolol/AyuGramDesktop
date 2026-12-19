@@ -4052,6 +4052,54 @@ void ApplyRpcRequestEffect(Worker *worker, const QJsonObject &effect) {
 			std::move(response), std::move(error));
 	};
 	const auto parseReplyMarkup = ParsePluginReplyMarkup;
+	const auto parseSendPeer = [](const QJsonObject &value)
+		-> std::optional<MTPInputPeer> {
+		const auto id = SafeJsonInteger(value.value(QStringLiteral("id")));
+		const auto kind = value.value(QStringLiteral("kind")).toString();
+		if (!id || *id <= 0) return std::nullopt;
+		if (kind == QStringLiteral("chat")) {
+			return MTP_inputPeerChat(MTP_long(*id));
+		}
+		bool hashValid = false;
+		const auto hash = value.value(QStringLiteral("access_hash"))
+			.toString().toLongLong(&hashValid);
+		if (!hashValid) return std::nullopt;
+		if (kind == QStringLiteral("user")) {
+			return MTP_inputPeerUser(MTP_long(*id), MTP_long(hash));
+		} else if (kind == QStringLiteral("channel")) {
+			return MTP_inputPeerChannel(MTP_long(*id), MTP_long(hash));
+		}
+		return std::nullopt;
+	};
+	const auto parseQuickReplyShortcut = [](const QJsonValue &value)
+		-> std::optional<MTPInputQuickReplyShortcut> {
+		if (value.isUndefined()) return MTPInputQuickReplyShortcut();
+		if (!value.isObject()) return std::nullopt;
+		const auto object = value.toObject();
+		const auto kind = object.value(QStringLiteral("kind")).toString();
+		if (kind == QStringLiteral("id")) {
+			const auto id = SafeJsonInteger(
+				object.value(QStringLiteral("shortcut_id")));
+			if (!id || *id <= 0 || *id > INT_MAX) return std::nullopt;
+			return MTP_inputQuickReplyShortcutId(MTP_int(int(*id)));
+		} else if (kind == QStringLiteral("name")) {
+			const auto name = object.value(QStringLiteral("shortcut"));
+			if (!name.isString() || name.toString().isEmpty()
+				|| name.toString().size() > 64) return std::nullopt;
+			return MTP_inputQuickReplyShortcut(MTP_string(name.toString()));
+		}
+		return std::nullopt;
+	};
+	const auto parseSendLong = [&](const char *name)
+		-> std::optional<qint64> {
+		const auto value = params.value(QLatin1String(name));
+		if (value.isUndefined()) return qint64(0);
+		if (!value.isString()) return std::nullopt;
+		bool valid = false;
+		const auto result = value.toString().toLongLong(&valid);
+		if (!valid || result < 0) return std::nullopt;
+		return result;
+	};
 	if (method == QStringLiteral("messages.setTyping")) {
 		const auto peer = params.value(QStringLiteral("peer")).toObject();
 		const auto peerId = SafeJsonInteger(peer.value(QStringLiteral("id")));
@@ -6820,6 +6868,44 @@ void ApplyRpcRequestEffect(Worker *worker, const QJsonObject &effect) {
 			complete({}, QStringLiteral("SEND_MESSAGE_FLAGS_INVALID"));
 			return;
 		}
+		auto sendAs = MTP_inputPeerEmpty();
+		const auto sendAsValue = params.value(QStringLiteral("send_as"));
+		if (!sendAsValue.isUndefined()) {
+			const auto parsed = parseSendPeer(sendAsValue.toObject());
+			if (!sendAsValue.isObject() || !parsed) {
+				complete({}, QStringLiteral("SEND_MESSAGE_SEND_AS_INVALID"));
+				return;
+			}
+			sendAs = *parsed;
+			sendFlags |= SendFlag::f_send_as;
+		}
+		const auto quickReply = parseQuickReplyShortcut(
+			params.value(QStringLiteral("quick_reply_shortcut")));
+		const auto effectId = parseSendLong("effect");
+		const auto paidStars = parseSendLong("allow_paid_stars");
+		const auto scheduleDateValue = params.value(QStringLiteral("schedule_date"));
+		const auto scheduleRepeatValue = params.value(QStringLiteral("schedule_repeat_period"));
+		const auto scheduleDate = scheduleDateValue.isUndefined()
+			? std::optional<qint64>(0) : SafeJsonInteger(scheduleDateValue);
+		const auto scheduleRepeat = scheduleRepeatValue.isUndefined()
+			? std::optional<qint64>(0) : SafeJsonInteger(scheduleRepeatValue);
+		if (!quickReply || !effectId || !paidStars) {
+			complete({}, QStringLiteral("SEND_MESSAGE_OPTIONAL_FIELDS_INVALID"));
+			return;
+		}
+		if (!scheduleDate || !scheduleRepeat || *scheduleDate < 0
+			|| *scheduleDate > INT_MAX || *scheduleRepeat < 0
+			|| *scheduleRepeat > INT_MAX || (*scheduleRepeat && !*scheduleDate)) {
+			complete({}, QStringLiteral("SEND_MESSAGE_SCHEDULE_INVALID"));
+			return;
+		}
+		if (*scheduleDate) sendFlags |= SendFlag::f_schedule_date;
+		if (*scheduleRepeat) sendFlags |= SendFlag::f_schedule_repeat_period;
+		if (!params.value(QStringLiteral("quick_reply_shortcut")).isUndefined()) {
+			sendFlags |= SendFlag::f_quick_reply_shortcut;
+		}
+		if (*effectId) sendFlags |= SendFlag::f_effect;
+		if (*paidStars) sendFlags |= SendFlag::f_allow_paid_stars;
 		auto textWithTags = TextWithTags();
 		textWithTags.text = message.toString();
 		const auto entityValues = params.value(QStringLiteral("entities"));
@@ -7041,8 +7127,8 @@ void ApplyRpcRequestEffect(Worker *worker, const QJsonObject &effect) {
 			MTP_long(randomId),
 			*replyMarkup,
 			entities,
-			MTP_int(0), MTP_int(0), MTP_inputPeerEmpty(),
-			MTPInputQuickReplyShortcut(), MTP_long(0), MTP_long(0),
+			MTP_int(int(*scheduleDate)), MTP_int(int(*scheduleRepeat)), sendAs,
+			*quickReply, MTP_long(*effectId), MTP_long(*paidStars),
 			MTPSuggestedPost(), richMessage
 		)).done([complete, session](const MTPUpdates &result) {
 			session->api().applyUpdates(result);
@@ -7484,6 +7570,30 @@ void ApplyRpcRequestEffect(Worker *worker, const QJsonObject &effect) {
 			complete({}, QStringLiteral("SEND_MEDIA_FLAGS_INVALID"));
 			return;
 		}
+		auto sendAs = MTP_inputPeerEmpty();
+		const auto sendAsValue = params.value(QStringLiteral("send_as"));
+		if (!sendAsValue.isUndefined()) {
+			const auto parsed = parseSendPeer(sendAsValue.toObject());
+			if (!sendAsValue.isObject() || !parsed) {
+				complete({}, QStringLiteral("SEND_MEDIA_SEND_AS_INVALID"));
+				return;
+			}
+			sendAs = *parsed;
+			sendFlags |= MediaFlag::f_send_as;
+		}
+		const auto quickReply = parseQuickReplyShortcut(
+			params.value(QStringLiteral("quick_reply_shortcut")));
+		const auto effectId = parseSendLong("effect");
+		const auto paidStars = parseSendLong("allow_paid_stars");
+		if (!quickReply || !effectId || !paidStars) {
+			complete({}, QStringLiteral("SEND_MEDIA_OPTIONAL_FIELDS_INVALID"));
+			return;
+		}
+		if (!params.value(QStringLiteral("quick_reply_shortcut")).isUndefined()) {
+			sendFlags |= MediaFlag::f_quick_reply_shortcut;
+		}
+		if (*effectId) sendFlags |= MediaFlag::f_effect;
+		if (*paidStars) sendFlags |= MediaFlag::f_allow_paid_stars;
 		if (!replyValue.isUndefined()) {
 			auto replyFlags = MTPDinputReplyToMessage::Flags();
 			if (*topId) replyFlags |= MTPDinputReplyToMessage::Flag::f_top_msg_id;
@@ -7569,8 +7679,8 @@ void ApplyRpcRequestEffect(Worker *worker, const QJsonObject &effect) {
 				MTP_flags(sendFlags), *peer, replyTo, *media,
 				MTP_string(message.toString()), MTP_long(randomId), *replyMarkup,
 				*entities, MTP_int(int(scheduleDate.value_or(0))),
-				MTP_int(int(scheduleRepeat.value_or(0))), MTP_inputPeerEmpty(),
-				MTPInputQuickReplyShortcut(), MTPlong(), MTPlong(), MTPSuggestedPost()
+				MTP_int(int(scheduleRepeat.value_or(0))), sendAs,
+				*quickReply, MTP_long(*effectId), MTP_long(*paidStars), MTPSuggestedPost()
 			)).done(encodeResult).fail([complete](const MTP::Error &error) {
 				complete({}, error.type());
 			}).send();
@@ -7627,13 +7737,45 @@ void ApplyRpcRequestEffect(Worker *worker, const QJsonObject &effect) {
 				complete({}, QStringLiteral("MULTI_MEDIA_FLAGS_INVALID"));
 				return;
 			}
+			auto sendAs = MTP_inputPeerEmpty();
+			const auto sendAsValue = params.value(QStringLiteral("send_as"));
+			if (!sendAsValue.isUndefined()) {
+				const auto parsed = parseSendPeer(sendAsValue.toObject());
+				if (!sendAsValue.isObject() || !parsed) {
+					complete({}, QStringLiteral("MULTI_MEDIA_SEND_AS_INVALID"));
+					return;
+				}
+				sendAs = *parsed;
+				flags |= MultiMediaFlag::f_send_as;
+			}
+			const auto quickReply = parseQuickReplyShortcut(
+				params.value(QStringLiteral("quick_reply_shortcut")));
+			const auto effectId = parseSendLong("effect");
+			const auto paidStars = parseSendLong("allow_paid_stars");
+			const auto scheduleDateValue = params.value(QStringLiteral("schedule_date"));
+			const auto scheduleDate = scheduleDateValue.isUndefined()
+				? std::optional<qint64>(0) : SafeJsonInteger(scheduleDateValue);
+			if (!quickReply || !effectId || !paidStars) {
+				complete({}, QStringLiteral("MULTI_MEDIA_OPTIONAL_FIELDS_INVALID"));
+				return;
+			}
+			if (!scheduleDate || *scheduleDate < 0 || *scheduleDate > INT_MAX) {
+				complete({}, QStringLiteral("MULTI_MEDIA_SCHEDULE_INVALID"));
+				return;
+			}
+			if (*scheduleDate) flags |= MultiMediaFlag::f_schedule_date;
+			if (!params.value(QStringLiteral("quick_reply_shortcut")).isUndefined()) {
+				flags |= MultiMediaFlag::f_quick_reply_shortcut;
+			}
+			if (*effectId) flags |= MultiMediaFlag::f_effect;
+			if (*paidStars) flags |= MultiMediaFlag::f_allow_paid_stars;
 			if (!replyValue.isUndefined()) {
 				flags |= MTPmessages_sendMultiMedia::Flag::f_reply_to;
 			}
 			session->api().request(MTPmessages_SendMultiMedia(
 				MTP_flags(flags), *peer, replyTo,
-				MTP_vector(std::move(items)), MTPint(), MTP_inputPeerEmpty(),
-				MTPInputQuickReplyShortcut(), MTPlong(), MTPlong()
+				MTP_vector(std::move(items)), MTP_int(int(*scheduleDate)), sendAs,
+				*quickReply, MTP_long(*effectId), MTP_long(*paidStars)
 			)).done(encodeResult).fail([complete](const MTP::Error &error) {
 				complete({}, error.type());
 			}).send();

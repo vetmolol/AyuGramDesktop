@@ -59,6 +59,11 @@ Telegram TL schema. There is therefore no finite total from which to calculate
 an overall “remaining methods” count. The 24 compatibility surfaces above are
 the finite progress measure; the named request handlers are tracked separately.
 
+For `messages.sendMessage`, `messages.sendMedia`, and
+`messages.sendMultiMedia`, the bridge also preserves `send_as`, both
+`InputQuickReplyShortcut` constructors, message effect IDs, paid-star limits,
+and the schedule fields supported by each request's TL schema.
+
 | Surface | Desktop status | Evidence / remaining work |
 | --- | --- | --- |
 | `.plugin` Python metadata and import inventory | Implemented | Static AST inspection; two public sample files parse successfully. Known Android-only module imports and literal `find_class`/`jclass`/`java_class` targets are recorded as compatibility warnings, persisted for installed plugins, shown in the manager list, and surfaced during manual and catalog installation. `__sdk_version__` is checked against the host bridge level (1.4.6.5); plugins requiring a newer or invalid SDK constraint are reported at inspection and rejected before code execution. `__app_version__` syntax is checked, but AyuGram Desktop has no exteraGram Android app-version identity, so valid app-version constraints are surfaced as unverifiable warnings and not used as a gate. This is a conservative static scan, not proof that all runtime dependencies were found. |

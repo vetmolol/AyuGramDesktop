@@ -3870,6 +3870,12 @@ class _SendMessage(TLRequest):
 		self.update_stickersets_order = False
 		self.invert_media = False
 		self.allow_paid_floodskip = False
+		self.send_as = None
+		self.quick_reply_shortcut = None
+		self.effect = 0
+		self.allow_paid_stars = 0
+		self.schedule_date = 0
+		self.schedule_repeat_period = 0
 
 
 class _InputPhoto:
@@ -4018,6 +4024,19 @@ class _InputMediaStakeDice:
 		self.client_seed = b""
 
 
+class _InputQuickReplyShortcut:
+	def __init__(self):
+		self.kind = "name"
+		self.shortcut = ""
+		self.shortcut_id = 0
+
+
+class _InputQuickReplyShortcutId(_InputQuickReplyShortcut):
+	def __init__(self):
+		super().__init__()
+		self.kind = "id"
+
+
 class _InputSingleMedia:
 	def __init__(self):
 		self.media = None
@@ -4050,6 +4069,10 @@ class _SendMedia(TLRequest):
 		self.update_stickersets_order = False
 		self.invert_media = False
 		self.allow_paid_floodskip = False
+		self.send_as = None
+		self.quick_reply_shortcut = None
+		self.effect = 0
+		self.allow_paid_stars = 0
 
 
 class _SendMultiMedia(TLRequest):
@@ -4068,6 +4091,11 @@ class _SendMultiMedia(TLRequest):
 		self.update_stickersets_order = False
 		self.invert_media = False
 		self.allow_paid_floodskip = False
+		self.send_as = None
+		self.quick_reply_shortcut = None
+		self.effect = 0
+		self.allow_paid_stars = 0
+		self.schedule_date = 0
 
 
 class _MessageEntity:
@@ -15234,6 +15262,8 @@ def install_modules():
 		TL_textWithEntities=_TextWithEntities,
 		TL_messages_sendMedia=_SendMedia,
 		TL_messages_sendMultiMedia=_SendMultiMedia,
+		TL_inputQuickReplyShortcut=_InputQuickReplyShortcut,
+		TL_inputQuickReplyShortcutId=_InputQuickReplyShortcutId,
 		TL_inputPhoto=_InputPhoto,
 		TL_inputDocument=_InputDocument,
 		TL_inputMediaPhoto=_InputMediaPhoto,

@@ -112,6 +112,78 @@ class ClientUtilsTests(unittest.TestCase):
             "noforwards": True, "update_stickersets_order": True,
             "invert_media": True, "allow_paid_floodskip": True})
 
+    def test_send_requests_preserve_send_as_quick_reply_and_paid_fields(self):
+        from android_telegram import install_modules
+        from client_utils import send_request
+        from unittest.mock import patch
+        install_modules()
+        from org.telegram.tgnet import TLRPC
+
+        requests = []
+        message = TLRPC.TL_messages_sendMessage()
+        message.peer = TLRPC.TL_inputPeerUser(55, 987654)
+        message.message = "message"
+        message.random_id = 123
+        message.send_as = TLRPC.TL_inputPeerChannel(66, -1234)
+        message.quick_reply_shortcut = TLRPC.TL_inputQuickReplyShortcutId()
+        message.quick_reply_shortcut.shortcut_id = 8
+        message.effect = 777
+        message.allow_paid_stars = 99
+        message.schedule_date = 1700000000
+        message.schedule_repeat_period = 3600
+        requests.append(message)
+
+        media = TLRPC.TL_messages_sendMedia()
+        media.peer = TLRPC.TL_inputPeerUser(55, 987654)
+        media.media = TLRPC.TL_inputMediaDocument()
+        media.media.id = TLRPC.TL_inputDocument()
+        media.media.id.id = 333
+        media.media.id.access_hash = -44
+        media.media.id.file_reference = b"ref"
+        media.message = "media"
+        media.random_id = 124
+        media.send_as = TLRPC.TL_inputPeerChannel(66, -1234)
+        media.quick_reply_shortcut = TLRPC.TL_inputQuickReplyShortcut()
+        media.quick_reply_shortcut.shortcut = "saved"
+        media.effect = 778
+        media.allow_paid_stars = 100
+        media.schedule_date = 1700000001
+        media.schedule_repeat_period = 1800
+        requests.append(media)
+
+        album = TLRPC.TL_messages_sendMultiMedia()
+        album.peer = TLRPC.TL_inputPeerUser(55, 987654)
+        item = TLRPC.TL_inputSingleMedia()
+        item.media = media.media
+        item.random_id = 125
+        album.multi_media.add(item)
+        album.send_as = TLRPC.TL_inputPeerChannel(66, -1234)
+        album.quick_reply_shortcut = TLRPC.TL_inputQuickReplyShortcutId()
+        album.quick_reply_shortcut.shortcut_id = 9
+        album.effect = 779
+        album.allow_paid_stars = 101
+        album.schedule_date = 1700000002
+        requests.append(album)
+
+        with patch("plugin_settings._plugin", return_value=None):
+            for account, request in enumerate(requests):
+                with collect_effects() as effects:
+                    send_request(request, lambda _response, _error: None,
+                        account=account)
+                params = effects[0]["params"]
+                self.assertEqual(params["send_as"], {
+                    "kind": "channel", "id": 66, "access_hash": "-1234"})
+                self.assertEqual(params["effect"], str(777 + account))
+                self.assertEqual(params["allow_paid_stars"], str(99 + account))
+                expected_shortcut = ({"kind": "id", "shortcut_id": 8}
+                    if account == 0 else {"kind": "name", "shortcut": "saved"}
+                    if account == 1 else {"kind": "id", "shortcut_id": 9})
+                self.assertEqual(params["quick_reply_shortcut"], expected_shortcut)
+                self.assertEqual(params["schedule_date"], 1700000000 + account)
+                if account < 2:
+                    self.assertEqual(params["schedule_repeat_period"],
+                        3600 if account == 0 else 1800)
+
     def test_send_message_request_serializes_rich_html_payload(self):
         from android_telegram import install_modules
         from client_utils import send_request
