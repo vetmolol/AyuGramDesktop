@@ -17,6 +17,7 @@ import tempfile
 import threading
 import types
 import uuid
+import xml.etree.ElementTree as ET
 from dataclasses import dataclass
 from pathlib import Path
 from contextlib import contextmanager
@@ -106,6 +107,48 @@ def _materialize_plugin_runtime_assets(project_root, plugin_id):
 	except BaseException:
 		shutil.rmtree(staging, ignore_errors=True)
 		raise
+
+
+def _read_plugin_string_arrays(project_root):
+	"""Read Android string arrays shipped with an Elyx project."""
+	if project_root is None:
+		return {}
+	project_root = Path(project_root)
+	strings = {}
+	arrays = {}
+	resource_roots = (project_root / "res", project_root / "src" / "main" / "res")
+	for resource_root in resource_roots:
+		values_dir = resource_root / "values"
+		if not values_dir.is_dir():
+			continue
+		parsed = []
+		for path in sorted(values_dir.glob("*.xml"), key=lambda item: item.name.casefold()):
+			try:
+				parsed.append((path, ET.parse(path).getroot()))
+			except (ET.ParseError, OSError) as error:
+				raise ValueError(f"Invalid Android values resource {path.name}: {error}") from error
+		for _path, root in parsed:
+			for entry in root:
+				name = entry.attrib.get("name")
+				if not name:
+					continue
+				if entry.tag == "string":
+					strings[name] = "".join(entry.itertext())
+		for _path, root in parsed:
+			for entry in root:
+				name = entry.attrib.get("name")
+				if not name or entry.tag not in ("string-array", "array"):
+					continue
+				items = []
+				for item in entry.findall("item"):
+					value = "".join(item.itertext())
+					if value.startswith("@string/"):
+						value = strings.get(value[8:], value)
+					if not isinstance(value, str):
+						value = str(value)
+					items.append(value)
+				arrays[name] = tuple(items)
+	return arrays
 
 
 class _DesktopNativeFunction:
@@ -1661,6 +1704,7 @@ class PluginRuntime:
         self._plugin_local_modules = {}
         self._plugin_wheel_dirs = {}
         self._plugin_aliases = {}
+        self._plugin_string_arrays = {}
         self._pill_instances = {}
         # Install the lazy native guard as soon as the runtime exists. Elyx
         # modules can be imported by settings discovery before the first
@@ -1676,6 +1720,14 @@ class PluginRuntime:
         from client_utils import set_default_account
         self._selected_account = set_default_account(account)
         return self._selected_account
+
+    def get_plugin_string_array(self, plugin_id, resource_name):
+        arrays = self._plugin_string_arrays.get(str(plugin_id), {})
+        values = arrays.get(str(resource_name))
+        if values is None:
+            raise ValueError(
+                f"No desktop string-array mapping for {plugin_id!r}.R.array.{resource_name}")
+        return list(values)
 
     def set_account_context(self, account, context):
         from client_utils import set_account_context
@@ -1821,6 +1873,8 @@ class PluginRuntime:
         plugin_directory = str(
             project_root if Path(path).is_dir() else plugin_root)
         try:
+            self._plugin_string_arrays[plugin_id] = _read_plugin_string_arrays(
+                project_root)
             if project_root is not None:
                 _materialize_plugin_runtime_assets(project_root, plugin_id)
             native_restore = _install_native_fallbacks()
@@ -1897,6 +1951,7 @@ class PluginRuntime:
                     plugin.logger.exception("Plugin failed during app START event")
             return inspection
         except BaseException:
+            self._plugin_string_arrays.pop(plugin_id, None)
             if native_restore is not None:
                 native_restore()
             from extera_utils.lifecycle import stop
@@ -2028,6 +2083,7 @@ class PluginRuntime:
                 except Exception:
                     plugin.logger.exception("Failed to clear Elyx environment cache")
             extraction = self._extracts.pop(plugin_id, None)
+            self._plugin_string_arrays.pop(plugin_id, None)
             if extraction is not None:
                 shutil.rmtree(extraction, ignore_errors=True)
             self._plugin_wheel_dirs.pop(plugin_id, None)
