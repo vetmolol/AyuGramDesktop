@@ -44,6 +44,13 @@ installed client.
 
 Status below is tied to current source evidence, not metadata inspection alone.
 
+The table tracks 24 top-level compatibility surfaces: 4 are implemented within
+their stated scope, 18 are partial, 1 is partially connected, and 1 is
+unsupported. These are grouped surfaces, not individual SDK methods. The pinned
+SDK import audit separately resolves 129 Android, Java, Xposed, Telegram, and
+Chaquopy references with no missing exports; successful imports do not prove
+that every method has complete runtime behavior.
+
 | Surface | Desktop status | Evidence / remaining work |
 | --- | --- | --- |
 | `.plugin` Python metadata and import inventory | Implemented | Static AST inspection; two public sample files parse successfully. Known Android-only module imports and literal `find_class`/`jclass`/`java_class` targets are recorded as compatibility warnings, persisted for installed plugins, shown in the manager list, and surfaced during manual and catalog installation. `__sdk_version__` is checked against the host bridge level (1.4.6.5); plugins requiring a newer or invalid SDK constraint are reported at inspection and rejected before code execution. `__app_version__` syntax is checked, but AyuGram Desktop has no exteraGram Android app-version identity, so valid app-version constraints are surfaced as unverifiable warnings and not used as a gate. This is a conservative static scan, not proof that all runtime dependencies were found. |
