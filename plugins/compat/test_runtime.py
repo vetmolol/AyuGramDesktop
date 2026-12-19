@@ -163,6 +163,22 @@ class RuntimeTests(unittest.TestCase):
         self.assertGreaterEqual(value, 0)
         self.assertLess(value, 1 << 64)
 
+    def test_packit_search_fallback_builds_and_scores_index(self):
+        import ctypes
+        import json
+        from runtime import _DesktopPackitSearch
+
+        lib = _DesktopPackitSearch()
+        handle = lib.search_build_index(json.dumps([
+            {"id": "alpha", "name": "Alpha Plugin", "description": "demo"}
+        ]).encode())
+        self.assertGreaterEqual(handle, 0)
+        pointer = lib.search_score(handle, b"alpha", b"alp", 0, 0)
+        self.assertIsNotNone(pointer)
+        self.assertEqual(json.loads(ctypes.string_at(pointer)), [1, 1, 0.0])
+        lib.search_free_str(pointer)
+        lib.search_free_index(handle)
+
     @unittest.skipUnless(os.environ.get("AYUGRAM_REAL_CUTE_PLUGIN"),
         "Set AYUGRAM_REAL_CUTE_PLUGIN to the real CuteMessages plugin source")
     def test_real_exteragram_cute_messages_plugin_loads_and_transforms_text(self):

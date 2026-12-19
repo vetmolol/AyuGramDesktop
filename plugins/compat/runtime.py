@@ -625,6 +625,84 @@ class _DesktopBitHash:
 		return int.from_bytes(hashlib.blake2b(data, digest_size=8).digest(), "little")
 
 
+class _DesktopPackitSearch:
+	"""Small JSON-backed implementation of PackIt's search C ABI."""
+
+	def __init__(self):
+		self._indexes = {}
+		self._strings = {}
+		self._next = 1
+		for name, function in {
+			"search_build_index": self._build,
+			"search_score": self._score,
+			"search_free_index": self._free_index,
+			"search_free_str": self._free_string,
+		}.items():
+			setattr(self, name, _DesktopNativeFunction(function))
+
+	@staticmethod
+	def _text(value):
+		if isinstance(value, bytes):
+			return value.decode("utf-8", "replace")
+		return str(value or "")
+
+	def _build(self, raw):
+		import json
+		try:
+			items = json.loads(self._text(raw))
+			if not isinstance(items, list):
+				return -1
+		except (TypeError, ValueError):
+			return -1
+		handle = self._next
+		self._next += 1
+		self._indexes[handle] = items
+		return handle
+
+	def _score(self, handle, plugin_id, query, _is_russian, fuzzy):
+		import json
+		items = self._indexes.get(int(handle), ())
+		pid = self._text(plugin_id).casefold()
+		needle = self._text(query).casefold().strip()
+		plugin = next((item for item in items
+			if str(item.get("id", "")).casefold() == pid and isinstance(item, dict)), {})
+		fields = [(1, str(plugin.get("name", ""))), (2, str(plugin.get("description", ""))),
+			(3, str(plugin.get("id", ""))), (5, str(plugin.get("author", "")))]
+		for rank, value in fields:
+			value = value.casefold()
+			if needle and value == needle:
+				result = (rank, 0, 0.0)
+				break
+			if needle and value.startswith(needle):
+				result = (rank, 1, 0.0)
+				break
+			if needle and needle in value:
+				result = (rank, 2, 0.0)
+				break
+		else:
+			result = (6, 0, 0.0)
+		if bool(fuzzy) and result[0] == 6 and needle:
+			for rank, value in fields:
+				if any(abs(len(word) - len(needle)) <= 1 and word[:1] == needle[:1]
+					for word in value.casefold().split()):
+					result = (rank, 5, 0.0)
+					break
+				if result[0] != 6:
+					break
+		text = json.dumps(result, separators=(",", ":")).encode()
+		buffer = ctypes.create_string_buffer(text)
+		address = ctypes.addressof(buffer)
+		self._strings[address] = buffer
+		return ctypes.c_void_p(address)
+
+	def _free_index(self, handle):
+		self._indexes.pop(int(handle), None)
+
+	def _free_string(self, pointer):
+		address = ctypes.cast(pointer, ctypes.c_void_p).value
+		self._strings.pop(address, None)
+
+
 def _install_native_fallbacks():
 	"""Temporarily route PackIt's ARM packdb loader to the Desktop ABI."""
 	if os.name != "nt":
@@ -641,6 +719,8 @@ def _install_native_fallbacks():
 			return _DesktopPackitLight()
 		if str(name).casefold().endswith("libbithash.so"):
 			return _DesktopBitHash()
+		if str(name).casefold().endswith("libsearch.so"):
+			return _DesktopPackitSearch()
 		return original(name, *args, **kwargs)
 	ctypes.CDLL = load
 	return lambda: setattr(ctypes, "CDLL", original)
@@ -657,6 +737,7 @@ def _retain_packit_db_fallback(module_names):
 		module.loadExport = lambda: _DesktopPackitExport()
 		module.loadPackLight = lambda: _DesktopPackitLight()
 		module.loadBitHash = lambda: _DesktopBitHash()
+		module.loadSearch = lambda: _DesktopPackitSearch()
 
 
 class _PillViewObserver:
