@@ -6,6 +6,7 @@ import tempfile
 import contextvars
 import shutil
 import subprocess
+import zipfile
 from threading import Event
 from types import SimpleNamespace
 import urllib.error
@@ -30,6 +31,21 @@ class AndroidUtilsTests(unittest.TestCase):
         self.assertFalse(ExteraConfig.pluginsDevMode)
         self.assertFalse(ExteraConfig.pluginsSafeMode)
         self.assertEqual(ExteraConfig.getAvatarCorners(23), 23)
+
+    def test_icon_manager_installs_and_lists_icons_archive_metadata(self):
+        from android_telegram import install_modules
+        install_modules()
+        from com.exteragram.messenger.icons import IconManager
+        archive = Path(tempfile.mkdtemp()) / "PuffyPack.icons"
+        with zipfile.ZipFile(archive, "w") as output:
+            output.writestr("metadata.json", json.dumps({
+                "schemaVersion": 1, "packName": "Puffy Pack",
+                "packId": "puffy", "version": "1.0", "icons": {}}))
+        installed = IconManager.INSTANCE.handleIconPack(None, archive)
+        self.assertEqual(installed["id"], "puffy")
+        self.assertEqual(IconManager.INSTANCE.getActivePack()["metadata"]["packName"],
+            "Puffy Pack")
+        self.assertEqual(len(IconManager.INSTANCE.getInstalledPacks()), 1)
 
     def test_android_view_post_and_remove_callbacks_use_desktop_ui_queue(self):
         from android_views import View

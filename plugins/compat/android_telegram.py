@@ -27,6 +27,7 @@ import zlib
 import struct
 import uuid
 import platform
+from copy import deepcopy
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -2656,6 +2657,60 @@ class _DesktopExteraConfig:
 
 
 _DESKTOP_EXTERA_CONFIG = _DesktopExteraConfig()
+
+
+class _DesktopIconManager:
+	"""Portable .icons archive installer used by ExteraGram plugins."""
+
+	INSTANCE = None
+	_MAX_ARCHIVE_BYTES = 64 * 1024 * 1024
+	_MAX_ENTRIES = 4096
+
+	def __init__(self):
+		self._packs = {}
+		self._active = None
+
+	@staticmethod
+	def _metadata(path):
+		from zipfile import ZipFile
+		with ZipFile(path) as archive:
+			info = archive.infolist()
+			if len(info) > _DesktopIconManager._MAX_ENTRIES:
+				raise ValueError("icon pack contains too many files")
+			if sum(max(0, item.file_size) for item in info) > _DesktopIconManager._MAX_ARCHIVE_BYTES:
+				raise ValueError("icon pack exceeds the Desktop size limit")
+			try:
+				raw = archive.read("metadata.json")
+			except KeyError as error:
+				raise ValueError("icon pack metadata.json is missing") from error
+			metadata = json.loads(raw.decode("utf-8"))
+			if not isinstance(metadata, dict):
+				raise ValueError("icon pack metadata must be an object")
+			return metadata
+
+	def handleIconPack(self, _fragment, path):
+		path = Path(str(path)).resolve()
+		metadata = self._metadata(path)
+		pack_id = str(metadata.get("packId") or metadata.get("packName") or path.stem)
+		if not pack_id or any(char in pack_id for char in "\\/\0"):
+			raise ValueError("icon pack has an invalid id")
+		self._packs[pack_id] = {
+			"id": pack_id,
+			"path": str(path),
+			"metadata": deepcopy(metadata),
+		}
+		self._active = pack_id
+		return deepcopy(self._packs[pack_id])
+
+	def getInstalledPacks(self):
+		return deepcopy(list(self._packs.values()))
+
+	def getActivePack(self):
+		return deepcopy(self._packs.get(self._active))
+
+
+_DESKTOP_ICON_MANAGER = _DesktopIconManager()
+_DesktopIconManager.INSTANCE = _DESKTOP_ICON_MANAGER
 
 
 class _DesktopSecretChatHelper:
@@ -16750,6 +16805,12 @@ def install_modules():
 	exteragram.hook = exteragram_hook
 	exteragram.messenger = exteragram_messenger
 	exteragram_messenger.plugins = exteragram_plugins
+	exteragram_icons = package("com.exteragram.messenger.icons")
+	exteragram_icons_ui = package("com.exteragram.messenger.icons.ui")
+	exteragram_messenger.icons = exteragram_icons
+	exteragram_icons.ui = exteragram_icons_ui
+	exteragram_icons.IconManager = _DesktopIconManager
+	exteragram_icons_ui.IconPacksActivity = _DesktopUniversalFragment
 	exteragram_plugins.hooks = exteragram_plugins_hooks
 	exteragram_plugins.pip = exteragram_plugins_pip
 	exteragram_plugins.utils = exteragram_plugins_utils
