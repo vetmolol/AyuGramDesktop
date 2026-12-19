@@ -2500,6 +2500,16 @@ def send_request(request, fn, *, account=None):
 					or len(short_name) > 64):
 				raise ValueError("messages.getStickerSet short_name is invalid")
 			input_set = {"kind": "short_name", "short_name": short_name}
+		elif kind == "dice":
+			emoticon = getattr(sticker_set, "emoticon", None)
+			if not isinstance(emoticon, str) or not emoticon:
+				raise ValueError("messages.getStickerSet dice emoticon is invalid")
+			input_set = {"kind": "dice", "emoticon": emoticon}
+		elif kind in {"empty", "animated_emoji", "animated_emoji_animations",
+				"premium_gifts", "emoji_generic_animations",
+				"emoji_default_statuses", "emoji_default_topic_icons",
+				"emoji_channel_default_statuses", "ton_gifts"}:
+			input_set = {"kind": kind}
 		else:
 			raise ValueError("messages.getStickerSet InputStickerSet is unsupported")
 		hash_value = getattr(request, "hash", None)

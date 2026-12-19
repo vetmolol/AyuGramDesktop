@@ -3349,6 +3349,49 @@ class _InputStickerSetShortName:
 		self.short_name = short_name
 
 
+class _InputStickerSetEmpty:
+	kind = "empty"
+
+
+class _InputStickerSetAnimatedEmoji:
+	kind = "animated_emoji"
+
+
+class _InputStickerSetDice:
+	kind = "dice"
+
+	def __init__(self, emoticon=""):
+		self.emoticon = emoticon
+
+
+class _InputStickerSetAnimatedEmojiAnimations:
+	kind = "animated_emoji_animations"
+
+
+class _InputStickerSetPremiumGifts:
+	kind = "premium_gifts"
+
+
+class _InputStickerSetEmojiGenericAnimations:
+	kind = "emoji_generic_animations"
+
+
+class _InputStickerSetEmojiDefaultStatuses:
+	kind = "emoji_default_statuses"
+
+
+class _InputStickerSetEmojiDefaultTopicIcons:
+	kind = "emoji_default_topic_icons"
+
+
+class _InputStickerSetEmojiChannelDefaultStatuses:
+	kind = "emoji_channel_default_statuses"
+
+
+class _InputStickerSetTonGifts:
+	kind = "ton_gifts"
+
+
 class _SendReaction(TLRequest):
 	method = "messages.sendReaction"
 
@@ -14981,6 +15024,16 @@ def install_modules():
 		TL_messages_getStickerSet=_GetStickerSet,
 		TL_inputStickerSetID=_InputStickerSetID,
 		TL_inputStickerSetShortName=_InputStickerSetShortName,
+		TL_inputStickerSetEmpty=_InputStickerSetEmpty,
+		TL_inputStickerSetAnimatedEmoji=_InputStickerSetAnimatedEmoji,
+		TL_inputStickerSetDice=_InputStickerSetDice,
+		TL_inputStickerSetAnimatedEmojiAnimations=_InputStickerSetAnimatedEmojiAnimations,
+		TL_inputStickerSetPremiumGifts=_InputStickerSetPremiumGifts,
+		TL_inputStickerSetEmojiGenericAnimations=_InputStickerSetEmojiGenericAnimations,
+		TL_inputStickerSetEmojiDefaultStatuses=_InputStickerSetEmojiDefaultStatuses,
+		TL_inputStickerSetEmojiDefaultTopicIcons=_InputStickerSetEmojiDefaultTopicIcons,
+		TL_inputStickerSetEmojiChannelDefaultStatuses=_InputStickerSetEmojiChannelDefaultStatuses,
+		TL_inputStickerSetTonGifts=_InputStickerSetTonGifts,
 		TL_messages_sendReaction=_SendReaction,
 		TL_messages_sendPaidReaction=_SendPaidReaction,
 		TL_paidReactionPrivacyDefault=_PaidReactionPrivacyDefault,

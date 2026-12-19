@@ -5287,6 +5287,31 @@ void ApplyRpcRequestEffect(Worker *worker, const QJsonObject &effect) {
 			}
 			inputSet = MTP_inputStickerSetShortName(
 				MTP_string(shortName.toString()));
+		} else if (kind == QStringLiteral("empty")) {
+			inputSet = MTP_inputStickerSetEmpty();
+		} else if (kind == QStringLiteral("animated_emoji")) {
+			inputSet = MTP_inputStickerSetAnimatedEmoji();
+		} else if (kind == QStringLiteral("dice")) {
+			const auto emoticon = stickerSet.value(QStringLiteral("emoticon"));
+			if (!emoticon.isString() || emoticon.toString().isEmpty()) {
+				complete({}, QStringLiteral("STICKER_SET_DICE_INVALID"));
+				return;
+			}
+			inputSet = MTP_inputStickerSetDice(MTP_string(emoticon.toString()));
+		} else if (kind == QStringLiteral("animated_emoji_animations")) {
+			inputSet = MTP_inputStickerSetAnimatedEmojiAnimations();
+		} else if (kind == QStringLiteral("premium_gifts")) {
+			inputSet = MTP_inputStickerSetPremiumGifts();
+		} else if (kind == QStringLiteral("emoji_generic_animations")) {
+			inputSet = MTP_inputStickerSetEmojiGenericAnimations();
+		} else if (kind == QStringLiteral("emoji_default_statuses")) {
+			inputSet = MTP_inputStickerSetEmojiDefaultStatuses();
+		} else if (kind == QStringLiteral("emoji_default_topic_icons")) {
+			inputSet = MTP_inputStickerSetEmojiDefaultTopicIcons();
+		} else if (kind == QStringLiteral("emoji_channel_default_statuses")) {
+			inputSet = MTP_inputStickerSetEmojiChannelDefaultStatuses();
+		} else if (kind == QStringLiteral("ton_gifts")) {
+			inputSet = MTP_inputStickerSetTonGifts();
 		} else {
 			complete({}, QStringLiteral("STICKER_SET_KIND_INVALID"));
 			return;

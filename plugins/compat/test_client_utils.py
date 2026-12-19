@@ -1119,6 +1119,34 @@ class ClientUtilsTests(unittest.TestCase):
         self.assertEqual(effects[0]["params"]["stickerset"], {
             "kind": "short_name", "short_name": "animated_emoji"})
 
+        special_sets = [
+            (TLRPC.TL_inputStickerSetEmpty(), {"kind": "empty"}),
+            (TLRPC.TL_inputStickerSetAnimatedEmoji(),
+                {"kind": "animated_emoji"}),
+            (TLRPC.TL_inputStickerSetDice("🎲"),
+                {"kind": "dice", "emoticon": "🎲"}),
+            (TLRPC.TL_inputStickerSetAnimatedEmojiAnimations(),
+                {"kind": "animated_emoji_animations"}),
+            (TLRPC.TL_inputStickerSetPremiumGifts(),
+                {"kind": "premium_gifts"}),
+            (TLRPC.TL_inputStickerSetEmojiGenericAnimations(),
+                {"kind": "emoji_generic_animations"}),
+            (TLRPC.TL_inputStickerSetEmojiDefaultStatuses(),
+                {"kind": "emoji_default_statuses"}),
+            (TLRPC.TL_inputStickerSetEmojiDefaultTopicIcons(),
+                {"kind": "emoji_default_topic_icons"}),
+            (TLRPC.TL_inputStickerSetEmojiChannelDefaultStatuses(),
+                {"kind": "emoji_channel_default_statuses"}),
+            (TLRPC.TL_inputStickerSetTonGifts(), {"kind": "ton_gifts"}),
+        ]
+        for sticker_set, expected in special_sets:
+            request.stickerset = sticker_set
+            with patch("plugin_settings._plugin", return_value=None):
+                with collect_effects() as effects:
+                    send_request(request,
+                        lambda _response, _error: None, account=3)
+            self.assertEqual(effects[0]["params"]["stickerset"], expected)
+
     def test_unread_mention_requests_serialize_peer_and_topic_fields(self):
         from android_telegram import install_modules
         from client_utils import send_request
