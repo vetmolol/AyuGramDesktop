@@ -5983,11 +5983,21 @@ class _DesktopPackageManager:
 	PERMISSION_DENIED = -1
 	GET_PERMISSIONS = 0x00001000
 	GET_ACTIVITIES = 0x00000001
+	class NameNotFoundException(LookupError):
+		pass
+	_SUPPORTED_PACKAGES = frozenset({"org.telegram.messenger"})
 	@staticmethod
 	def checkPermission(_permission, _package_name): return _DesktopPackageManager.PERMISSION_DENIED
-	def getPackageInfo(self, package_name, *_args): return _DesktopPackageInfo(package_name)
+	def _require_package(self, package_name):
+		if not isinstance(package_name, str) or not package_name:
+			raise TypeError("package_name must be a non-empty string")
+		if package_name not in self._SUPPORTED_PACKAGES:
+			raise self.NameNotFoundException(package_name)
+		return package_name
+	def getPackageInfo(self, package_name, *_args):
+		return _DesktopPackageInfo(self._require_package(package_name))
 	def getApplicationInfo(self, package_name, *_args):
-		return _DesktopApplicationInfo(str(package_name))
+		return _DesktopApplicationInfo(self._require_package(package_name))
 	def getApplicationLabel(self, application_info):
 		if application_info is None:
 			raise TypeError("application_info cannot be None")

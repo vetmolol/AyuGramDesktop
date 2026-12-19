@@ -979,6 +979,19 @@ class AndroidUtilsTests(unittest.TestCase):
         with self.assertRaisesRegex(TypeError, "application_info cannot be None"):
             manager.getResourcesForApplication(None)
 
+    def test_package_manager_rejects_unknown_package_ids(self):
+        from android_telegram import install_modules
+        install_modules()
+        from android.content import Context
+        from android.content.pm import PackageManager
+        manager = Context().getPackageManager()
+        for lookup in (manager.getPackageInfo, manager.getApplicationInfo):
+            with self.subTest(lookup=lookup.__name__):
+                with self.assertRaises(PackageManager.NameNotFoundException):
+                    lookup("org.example.not_installed", 0)
+        self.assertEqual([item.packageName for item in manager.getInstalledPackages(0)],
+            ["org.telegram.messenger"])
+
     def test_android_resources_configuration_and_asset_manager(self):
         from android_telegram import install_modules
         install_modules()

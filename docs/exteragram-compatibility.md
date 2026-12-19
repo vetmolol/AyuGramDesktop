@@ -60,7 +60,7 @@ an overall “remaining methods” count. The 24 compatibility surfaces above ar
 the finite progress measure; the named request handlers are tracked separately.
 
 The full Python compatibility suite collects 694 test items. Its latest
-unrestricted run passed 696 tests with four expected skips and 23 subtests.
+unrestricted run passed 697 tests with four expected skips and 25 subtests.
 In the current restricted environment, the three Windows named-pipe tests
 cannot connect to their endpoints. With those three deselected, 686 tests pass
 with four skips and 19 subtests. Catalog update selection treats malformed installed versions as recoverable and offers the verified repository entry. The `.elyx.zip` repository path is covered end to end with canonical Elyx `refmap` and `metainfo`: it verifies archive ID/version, installs into the managed plugin directory, enables the entry, and runs `on_plugin_load`. The Release build packages the current
@@ -96,7 +96,7 @@ same PID as the AyuGram host process.
 Android `Context.getSystemService(Class)` and `getSystemServiceName(Class)`
 resolve all eleven implemented desktop service facades. Tests verify the class
 and string lookup paths return compatible service objects and names.
-`PackageManager.getApplicationLabel()` and `ApplicationInfo.loadLabel()` expose the AyuGram desktop label. `getApplicationIcon()` returns a tintable generic desktop `Drawable` facade. `loadXmlMetaData()` fails safely with no APK XML, and `getResourcesForApplication()` returns the supported desktop `Resources` facade. `ApplicationInfo.metaData`, source paths, target SDK, and package version fields are available through the same safe facade. `PackageManager.getPackageInfo()` reports the bridge app version from
+`PackageManager` resolves only the known Telegram package and raises `NameNotFoundException` for unknown package IDs, instead of fabricating installed packages. `getApplicationLabel()` and `ApplicationInfo.loadLabel()` expose the AyuGram desktop label. `getApplicationIcon()` returns a tintable generic desktop `Drawable` facade. `loadXmlMetaData()` fails safely with no APK XML, and `getResourcesForApplication()` returns the supported desktop `Resources` facade. `ApplicationInfo.metaData`, source paths, target SDK, and package version fields are available through the same safe facade. `PackageManager.getPackageInfo()` reports the bridge app version from
 `AYUGRAM_EXTERAGRAM_APP_VERSION` and derives the matching numeric
 `versionCode`, falling back together with `BuildVars` when the value is
 invalid, so SDK app-version checks see one consistent host identity.
@@ -358,6 +358,7 @@ verification in AyuGram Desktop.
 
 The exteria project license requires permission to use its code in a separate
 project; its implementation must not be copied without the required rights.
+
 
 
 
