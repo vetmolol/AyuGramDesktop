@@ -106,7 +106,11 @@ class PluginRepositoryMirrorTests(unittest.TestCase):
 			archive.writestr("metainfo.yml", json.dumps({
 				"__id__": "archive_demo", "__name__": "Archive Demo",
 				"__version__": "1.0"}))
-			archive.writestr("main.py", "class Plugin: pass\n")
+			archive.writestr("main.py", '''
+from base_plugin import BasePlugin
+class Plugin(BasePlugin):
+    def on_plugin_load(self): self.set_setting("started", True)
+''')
 		payload = archive_stream.getvalue()
 		entry = {
 			"id": "archive_demo", "name": "Archive Demo", "version": "1.0",
@@ -116,8 +120,22 @@ class PluginRepositoryMirrorTests(unittest.TestCase):
 		repository = plugin_repositories.RepositoryIndex(
 			"https://example.com/catalog/extera-plugins.json",
 			{"schema": 1, "name": "Example", "plugins": [entry]})
-		with patch.object(plugin_repositories, "_read_https", return_value=payload):
-			self.assertEqual(repository.download_verified(repository.plugins[0]), payload)
+		from registry import PluginRegistry
+		from runtime import PluginRuntime
+		with tempfile.TemporaryDirectory() as directory:
+			root = Path(directory)
+			registry = PluginRegistry(root / "registry.json")
+			runtime = PluginRuntime()
+			try:
+				with patch("file_utils._data_root", root / "data"), patch.object(
+					plugin_repositories, "_read_https", return_value=payload):
+					target = repository.install(
+						repository.plugins[0], registry, runtime, enable=True)
+				self.assertEqual(target.suffix, ".zip")
+				self.assertTrue(registry.entries["archive_demo"]["enabled"])
+				self.assertTrue(runtime._plugins["archive_demo"][0].get_setting("started"))
+			finally:
+				runtime.close()
 
 	def test_install_updates_running_plugin_across_file_extensions(self):
 		from registry import PluginRegistry
