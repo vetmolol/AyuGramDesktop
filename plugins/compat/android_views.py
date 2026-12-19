@@ -2246,7 +2246,12 @@ class ArrayAdapter(_DataSetObservable):
 
 	@classmethod
 	def createFromResource(cls, context, resource, text_view_resource_id):
-		return cls(context, resource, [])
+		if context is None or not callable(getattr(context, "getResources", None)):
+			raise TypeError("ArrayAdapter.createFromResource requires a Context")
+		items = context.getResources().getStringArray(resource)
+		adapter = cls(context, text_view_resource_id, items)
+		adapter.array_resource = resource
+		return adapter
 
 	def getCount(self): return len(self.items)
 	def getItem(self, position): return self.items[position]
@@ -2256,8 +2261,20 @@ class ArrayAdapter(_DataSetObservable):
 			getattr(parent, "context", self.context))
 		view.setText(self.getItem(position))
 		return view
+	def getDropDownView(self, position, convert_view=None, parent=None):
+		return self.getView(position, convert_view, parent)
+	def getPosition(self, item):
+		try: return self.items.index(item)
+		except ValueError: return -1
 	def add(self, item):
 		self.items.append(item)
+		self.notifyDataSetChanged()
+	def insert(self, item, position):
+		self.items.insert(int(position), item)
+		self.notifyDataSetChanged()
+	def remove(self, item):
+		try: self.items.remove(item)
+		except ValueError: return
 		self.notifyDataSetChanged()
 	def addAll(self, values):
 		self.items.extend(values)
@@ -2273,6 +2290,8 @@ class BaseAdapter(_DataSetObservable):
 	def getItem(self, position): raise IndexError(position)
 	def getItemId(self, position): return int(position)
 	def getView(self, position, convert_view=None, parent=None): raise NotImplementedError
+	def getDropDownView(self, position, convert_view=None, parent=None):
+		return self.getView(position, convert_view, parent)
 
 
 class PopupWindow:

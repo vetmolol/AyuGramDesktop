@@ -4,6 +4,27 @@ from android_views import ArrayAdapter, BaseAdapter, ListView, Spinner, TextView
 
 
 class AdapterViewTests(unittest.TestCase):
+	def test_array_adapter_loads_resource_array_and_exposes_dropdown_views(self):
+		class Resources:
+			def getStringArray(self, resource):
+				self.resource = resource
+				return ["first", "second"]
+		class Context:
+			def __init__(self): self.resources = Resources()
+			def getResources(self): return self.resources
+
+		context = Context()
+		adapter = ArrayAdapter.createFromResource(context, 17, 23)
+		spinner = Spinner(context)
+		spinner.setAdapter(adapter)
+
+		self.assertEqual(context.resources.resource, 17)
+		self.assertEqual(adapter.resource, 23)
+		self.assertEqual([child.text for child in spinner.children],
+			["first", "second"])
+		self.assertEqual(adapter.getPosition("second"), 1)
+		self.assertEqual(adapter.getDropDownView(0).text, "first")
+
 	def test_array_adapter_materializes_list_and_rebinds_after_mutation(self):
 		adapter = ArrayAdapter(None, objects=["one"])
 		list_view = ListView()
@@ -14,6 +35,12 @@ class AdapterViewTests(unittest.TestCase):
 
 		self.assertEqual([child.text for child in list_view.children],
 			["one", "two", "three"])
+		adapter.insert("zero", 0)
+		self.assertEqual([child.text for child in list_view.children],
+			["zero", "one", "two", "three"])
+		adapter.remove("two")
+		self.assertEqual([child.text for child in list_view.children],
+			["zero", "one", "three"])
 		adapter.clear()
 		self.assertEqual(list_view.children, [])
 
