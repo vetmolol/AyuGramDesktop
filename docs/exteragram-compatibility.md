@@ -65,6 +65,9 @@ For `messages.sendMessage`, `messages.sendMedia`, and
 and the schedule fields supported by each request's TL schema.
 `messages.sendMessage` and `messages.sendMedia` also bridge `suggested_post`
 status, scheduling, and StarsAmount price fields.
+`messages.forwardMessages` bridges the schema's forwarding flags, reply target,
+schedule, send-as peer, quick-reply shortcut, effect, video timestamp, paid
+Stars limit, and suggested-post fields.
 
 | Surface | Desktop status | Evidence / remaining work |
 | --- | --- | --- |

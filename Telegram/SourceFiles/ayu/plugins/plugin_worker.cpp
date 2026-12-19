@@ -7855,9 +7855,19 @@ void ApplyRpcRequestEffect(Worker *worker, const QJsonObject &effect) {
 		const auto topId = SafeJsonInteger(params.value(QStringLiteral("top_msg_id")));
 		const auto dropAuthor = params.value(QStringLiteral("drop_author"));
 		const auto dropCaptions = params.value(QStringLiteral("drop_media_captions"));
+		const auto replyValue = params.value(QStringLiteral("reply_to"));
+		const auto replyObject = replyValue.toObject();
+		const auto replyId = SafeJsonInteger(
+			replyObject.value(QStringLiteral("message_id")));
+		const auto replyTopId = SafeJsonInteger(
+			replyObject.value(QStringLiteral("top_id")));
 		if (!fromPeer || !toPeer || idValues.isEmpty() || idValues.size() > 100
 			|| randomValues.size() != idValues.size() || !topId || *topId < 0
-			|| *topId > INT_MAX || !dropAuthor.isBool() || !dropCaptions.isBool()) {
+			|| *topId > INT_MAX || !dropAuthor.isBool() || !dropCaptions.isBool()
+			|| (!replyValue.isUndefined()
+				&& (!replyValue.isObject() || !replyId || *replyId <= 0
+					|| *replyId > INT_MAX || !replyTopId || *replyTopId < 0
+					|| *replyTopId > INT_MAX))) {
 			complete({}, QStringLiteral("FORWARD_PARAMS_INVALID"));
 			return;
 		}
@@ -7884,9 +7894,82 @@ void ApplyRpcRequestEffect(Worker *worker, const QJsonObject &effect) {
 		}
 		using Flag = MTPmessages_forwardMessages::Flag;
 		auto flags = MTPmessages_forwardMessages::Flags();
+		const auto setForwardFlag = [&](const char *name, Flag flag) {
+			const auto value = params.value(QLatin1String(name));
+			if (value.isUndefined()) return true;
+			if (!value.isBool()) return false;
+			if (value.toBool()) flags |= flag;
+			return true;
+		};
+		if (!setForwardFlag("silent", Flag::f_silent)
+			|| !setForwardFlag("background", Flag::f_background)
+			|| !setForwardFlag("with_my_score", Flag::f_with_my_score)
+			|| !setForwardFlag("noforwards", Flag::f_noforwards)
+			|| !setForwardFlag("allow_paid_floodskip", Flag::f_allow_paid_floodskip)
+			|| !setForwardFlag("from_ephemeral", Flag::f_from_ephemeral)) {
+			complete({}, QStringLiteral("FORWARD_FLAGS_INVALID"));
+			return;
+		}
 		if (*topId) flags |= Flag::f_top_msg_id;
 		if (dropAuthor.toBool()) flags |= Flag::f_drop_author;
 		if (dropCaptions.toBool()) flags |= Flag::f_drop_media_captions;
+		auto replyTo = MTPInputReplyTo();
+		if (!replyValue.isUndefined()) {
+			auto replyFlags = MTPDinputReplyToMessage::Flags();
+			if (*replyTopId) replyFlags |= MTPDinputReplyToMessage::Flag::f_top_msg_id;
+			replyTo = MTP_inputReplyToMessage(MTP_flags(replyFlags),
+				MTP_int(int(*replyId)), MTP_int(int(*replyTopId)), MTPInputPeer(),
+				MTPstring(), MTPVector<MTPMessageEntity>(), MTPint(),
+				MTPInputPeer(), MTPint(), MTP_bytes(QByteArray()),
+				MTPVector<MTPRichText>());
+			flags |= Flag::f_reply_to;
+		}
+		auto sendAs = MTP_inputPeerEmpty();
+		const auto sendAsValue = params.value(QStringLiteral("send_as"));
+		if (!sendAsValue.isUndefined()) {
+			const auto parsed = parseSendPeer(sendAsValue.toObject());
+			if (!sendAsValue.isObject() || !parsed) {
+				complete({}, QStringLiteral("FORWARD_SEND_AS_INVALID"));
+				return;
+			}
+			sendAs = *parsed;
+			flags |= Flag::f_send_as;
+		}
+		const auto quickReply = parseQuickReplyShortcut(
+			params.value(QStringLiteral("quick_reply_shortcut")));
+		const auto effectId = parseSendLong("effect");
+		const auto paidStars = parseSendLong("allow_paid_stars");
+		const auto suggestedPost = parseSuggestedPost(
+			params.value(QStringLiteral("suggested_post")));
+		const auto scheduleDateValue = params.value(QStringLiteral("schedule_date"));
+		const auto scheduleRepeatValue = params.value(QStringLiteral("schedule_repeat_period"));
+		const auto scheduleDate = scheduleDateValue.isUndefined()
+			? std::optional<qint64>(0) : SafeJsonInteger(scheduleDateValue);
+		const auto scheduleRepeat = scheduleRepeatValue.isUndefined()
+			? std::optional<qint64>(0) : SafeJsonInteger(scheduleRepeatValue);
+		const auto videoTimestampValue = params.value(QStringLiteral("video_timestamp"));
+		const auto videoTimestamp = videoTimestampValue.isUndefined()
+			? std::optional<qint64>(0) : SafeJsonInteger(videoTimestampValue);
+		if (!quickReply || !effectId || !paidStars || !suggestedPost
+			|| !scheduleDate || !scheduleRepeat || !videoTimestamp
+			|| *scheduleDate < 0 || *scheduleDate > INT_MAX
+			|| *scheduleRepeat < 0 || *scheduleRepeat > INT_MAX
+			|| (*scheduleRepeat && !*scheduleDate)
+			|| *videoTimestamp < 0 || *videoTimestamp > INT_MAX) {
+			complete({}, QStringLiteral("FORWARD_OPTIONAL_FIELDS_INVALID"));
+			return;
+		}
+		if (*scheduleDate) flags |= Flag::f_schedule_date;
+		if (*scheduleRepeat) flags |= Flag::f_schedule_repeat_period;
+		if (!params.value(QStringLiteral("quick_reply_shortcut")).isUndefined()) {
+			flags |= Flag::f_quick_reply_shortcut;
+		}
+		if (*effectId) flags |= Flag::f_effect;
+		if (*videoTimestamp) flags |= Flag::f_video_timestamp;
+		if (*paidStars) flags |= Flag::f_allow_paid_stars;
+		if (!params.value(QStringLiteral("suggested_post")).isUndefined()) {
+			flags |= Flag::f_suggested_post;
+		}
 		session->api().request(MTPmessages_ForwardMessages(
 			MTP_flags(flags),
 			*fromPeer,
@@ -7894,10 +7977,10 @@ void ApplyRpcRequestEffect(Worker *worker, const QJsonObject &effect) {
 			MTP_vector<MTPlong>(std::move(randomIds)),
 			*toPeer,
 			MTP_int(int(*topId)),
-			MTPInputReplyTo(),
-			MTP_int(0), MTP_int(0), MTP_inputPeerEmpty(),
-			MTPInputQuickReplyShortcut(), MTP_long(0), MTP_int(0),
-			MTP_long(0), MTPSuggestedPost()
+			replyTo,
+			MTP_int(int(*scheduleDate)), MTP_int(int(*scheduleRepeat)), sendAs,
+			*quickReply, MTP_long(*effectId), MTP_int(int(*videoTimestamp)),
+			MTP_long(*paidStars), *suggestedPost
 		)).done([complete, session](const MTPUpdates &result) {
 			session->api().applyUpdates(result);
 			mtpBuffer serialized;

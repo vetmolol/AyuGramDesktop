@@ -2829,6 +2829,24 @@ def send_request(request, fn, *, account=None):
 			"top_msg_id": top_id,
 			"drop_author": request.drop_author,
 			"drop_media_captions": request.drop_media_captions}
+		params.update(_rpc_boolean_request_flags(request,
+			"messages.forwardMessages", ("silent", "background",
+				"with_my_score", "noforwards", "allow_paid_floodskip",
+				"from_ephemeral")))
+		params.update(_rpc_send_aux_fields(request, "messages.forwardMessages"))
+		params.update(_rpc_schedule_fields(request,
+			"messages.forwardMessages", repeat=True))
+		params.update(_rpc_suggested_post(request, "messages.forwardMessages"))
+		video_timestamp = getattr(request, "video_timestamp", 0)
+		if (isinstance(video_timestamp, bool)
+				or not isinstance(video_timestamp, int)
+				or not 0 <= video_timestamp <= 2147483647):
+			raise ValueError("messages.forwardMessages video_timestamp is invalid")
+		if video_timestamp:
+			params["video_timestamp"] = video_timestamp
+		reply_to = _rpc_reply_to(request)
+		if reply_to:
+			params["reply_to"] = reply_to
 	elif request.method == "messages.deleteScheduledMessages":
 		peer = _rpc_input_peer(getattr(request, "peer", None), "peer")
 		ids = list(request.id)

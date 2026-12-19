@@ -4147,6 +4147,21 @@ class _ForwardMessages(TLRequest):
 		self.top_msg_id = 0
 		self.drop_author = False
 		self.drop_media_captions = False
+		self.reply_to = None
+		self.silent = False
+		self.background = False
+		self.with_my_score = False
+		self.noforwards = False
+		self.allow_paid_floodskip = False
+		self.from_ephemeral = False
+		self.schedule_date = 0
+		self.schedule_repeat_period = 0
+		self.send_as = None
+		self.quick_reply_shortcut = None
+		self.effect = 0
+		self.video_timestamp = 0
+		self.allow_paid_stars = 0
+		self.suggested_post = None
 
 
 class _DeleteMessages(TLRequest):

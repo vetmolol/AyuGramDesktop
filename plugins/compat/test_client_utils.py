@@ -199,6 +199,60 @@ class ClientUtilsTests(unittest.TestCase):
                         "price": ({"amount": "12", "nanos": 34}
                             if account == 0 else None)})
 
+    def test_forward_messages_preserves_tl_optional_fields(self):
+        from android_telegram import install_modules
+        from client_utils import send_request
+        from unittest.mock import patch
+        install_modules()
+        from org.telegram.tgnet import TLRPC
+
+        request = TLRPC.TL_messages_forwardMessages()
+        request.from_peer = TLRPC.TL_inputPeerChannel(10, -11)
+        request.to_peer = TLRPC.TL_inputPeerChannel(20, 21)
+        request.id.add(31)
+        request.random_id.add(41)
+        request.top_msg_id = 51
+        request.reply_to = TLRPC.TL_inputReplyToMessage(61, 71)
+        for field in ("drop_author", "drop_media_captions", "silent",
+                "background", "with_my_score", "noforwards",
+                "allow_paid_floodskip", "from_ephemeral"):
+            setattr(request, field, True)
+        request.schedule_date = 1700000100
+        request.schedule_repeat_period = 3600
+        request.send_as = TLRPC.TL_inputPeerChannel(30, 31)
+        request.quick_reply_shortcut = TLRPC.TL_inputQuickReplyShortcutId()
+        request.quick_reply_shortcut.shortcut_id = 6
+        request.effect = 777
+        request.video_timestamp = 42
+        request.allow_paid_stars = 99
+        request.suggested_post = TLRPC.TL_suggestedPost()
+        request.suggested_post.accepted = True
+        request.suggested_post.schedule_date = 1700000200
+        with patch("plugin_settings._plugin", return_value=None):
+            with collect_effects() as effects:
+                send_request(request, lambda _response, _error: None,
+                    account=2)
+        params = effects[0]["params"]
+        self.assertEqual(params["silent"], True)
+        self.assertEqual(params["background"], True)
+        self.assertEqual(params["with_my_score"], True)
+        self.assertEqual(params["noforwards"], True)
+        self.assertEqual(params["allow_paid_floodskip"], True)
+        self.assertEqual(params["from_ephemeral"], True)
+        self.assertEqual(params["reply_to"], {"message_id": 61, "top_id": 71})
+        self.assertEqual(params["send_as"], {
+            "kind": "channel", "id": 30, "access_hash": "31"})
+        self.assertEqual(params["quick_reply_shortcut"], {
+            "kind": "id", "shortcut_id": 6})
+        self.assertEqual(params["effect"], "777")
+        self.assertEqual(params["video_timestamp"], 42)
+        self.assertEqual(params["allow_paid_stars"], "99")
+        self.assertEqual(params["schedule_date"], 1700000100)
+        self.assertEqual(params["schedule_repeat_period"], 3600)
+        self.assertEqual(params["suggested_post"], {
+            "accepted": True, "rejected": False,
+            "schedule_date": 1700000200, "price": None})
+
     def test_send_message_request_serializes_rich_html_payload(self):
         from android_telegram import install_modules
         from client_utils import send_request
