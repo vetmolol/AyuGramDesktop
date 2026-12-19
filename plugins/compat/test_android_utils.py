@@ -158,6 +158,9 @@ class AndroidUtilsTests(unittest.TestCase):
                 self.events.append("before")
                 return TextView()
             def afterCreateView(self, view): self.events.append(("after", view))
+            def onBackPressed(self):
+                self.events.append("back")
+                return False
             def onFragmentDestroy(self): self.events.append("destroy")
 
         delegate = Delegate()
@@ -192,6 +195,7 @@ class AndroidUtilsTests(unittest.TestCase):
                 bar.getBackButton().performClick()
         self.assertTrue(any(effect.get("type") == "dismiss_alert_dialog"
             for effect in effects))
+        self.assertIn("back", delegate.events)
         self.assertEqual(delegate.events[-1], "destroy")
 
         # Native Qt sends this callback for Esc, the window close button, and
