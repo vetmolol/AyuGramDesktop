@@ -2467,11 +2467,18 @@ class _DesktopUniversalFragment:
 		self.fragmentView = None
 		self._title = ""
 		self._action_bar = _DesktopUniversalActionBar(self)
+		self._destroyed = False
 
 	def createView(self, context):
+		self._call_delegate("onFragmentCreate")
 		callback = getattr(self.delegate, "beforeCreateView", None)
 		self.fragmentView = callback() if callable(callback) else None
+		self._call_delegate("afterCreateView", self.fragmentView)
 		return self.fragmentView
+
+	def _call_delegate(self, name, *args):
+		callback = getattr(self.delegate, name, None)
+		return callback(*args) if callable(callback) else None
 
 	def setTitle(self, title, *_args):
 		self._title = str(title)
@@ -2483,6 +2490,10 @@ class _DesktopUniversalFragment:
 		return self._action_bar
 
 	def finishFragment(self, *_args):
+		if self._destroyed:
+			return None
+		self._destroyed = True
+		self._call_delegate("onFragmentDestroy")
 		dialog = getattr(self, "_desktop_dialog", None)
 		if dialog is not None and callable(getattr(dialog, "dismiss", None)):
 			dialog.dismiss()
@@ -2497,6 +2508,8 @@ class _DesktopUniversalActionBar:
 		def __init__(self, fragment):
 			self.fragment = fragment
 		def onClick(self, _view):
+			if self.fragment._call_delegate("onBackPressed"):
+				return
 			self.fragment.finishFragment()
 
 	class _BackButton(ImageButton):
