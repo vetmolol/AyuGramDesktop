@@ -87,6 +87,29 @@ class RuntimeTests(unittest.TestCase):
 
         self.assertIsInstance(ctypes.CDLL("libscl.so"), _DesktopScl)
 
+    def test_plugin_lifecycle_can_use_python_fallback_after_dex_lookup(self):
+        plugin_source = self.root / "dex_fallback.plugin"
+        plugin_source.write_text(
+            '__id__ = "dex_fallback"\n'
+            '__name__ = "DEX fallback"\n'
+            'from base_plugin import BasePlugin\n'
+            'from java.nio import ByteBuffer\n'
+            'from dalvik.system import InMemoryDexClassLoader\n'
+            'class Plugin(BasePlugin):\n'
+            '    def on_plugin_load(self):\n'
+            '        loader = InMemoryDexClassLoader(ByteBuffer.wrap(b"dex"), None)\n'
+            '        try:\n'
+            '            loader.loadClass("plugin.NativeEntry")\n'
+            '        except LookupError:\n'
+            '            self.desktop_fallback_used = True\n',
+            encoding="utf-8")
+
+        inspection = self.runtime.load(plugin_source, notify_start=False)
+        self.assertEqual(inspection.metadata["id"], "dex_fallback")
+        plugin = self.runtime._plugins["dex_fallback"][0]
+        self.assertTrue(plugin.desktop_fallback_used)
+        self.assertTrue(self.runtime.is_loaded("dex_fallback"))
+
     def test_packit_db_fallback_round_trips_values_and_awards(self):
         import ctypes
         import zlib
