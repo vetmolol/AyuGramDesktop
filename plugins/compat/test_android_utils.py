@@ -966,6 +966,19 @@ class AndroidUtilsTests(unittest.TestCase):
         with self.assertRaisesRegex(TypeError, "application_info cannot be None"):
             manager.getApplicationIcon(None)
 
+    def test_application_metadata_and_package_resources_are_safe(self):
+        from android_telegram import install_modules
+        install_modules()
+        from android.content import Context
+        from android.content.res import Resources
+        context = Context()
+        manager = context.getPackageManager()
+        info = manager.getApplicationInfo(context.getPackageName(), 0)
+        self.assertIsNone(info.loadXmlMetaData(manager, "android.test"))
+        self.assertIsInstance(manager.getResourcesForApplication(info), Resources)
+        with self.assertRaisesRegex(TypeError, "application_info cannot be None"):
+            manager.getResourcesForApplication(None)
+
     def test_android_resources_configuration_and_asset_manager(self):
         from android_telegram import install_modules
         install_modules()

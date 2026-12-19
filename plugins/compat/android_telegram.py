@@ -5943,6 +5943,10 @@ class _DesktopApplicationInfo:
 		# Drawable facade so callers can tint and bound an application icon.
 		return _AndroidDrawable.ColorDrawable(0xFF6B7280)
 
+	def loadXmlMetaData(self, _package_manager, _name):
+		# Android manifest XML is not extracted into the desktop plugin package.
+		return None
+
 
 class _DesktopActivityInfo:
 	def __init__(self, packageName="org.telegram.messenger", name="DesktopActivity"):
@@ -5997,6 +6001,10 @@ class _DesktopPackageManager:
 		if not callable(loader):
 			raise TypeError("application_info does not expose loadIcon")
 		return loader(self)
+	def getResourcesForApplication(self, application_info):
+		if application_info is None:
+			raise TypeError("application_info cannot be None")
+		return _DesktopResources()
 	def getInstalledPackages(self, *_args):
 		return [_DesktopPackageInfo("org.telegram.messenger")]
 	def getLaunchIntentForPackage(self, package_name):
