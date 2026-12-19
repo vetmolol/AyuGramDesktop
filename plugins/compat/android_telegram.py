@@ -3325,6 +3325,30 @@ class _GetAvailableReactions(TLRequest):
 		self.hash = 0
 
 
+class _GetStickerSet(TLRequest):
+	method = "messages.getStickerSet"
+
+	def __init__(self):
+		super().__init__()
+		self.stickerset = None
+		self.hash = 0
+
+
+class _InputStickerSetID:
+	kind = "id"
+
+	def __init__(self, id=0, access_hash=0):
+		self.id = id
+		self.access_hash = access_hash
+
+
+class _InputStickerSetShortName:
+	kind = "short_name"
+
+	def __init__(self, short_name=""):
+		self.short_name = short_name
+
+
 class _SendReaction(TLRequest):
 	method = "messages.sendReaction"
 
@@ -14954,6 +14978,9 @@ def install_modules():
 		TL_messages_getMessageReadParticipants=_GetMessageReadParticipants,
 		TL_messages_getMessagesViews=_GetMessagesViews,
 		TL_messages_getAvailableReactions=_GetAvailableReactions,
+		TL_messages_getStickerSet=_GetStickerSet,
+		TL_inputStickerSetID=_InputStickerSetID,
+		TL_inputStickerSetShortName=_InputStickerSetShortName,
 		TL_messages_sendReaction=_SendReaction,
 		TL_messages_sendPaidReaction=_SendPaidReaction,
 		TL_paidReactionPrivacyDefault=_PaidReactionPrivacyDefault,

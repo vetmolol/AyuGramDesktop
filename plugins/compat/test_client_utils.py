@@ -1093,6 +1093,32 @@ class ClientUtilsTests(unittest.TestCase):
             "kind": "peer", "peer": {
                 "kind": "user", "id": 55, "access_hash": "987654"}})
 
+    def test_get_sticker_set_bridges_id_and_short_name_inputs(self):
+        from android_telegram import install_modules
+        from client_utils import send_request
+        from unittest.mock import patch
+        install_modules()
+        from org.telegram.tgnet import TLRPC
+
+        request = TLRPC.TL_messages_getStickerSet()
+        request.stickerset = TLRPC.TL_inputStickerSetID(
+            1234567890123, 9007199254741999)
+        request.hash = -7
+        with patch("plugin_settings._plugin", return_value=None):
+            with collect_effects() as effects:
+                send_request(request, lambda _response, _error: None, account=3)
+        self.assertEqual(effects[0]["method"], "messages.getStickerSet")
+        self.assertEqual(effects[0]["params"], {
+            "stickerset": {"kind": "id", "id": "1234567890123",
+                "access_hash": "9007199254741999"}, "hash": -7})
+
+        request.stickerset = TLRPC.TL_inputStickerSetShortName("animated_emoji")
+        with patch("plugin_settings._plugin", return_value=None):
+            with collect_effects() as effects:
+                send_request(request, lambda _response, _error: None, account=3)
+        self.assertEqual(effects[0]["params"]["stickerset"], {
+            "kind": "short_name", "short_name": "animated_emoji"})
+
     def test_unread_mention_requests_serialize_peer_and_topic_fields(self):
         from android_telegram import install_modules
         from client_utils import send_request

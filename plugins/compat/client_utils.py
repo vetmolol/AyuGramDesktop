@@ -2479,6 +2479,34 @@ def send_request(request, fn, *, account=None):
 				or not -2147483648 <= hash_value <= 2147483647):
 			raise ValueError("messages.getAvailableReactions hash must be a signed 32-bit integer")
 		params = {"hash": hash_value}
+	elif request.method == "messages.getStickerSet":
+		sticker_set = getattr(request, "stickerset", None)
+		kind = getattr(sticker_set, "kind", None)
+		if kind == "id":
+			set_id = getattr(sticker_set, "id", None)
+			access_hash = getattr(sticker_set, "access_hash", None)
+			if (isinstance(set_id, bool) or not isinstance(set_id, int)
+					or not 0 < set_id <= 9223372036854775807):
+				raise ValueError("messages.getStickerSet id must be a positive long")
+			if (isinstance(access_hash, bool) or not isinstance(access_hash, int)
+					or not -9223372036854775808 <= access_hash <= 9223372036854775807):
+				raise ValueError("messages.getStickerSet access_hash must be a long")
+			input_set = {"kind": "id", "id": str(set_id),
+				"access_hash": str(access_hash)}
+		elif kind == "short_name":
+			short_name = getattr(sticker_set, "short_name", None)
+			if (not isinstance(short_name, str) or not short_name
+					or short_name != short_name.strip()
+					or len(short_name) > 64):
+				raise ValueError("messages.getStickerSet short_name is invalid")
+			input_set = {"kind": "short_name", "short_name": short_name}
+		else:
+			raise ValueError("messages.getStickerSet InputStickerSet is unsupported")
+		hash_value = getattr(request, "hash", None)
+		if (isinstance(hash_value, bool) or not isinstance(hash_value, int)
+				or not -2147483648 <= hash_value <= 2147483647):
+			raise ValueError("messages.getStickerSet hash must be a signed 32-bit integer")
+		params = {"stickerset": input_set, "hash": hash_value}
 	elif request.method == "messages.sendReaction":
 		peer = _rpc_input_peer(getattr(request, "peer", None),
 			"messages.sendReaction")

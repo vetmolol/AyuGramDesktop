@@ -5256,6 +5256,57 @@ void ApplyRpcRequestEffect(Worker *worker, const QJsonObject &effect) {
 		}).fail([complete](const MTP::Error &error) {
 			complete({}, error.type());
 		}).send();
+	} else if (method == QStringLiteral("messages.getStickerSet")) {
+		const auto stickerSet = params.value(QStringLiteral("stickerset")).toObject();
+		const auto kind = stickerSet.value(QStringLiteral("kind")).toString();
+		const auto hash = SafeJsonInteger(params.value(QStringLiteral("hash")));
+		if (!hash || *hash < INT_MIN || *hash > INT_MAX) {
+			complete({}, QStringLiteral("STICKER_SET_HASH_INVALID"));
+			return;
+		}
+		auto inputSet = MTPInputStickerSet();
+		if (kind == QStringLiteral("id")) {
+			bool idValid = false;
+			const auto setId = stickerSet.value(QStringLiteral("id"))
+				.toString().toLongLong(&idValid);
+			bool accessHashValid = false;
+			const auto accessHash = stickerSet.value(QStringLiteral("access_hash"))
+				.toString().toLongLong(&accessHashValid);
+			if (!idValid || setId <= 0 || !accessHashValid) {
+				complete({}, QStringLiteral("STICKER_SET_ID_INVALID"));
+				return;
+			}
+			inputSet = MTP_inputStickerSetID(MTP_long(setId),
+				MTP_long(accessHash));
+		} else if (kind == QStringLiteral("short_name")) {
+			const auto shortName = stickerSet.value(QStringLiteral("short_name"));
+			if (!shortName.isString() || shortName.toString().isEmpty()
+				|| shortName.toString().size() > 64) {
+				complete({}, QStringLiteral("STICKER_SET_NAME_INVALID"));
+				return;
+			}
+			inputSet = MTP_inputStickerSetShortName(
+				MTP_string(shortName.toString()));
+		} else {
+			complete({}, QStringLiteral("STICKER_SET_KIND_INVALID"));
+			return;
+		}
+		session->api().request(MTPmessages_GetStickerSet(
+			inputSet,
+			MTP_int(int(*hash))
+		)).done([complete](const MTPmessages_StickerSet &result) {
+			mtpBuffer serialized;
+			result.write(serialized);
+			if (serialized.isEmpty()) {
+				complete({}, QStringLiteral("EMPTY_RESPONSE"));
+				return;
+			}
+			const auto *from = serialized.constData();
+			complete(QJsonObject{{QStringLiteral("__tl_dump__"),
+				MTP::details::DumpToText(from, from + serialized.size())}});
+		}).fail([complete](const MTP::Error &error) {
+			complete({}, error.type());
+		}).send();
 	} else if (method == QStringLiteral("messages.getAvailableReactions")) {
 		const auto hash = SafeJsonInteger(params.value(QStringLiteral("hash")));
 		if (!hash || *hash < INT_MIN || *hash > INT_MAX) {
