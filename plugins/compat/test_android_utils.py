@@ -805,6 +805,40 @@ class AndroidUtilsTests(unittest.TestCase):
         self.assertFalse(vibrator.hasVibrator())
         lock = power.newWakeLock(1, "plugin"); lock.acquire(); self.assertTrue(lock.isHeld()); lock.release(); self.assertFalse(lock.isHeld())
 
+    def test_context_class_based_system_service_lookups(self):
+        from android_telegram import install_modules
+        install_modules()
+        from android.app import NotificationManager
+        from android.content import ClipboardManager, Context
+        from android.location import LocationManager
+        from android.media import AudioManager
+        from android.net import ConnectivityManager
+        from android.net.nsd import NsdManager
+        from android.os import PowerManager, Vibrator
+        from android.view import LayoutInflater, WindowManager
+        from android.view.inputmethod import InputMethodManager
+
+        context = Context()
+        service_classes = (
+            (LayoutInflater, Context.LAYOUT_INFLATER_SERVICE),
+            (ClipboardManager, Context.CLIPBOARD_SERVICE),
+            (NsdManager, Context.NSD_SERVICE),
+            (WindowManager, Context.WINDOW_SERVICE),
+            (InputMethodManager, Context.INPUT_METHOD_SERVICE),
+            (NotificationManager, Context.NOTIFICATION_SERVICE),
+            (AudioManager, Context.AUDIO_SERVICE),
+            (LocationManager, Context.LOCATION_SERVICE),
+            (Vibrator, Context.VIBRATOR_SERVICE),
+            (PowerManager, Context.POWER_SERVICE),
+            (ConnectivityManager, Context.CONNECTIVITY_SERVICE),
+        )
+        for service_class, service_name in service_classes:
+            with self.subTest(service=service_name):
+                self.assertEqual(context.getSystemServiceName(service_class), service_name)
+                self.assertIsInstance(context.getSystemService(service_class), service_class)
+        self.assertIsNone(context.getSystemService(type("UnknownService", (), {})))
+        self.assertIsNone(context.getSystemServiceName(type("UnknownService", (), {})))
+
     def test_android_connectivity_service_facade(self):
         from android_telegram import install_modules
         install_modules()

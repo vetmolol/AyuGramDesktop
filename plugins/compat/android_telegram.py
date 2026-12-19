@@ -6640,6 +6640,10 @@ class _AndroidContext:
 		return _DesktopTheme()
 
 	def getSystemService(self, name):
+		if not isinstance(name, str):
+			name = self.getSystemServiceName(name)
+			if name is None:
+				return None
 		if name == self.LAYOUT_INFLATER_SERVICE:
 			return _DesktopLayoutInflater(self)
 		if name == self.CLIPBOARD_SERVICE:
@@ -6662,6 +6666,28 @@ class _AndroidContext:
 			return _DesktopPowerManager()
 		if name == self.CONNECTIVITY_SERVICE:
 			return _DesktopConnectivityManager()
+		return None
+
+	def getSystemServiceName(self, service_class):
+		"""Return the Android service name for a class-based service lookup."""
+		import sys
+		services = (
+			("android.view", "LayoutInflater", self.LAYOUT_INFLATER_SERVICE),
+			("android.content", "ClipboardManager", self.CLIPBOARD_SERVICE),
+			("android.net.nsd", "NsdManager", self.NSD_SERVICE),
+			("android.view", "WindowManager", self.WINDOW_SERVICE),
+			("android.view.inputmethod", "InputMethodManager", self.INPUT_METHOD_SERVICE),
+			("android.app", "NotificationManager", self.NOTIFICATION_SERVICE),
+			("android.media", "AudioManager", self.AUDIO_SERVICE),
+			("android.location", "LocationManager", self.LOCATION_SERVICE),
+			("android.os", "Vibrator", self.VIBRATOR_SERVICE),
+			("android.os", "PowerManager", self.POWER_SERVICE),
+			("android.net", "ConnectivityManager", self.CONNECTIVITY_SERVICE),
+		)
+		for module_name, class_name, service_name in services:
+			module = sys.modules.get(module_name)
+			if module is not None and getattr(module, class_name, None) is service_class:
+				return service_name
 		return None
 
 	def getSharedPreferences(self, name, mode=MODE_PRIVATE):
@@ -17166,6 +17192,8 @@ def install_modules():
 	android_os.Build = _AndroidBuild
 	android_os.Process = _AndroidProcess
 	android_os.Environment = _AndroidEnvironment
+	android_os.Vibrator = _DesktopVibrator
+	android_os.PowerManager = _DesktopPowerManager
 	androidx_core_widget.NestedScrollView = ScrollView
 	android_media.ExifInterface = _DesktopExifInterface
 	android_media.MediaMetadataRetriever = _DesktopMediaMetadataRetriever
