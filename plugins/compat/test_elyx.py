@@ -427,6 +427,17 @@ class Probe(BasePlugin):
         with self.assertRaises(TypeError):
             Strings.pluralization_string(True, ["one", "many"])
 
+    def test_elyx_environment_is_cached_for_repeated_module_attribute_access(self):
+        import elyx
+
+        environment = {"_plugin_id": "elyx_probe"}
+        with patch.object(elyx, "_caller_root", return_value=self.root), \
+                patch.object(elyx, "_environment", return_value=environment) as build:
+            elyx._ENVIRONMENT_CACHE.pop(str(self.root.resolve()), None)
+            self.assertIs(elyx.get_environment(), environment)
+            self.assertIs(elyx.get_environment(), environment)
+            build.assert_called_once_with(self.root)
+
     def test_public_elyx_environment_exposes_assets_strings_metadata_and_settings(self):
         from android_telegram import install_modules
         install_modules()

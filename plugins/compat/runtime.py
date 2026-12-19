@@ -119,6 +119,23 @@ class _DesktopNativeFunction:
 		return self._function(*args)
 
 
+class _DesktopUnavailableNative:
+	"""Safe handle for Android-only ELF libraries on Windows.
+
+	Loading an ARM ``.so`` through ``ctypes.CDLL`` can terminate the Python
+	process with an access violation before the plugin can report a normal
+	compatibility error.  Keep symbol setup import-compatible and fail only when
+	a plugin actually calls an unavailable symbol.
+	"""
+
+	def __getattr__(self, name):
+		if name.startswith("__"):
+			raise AttributeError(name)
+		return _DesktopNativeFunction(
+			lambda *_args, _name=name: (_ for _ in ()).throw(
+				OSError(f"Android native library symbol {_name!r} is unavailable on Desktop")))
+
+
 class _DesktopPackitDb:
 	"""Portable implementation of PackIt's small packdb C ABI."""
 
@@ -721,6 +738,8 @@ def _install_native_fallbacks():
 			return _DesktopBitHash()
 		if str(name).casefold().endswith("libsearch.so"):
 			return _DesktopPackitSearch()
+		if str(name).casefold().endswith("libscl.so"):
+			return _DesktopUnavailableNative()
 		return original(name, *args, **kwargs)
 	ctypes.CDLL = load
 	return lambda: setattr(ctypes, "CDLL", original)

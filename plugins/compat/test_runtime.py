@@ -39,6 +39,20 @@ class RuntimeTests(unittest.TestCase):
         self.assertEqual((target / "packit" / "native" / "arm64-v8a"
             / "libpackitdb.so").read_bytes(), b"so")
 
+    def test_android_native_fallback_does_not_load_arm_elf_scl_library(self):
+        import ctypes
+        from runtime import _install_native_fallbacks
+
+        original = ctypes.CDLL
+        restore = _install_native_fallbacks()
+        try:
+            library = ctypes.CDLL("/plugin/native/arm64-v8a/libscl.so")
+            with self.assertRaises(OSError):
+                library.scl_parse_file(b"config.yml")
+        finally:
+            restore()
+        self.assertIs(ctypes.CDLL, original)
+
     def test_packit_db_fallback_round_trips_values_and_awards(self):
         import ctypes
         import zlib

@@ -82,6 +82,14 @@ _PUBLIC = {
 	"get_environment", "import_module", "mvel_execute",
 }
 
+# Elyx exposes ``settings`` and ``strings`` through module attributes.  Desktop
+# resolves those attributes through ``__getattr__`` because the plugin package
+# is isolated, so every access used to rebuild all locale YAML files.  PackIt
+# touches the attributes during several nested imports and could repeatedly
+# parse its four large locale maps until startup appeared hung.  Keep one
+# environment per plugin root for the lifetime of the loaded module.
+_ENVIRONMENT_CACHE = {}
+
 
 def _read_mapping(path):
 	from metadata import _parse_elyx_data
@@ -193,7 +201,10 @@ def get_environment():
 	root = _caller_root()
 	if root is None:
 		raise RuntimeError("Elyx environment is only available from an Elyx plugin")
-	return _environment(root)
+	key = str(root.resolve())
+	if key not in _ENVIRONMENT_CACHE:
+		_ENVIRONMENT_CACHE[key] = _environment(root)
+	return _ENVIRONMENT_CACHE[key]
 
 
 def import_module(name, package=None):
