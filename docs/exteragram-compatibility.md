@@ -59,7 +59,7 @@ Telegram TL schema. There is therefore no finite total from which to calculate
 an overall “remaining methods” count. The 24 compatibility surfaces above are
 the finite progress measure; the named request handlers are tracked separately.
 
-The current full Python compatibility discovery run passes 686 tests with four
+The current full Python compatibility discovery run passes 687 tests with four
 expected skips and eight subtests. The Release build packages the current
 `dev_server_transport.py` module, verified against the source tree by SHA-256.
 The pinned exteraGram SDK `DevServer` was exercised end to end on Windows with
