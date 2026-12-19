@@ -35,6 +35,7 @@ from metadata import (
 from ui.settings import Custom, Divider, EditText, Input, Text
 
 _MISSING_MODULE = object()
+_PERSISTENT_NATIVE_FALLBACK_ORIGINAL = None
 
 
 @contextmanager
@@ -966,8 +967,9 @@ def _install_native_fallbacks():
 
 def _install_persistent_native_fallbacks():
 	"""Guard lazy Android ``.so`` imports made after plugin startup."""
+	global _PERSISTENT_NATIVE_FALLBACK_ORIGINAL
 	if os.name != "nt" or getattr(ctypes.CDLL, "_ayu_persistent_fallback", False):
-		return
+		return lambda: None
 	original = ctypes.CDLL
 	def load(name, *args, **kwargs):
 		lower = str(name).casefold()
@@ -977,7 +979,14 @@ def _install_persistent_native_fallbacks():
 			return _DesktopUnavailableNative()
 		return original(name, *args, **kwargs)
 	load._ayu_persistent_fallback = True
+	_PERSISTENT_NATIVE_FALLBACK_ORIGINAL = original
 	ctypes.CDLL = load
+	def restore():
+		global _PERSISTENT_NATIVE_FALLBACK_ORIGINAL
+		if ctypes.CDLL is load:
+			ctypes.CDLL = original
+		_PERSISTENT_NATIVE_FALLBACK_ORIGINAL = None
+	return restore
 
 
 def _retain_packit_db_fallback(module_names):
@@ -1653,6 +1662,7 @@ class PluginRuntime:
         self._plugin_wheel_dirs = {}
         self._plugin_aliases = {}
         self._pill_instances = {}
+        self._native_fallback_restore = None
         self._dependency_dir = Path(dependency_dir) if dependency_dir is not None else None
         from android_telegram import install_modules
         self._android_telegram_modules = install_modules()
@@ -1863,7 +1873,9 @@ class PluginRuntime:
             _retain_packit_db_fallback(
                 self._local_modules_since(modules_before_load, plugin_directory))
             native_restore()
-            _install_persistent_native_fallbacks()
+            persistent_restore = _install_persistent_native_fallbacks()
+            if self._native_fallback_restore is None:
+                self._native_fallback_restore = persistent_restore
             native_restore = None
             self._plugins[plugin_id] = (plugin, module_name)
             from android_telegram import _DesktopPlugin, _DesktopPluginsController
@@ -3142,4 +3154,7 @@ class PluginRuntime:
         if controller._runtime is self:
             controller._runtime = None
             controller._registry = None
+        if self._native_fallback_restore is not None:
+            self._native_fallback_restore()
+            self._native_fallback_restore = None
         return errors
