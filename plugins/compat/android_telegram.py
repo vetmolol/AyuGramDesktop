@@ -10225,6 +10225,104 @@ class _DesktopSvgHelper:
 		return cls._asset(svg).to_svg_bitmap(width or None, height or None, white)
 
 
+class _DesktopDocumentObject:
+	@staticmethod
+	def getSvgThumb(document, _placeholder_color=0, _scale=1.0):
+		for attribute in ("svg", "svg_data", "mime_type"):
+			value = getattr(document, attribute, None)
+			if isinstance(value, str) and value.lstrip().startswith("<svg"):
+				return _DesktopSvgHelper.getDrawable(value)
+		return None
+
+
+class _DesktopCircularProgressDrawable(_AndroidDrawable.Drawable):
+	def __init__(self, *args):
+		super().__init__()
+		self.size = float(args[0]) if len(args) >= 3 else 24.0
+		self.thickness = float(args[1]) if len(args) >= 3 else 2.0
+		self.color = int(args[-1]) if args else 0
+		self.progress = 0.0
+		self.running = False
+	def setColor(self, color): self.color = int(color)
+	def setProgress(self, progress): self.progress = float(progress)
+	def start(self): self.running = True
+	def stop(self): self.running = False
+	def isRunning(self): return self.running
+
+
+class _DesktopAnimatedEmojiSpan:
+	def __init__(self, document_id=0, paint_metrics=None):
+		self.document_id = int(document_id)
+		self.paint_metrics = paint_metrics
+
+
+class _DesktopCubicBezierInterpolator:
+	class _Ease:
+		def getInterpolation(self, value):
+			value = max(0.0, min(1.0, float(value)))
+			return 1.0 - (1.0 - value) ** 5
+	EASE_OUT_QUINT = _Ease()
+
+
+class _DesktopScaleStateListAnimator:
+	@staticmethod
+	def apply(view, *_args):
+		set_animator = getattr(view, "setStateListAnimator", None)
+		if callable(set_animator):
+			set_animator({"scale": tuple(_args)})
+		return view
+
+
+class _DesktopStickerImageView(BackupImageView):
+	def __init__(self, context=None, current_account=0):
+		super().__init__(context)
+		self.currentAccount = int(current_account)
+	def setImage(self, location, *args):
+		return super().setImage(location, *args)
+
+
+class _DesktopActionBarMenuSubItem(TextView):
+	def __init__(self, context=None, *_args):
+		super().__init__(context)
+		self.subtext = None
+		self.item_height = None
+		self.icon = None
+	def setTextAndIcon(self, text, icon):
+		self.setText(text); self.icon = int(icon)
+	def setSubtext(self, text): self.subtext = str(text)
+	def setItemHeight(self, height): self.item_height = int(height)
+
+
+class _DesktopSlideIntChooseView(View):
+	class Options:
+		@classmethod
+		def make(cls, _label_type, minimum, maximum, to_string):
+			value = cls(); value.minimum = int(minimum); value.maximum = int(maximum)
+			value.toString = to_string; return value
+	def __init__(self, context=None, *_args):
+		super().__init__(context); self.value = 0; self.options = None; self.callback = None
+	def set(self, value, options, callback):
+		self.value = int(value); self.options = options; self.callback = callback
+	def setValue(self, value):
+		self.value = int(value)
+		if self.callback is not None and hasattr(self.callback, "run"):
+			self.callback.run(self.value)
+
+
+class _DesktopHintView2(FrameLayout):
+	def __init__(self, context=None, *_args):
+		super().__init__(context); self.text = ""; self.max_width = 0; self.duration = 0; self.joint = 0
+	def setText(self, text): self.text = str(text)
+	def getText(self): return self.text
+	def getTextPaint(self): return SimpleNamespace()
+	def setMaxWidthPx(self, width): self.max_width = int(width)
+	def setDuration(self, duration): self.duration = int(duration)
+	def setJointPx(self, joint): self.joint = int(joint)
+	def show(self): self.setVisibility(View.VISIBLE)
+	@staticmethod
+	def cutInFancyHalf(text, _paint=None): return max(1, len(str(text)) // 2)
+
+
 class _DesktopPillList(list):
 	def size(self):
 		return len(self)
@@ -16009,8 +16107,10 @@ def install_modules():
 	ui.Stories = stories
 	stories.recorder = stories_recorder
 	stories_recorder.ButtonWithCounterView = _DesktopButtonWithCounterView
+	stories_recorder.HintView2 = _DesktopHintView2
 	ui.ActionBar = actionbar
 	actionbar.ActionBarMenuItem = _DesktopActionBarMenuItem
+	actionbar.ActionBarMenuSubItem = _DesktopActionBarMenuSubItem
 	ui.Cells = cells
 	cells.DialogCell = _DesktopDialogCell
 	cells.ChatMessageCell = _DesktopChatMessageCell
@@ -16018,6 +16118,7 @@ def install_modules():
 	cells.TextSettingsCell = TextSettingsCell
 	cells.BaseCell = _DesktopBaseCell
 	cells.BaseCell.RippleDrawableSafe = _AndroidDrawable.RippleDrawable
+	cells.SlideIntChooseView = _DesktopSlideIntChooseView
 	ui.Components = components
 	components.RecyclerListView = _DesktopRecyclerListView
 	components.Premium = premium
@@ -16060,6 +16161,7 @@ def install_modules():
 	messenger.AndroidUtilities = AndroidUtilities
 	messenger.LocaleController = _DesktopLocaleController
 	messenger.ImageLocation = _DesktopImageLocation
+	messenger.DocumentObject = _DesktopDocumentObject
 	messenger.SendMessagesHelper = _SendMessagesHelper
 	from runtime import (
 		DesktopMessage,
@@ -17148,6 +17250,13 @@ def install_modules():
 	components.Bulletin = _DesktopBulletin
 	components.MediaActionDrawable = _DesktopMediaActionDrawable
 	components.OutlineTextContainerView = _DesktopOutlineTextContainerView
+	components.AnimatedEmojiSpan = _DesktopAnimatedEmojiSpan
+	components.CircularProgressDrawable = _DesktopCircularProgressDrawable
+	components.CubicBezierInterpolator = _DesktopCubicBezierInterpolator
+	components.ScaleStateListAnimator = _DesktopScaleStateListAnimator
+	components.StickerImageView = _DesktopStickerImageView
+	components.SvgHelper = _DesktopSvgHelper
+	components.Switch = Switch
 	components.RLottieDrawable = _DesktopRLottieDrawable
 	components.UniversalAdapter = RecyclerView.Adapter
 	from exteragram_badges import install_modules as install_badge_modules

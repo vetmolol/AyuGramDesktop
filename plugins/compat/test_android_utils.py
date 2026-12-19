@@ -214,6 +214,37 @@ class AndroidUtilsTests(unittest.TestCase):
         span = RelativeSizeSpan(0.6)
         self.assertAlmostEqual(span.getSizeChange(), 0.6)
 
+    def test_packit_telegram_component_facades_are_resolvable(self):
+        from android_telegram import install_modules
+        install_modules()
+        from org.telegram.messenger import DocumentObject
+        from org.telegram.ui.ActionBar import ActionBarMenuSubItem
+        from org.telegram.ui.Cells import SlideIntChooseView
+        from org.telegram.ui.Components import (
+            AnimatedEmojiSpan, CircularProgressDrawable,
+            CubicBezierInterpolator, ScaleStateListAnimator,
+            StickerImageView, SvgHelper, Switch,
+        )
+        from org.telegram.ui.Stories.recorder import HintView2
+
+        self.assertIsNone(DocumentObject.getSvgThumb(object()))
+        self.assertEqual(ActionBarMenuSubItem().item_height, None)
+        options = SlideIntChooseView.Options.make(0, 1, 5, None)
+        self.assertEqual((options.minimum, options.maximum), (1, 5))
+        drawable = CircularProgressDrawable(0xFF00FF00)
+        drawable.start()
+        self.assertTrue(drawable.isRunning())
+        self.assertGreaterEqual(
+            CubicBezierInterpolator.EASE_OUT_QUINT.getInterpolation(0.5), 0.5)
+        self.assertIs(Switch, Switch)
+        self.assertEqual(AnimatedEmojiSpan(42).document_id, 42)
+        self.assertIsNotNone(StickerImageView())
+        self.assertTrue(hasattr(SvgHelper, "getBitmap"))
+        hint = HintView2()
+        hint.setText("hello")
+        self.assertEqual(hint.getText(), "hello")
+        ScaleStateListAnimator.apply(hint)
+
     def test_desktop_fragment_exposes_theme_resource_provider(self):
         from android_telegram import DesktopFragment, _DesktopTheme, install_modules
         install_modules()
