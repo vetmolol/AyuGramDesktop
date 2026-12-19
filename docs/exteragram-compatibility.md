@@ -59,11 +59,11 @@ Telegram TL schema. There is therefore no finite total from which to calculate
 an overall “remaining methods” count. The 24 compatibility surfaces above are
 the finite progress measure; the named request handlers are tracked separately.
 
-The full Python compatibility suite collects 694 test items. Its latest
+The full Python compatibility suite collects 705 test items. Its latest
 unrestricted run passed 700 tests with four expected skips and 25 subtests.
 In the current restricted environment, the three Windows named-pipe tests
 cannot connect to their endpoints. With those three deselected, 686 tests pass
-with four skips and 19 subtests. Catalog update selection treats malformed installed versions as recoverable and offers the verified repository entry. The `.elyx.zip` repository path is covered end to end with canonical Elyx `refmap` and `metainfo`: it verifies archive ID/version, installs into the managed plugin directory, enables the entry, and runs `on_plugin_load`. Live catalog updates across `.plugin` to `.elyx.zip` preserve plugin settings and start the replacement runtime. The reverse `.elyx.zip` to `.plugin` update path is also exercised with settings preservation and replacement startup. If Elyx startup fails, the previous Python file, registry state, settings, and running plugin are restored. The Release build packages the current
+with four skips and 19 subtests. Catalog update selection uses PEP 440 ordering, so stable releases supersede prereleases, and treats malformed installed versions as recoverable by offering the verified repository entry. The `.elyx.zip` repository path is covered end to end with canonical Elyx `refmap` and `metainfo`: it verifies archive ID/version, installs into the managed plugin directory, enables the entry, and runs `on_plugin_load`. Live catalog updates across `.plugin` to `.elyx.zip` preserve plugin settings and start the replacement runtime. The reverse `.elyx.zip` to `.plugin` update path is also exercised with settings preservation and replacement startup. If Elyx startup fails, the previous Python file, registry state, settings, and running plugin are restored. The Release build packages the current
 `dev_server_transport.py` module, verified against the source tree by SHA-256.
 The pinned exteraGram SDK `DevServer` was exercised end to end on Windows with
 a registered test plugin. Its `get_plugins`, enable, enabled-state reporting,
@@ -358,6 +358,7 @@ verification in AyuGram Desktop.
 
 The exteria project license requires permission to use its code in a separate
 project; its implementation must not be copied without the required rights.
+
 
 
 
