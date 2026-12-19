@@ -2517,6 +2517,18 @@ def send_request(request, fn, *, account=None):
 				or not -2147483648 <= hash_value <= 2147483647):
 			raise ValueError("messages.getStickerSet hash must be a signed 32-bit integer")
 		params = {"stickerset": input_set, "hash": hash_value}
+	elif request.method == "messages.getCustomEmojiDocuments":
+		document_ids = []
+		for document_id in list(getattr(request, "document_id", ()) or ()):
+			if (isinstance(document_id, bool) or not isinstance(document_id, int)
+					or not 0 < document_id <= 9223372036854775807):
+				raise ValueError(
+					"messages.getCustomEmojiDocuments IDs must be positive longs")
+			document_ids.append(str(document_id))
+		if not document_ids or len(document_ids) > 200:
+			raise ValueError(
+				"messages.getCustomEmojiDocuments requires 1 to 200 IDs")
+		params = {"document_id": document_ids}
 	elif request.method == "messages.sendReaction":
 		peer = _rpc_input_peer(getattr(request, "peer", None),
 			"messages.sendReaction")

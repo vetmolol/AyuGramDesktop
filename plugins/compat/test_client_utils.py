@@ -1147,6 +1147,23 @@ class ClientUtilsTests(unittest.TestCase):
                         lambda _response, _error: None, account=3)
             self.assertEqual(effects[0]["params"]["stickerset"], expected)
 
+    def test_get_custom_emoji_documents_bridges_64_bit_ids(self):
+        from android_telegram import install_modules
+        from client_utils import send_request
+        from unittest.mock import patch
+        install_modules()
+        from org.telegram.tgnet import TLRPC
+
+        request = TLRPC.TL_messages_getCustomEmojiDocuments()
+        request.document_id.extend([123, 9007199254741999])
+        with patch("plugin_settings._plugin", return_value=None):
+            with collect_effects() as effects:
+                send_request(request, lambda _response, _error: None, account=3)
+        self.assertEqual(effects[0]["method"],
+            "messages.getCustomEmojiDocuments")
+        self.assertEqual(effects[0]["params"], {
+            "document_id": ["123", "9007199254741999"]})
+
     def test_unread_mention_requests_serialize_peer_and_topic_fields(self):
         from android_telegram import install_modules
         from client_utils import send_request

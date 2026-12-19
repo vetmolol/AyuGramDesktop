@@ -5332,6 +5332,38 @@ void ApplyRpcRequestEffect(Worker *worker, const QJsonObject &effect) {
 		}).fail([complete](const MTP::Error &error) {
 			complete({}, error.type());
 		}).send();
+	} else if (method == QStringLiteral("messages.getCustomEmojiDocuments")) {
+		const auto values = params.value(QStringLiteral("document_id")).toArray();
+		if (values.isEmpty() || values.size() > 200) {
+			complete({}, QStringLiteral("CUSTOM_EMOJI_DOCUMENT_IDS_INVALID"));
+			return;
+		}
+		QVector<MTPlong> ids;
+		ids.reserve(values.size());
+		for (const auto &value : values) {
+			bool valid = false;
+			const auto id = value.toString().toLongLong(&valid);
+			if (!valid || id <= 0) {
+				complete({}, QStringLiteral("CUSTOM_EMOJI_DOCUMENT_IDS_INVALID"));
+				return;
+			}
+			ids.push_back(MTP_long(id));
+		}
+		session->api().request(MTPmessages_GetCustomEmojiDocuments(
+			MTP_vector<MTPlong>(ids)
+		)).done([complete](const MTPVector<MTPDocument> &result) {
+			mtpBuffer serialized;
+			result.write(serialized);
+			if (serialized.isEmpty()) {
+				complete({}, QStringLiteral("EMPTY_RESPONSE"));
+				return;
+			}
+			const auto *from = serialized.constData();
+			complete(QJsonObject{{QStringLiteral("__tl_dump__"),
+				MTP::details::DumpToText(from, from + serialized.size())}});
+		}).fail([complete](const MTP::Error &error) {
+			complete({}, error.type());
+		}).send();
 	} else if (method == QStringLiteral("messages.getAvailableReactions")) {
 		const auto hash = SafeJsonInteger(params.value(QStringLiteral("hash")));
 		if (!hash || *hash < INT_MIN || *hash > INT_MAX) {

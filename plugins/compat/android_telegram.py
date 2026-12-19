@@ -3334,6 +3334,14 @@ class _GetStickerSet(TLRequest):
 		self.hash = 0
 
 
+class _GetCustomEmojiDocuments(TLRequest):
+	method = "messages.getCustomEmojiDocuments"
+
+	def __init__(self):
+		super().__init__()
+		self.document_id = _MutableVector()
+
+
 class _InputStickerSetID:
 	kind = "id"
 
@@ -15022,6 +15030,7 @@ def install_modules():
 		TL_messages_getMessagesViews=_GetMessagesViews,
 		TL_messages_getAvailableReactions=_GetAvailableReactions,
 		TL_messages_getStickerSet=_GetStickerSet,
+		TL_messages_getCustomEmojiDocuments=_GetCustomEmojiDocuments,
 		TL_inputStickerSetID=_InputStickerSetID,
 		TL_inputStickerSetShortName=_InputStickerSetShortName,
 		TL_inputStickerSetEmpty=_InputStickerSetEmpty,
