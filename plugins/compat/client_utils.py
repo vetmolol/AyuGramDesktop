@@ -3892,7 +3892,7 @@ def send_message(params, parse_mode=None, *, account=None):
 	if not search_links:
 		effect["searchLinks"] = False
 	if disable_preview:
-		effect["no_webpage"] = True
+		effect["searchLinks"] = False
 	for key in ("replyToMsg", "replyToTopMsg", "scheduleDate", "scheduleRepeatPeriod", "effect_id"):
 		value = params.get(key)
 		if value is not None:

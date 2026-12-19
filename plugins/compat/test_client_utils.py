@@ -2883,7 +2883,7 @@ class Plugin(BasePlugin):
     def test_send_text_disables_web_page_preview(self):
         with collect_effects() as effects:
             send_text(1, "https://example.test", disable_web_page_preview=True)
-        self.assertTrue(effects[0]["no_webpage"])
+        self.assertFalse(effects[0]["searchLinks"])
 
     def test_send_text_markdown_and_reply_options_are_translated(self):
         with collect_effects() as effects, account_scope(7):
