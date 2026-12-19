@@ -17448,6 +17448,11 @@ def install_modules():
 	_bridge_build_version = (_bridge_version_parts[0] * 10000
 		+ (_bridge_version_parts[1] if len(_bridge_version_parts) > 1 else 0) * 100
 		+ (_bridge_version_parts[2] if len(_bridge_version_parts) > 2 else 0))
+	try:
+		import base_plugin
+		base_plugin.__compat_app_version__ = _bridge_app_version
+	except ImportError:
+		pass
 	messenger.BuildVars = SimpleNamespace(DEBUG_VERSION=False, APP_VERSION=_bridge_app_version,
 		BUILD_VERSION=_bridge_build_version, BUILD_VERSION_STRING=_bridge_app_version)
 	messenger.ImageLoader = _DesktopImageLoader

@@ -904,19 +904,25 @@ class AndroidUtilsTests(unittest.TestCase):
 
     def test_package_manager_reports_bridge_app_version(self):
         from android_telegram import install_modules
+        import base_plugin
         install_modules()
         from android.content import Context
         context = Context()
+        original_compat_version = base_plugin.__compat_app_version__
         with patch.dict(os.environ, {"AYUGRAM_EXTERAGRAM_APP_VERSION": "13.1.1"}):
+            install_modules()
             info = context.getPackageManager().getPackageInfo(
                 context.getPackageName(), 0)
             self.assertEqual(info.versionName, "13.1.1")
             self.assertEqual(info.versionCode, 130101)
+            self.assertEqual(base_plugin.__compat_app_version__, "13.1.1")
         with patch.dict(os.environ, {"AYUGRAM_EXTERAGRAM_APP_VERSION": "invalid"}):
+            install_modules()
             info = context.getPackageManager().getPackageInfo(
                 context.getPackageName(), 0)
             self.assertEqual(info.versionName, "12.9.0")
             self.assertEqual(info.versionCode, 120900)
+        base_plugin.__compat_app_version__ = original_compat_version
 
     def test_android_resources_configuration_and_asset_manager(self):
         from android_telegram import install_modules
