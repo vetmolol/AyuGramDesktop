@@ -1043,6 +1043,8 @@ void MainMenu::setupMenu() {
 					QStringLiteral("item_id")).toString();
 				const auto title = item.value(
 					QStringLiteral("text")).toString();
+				const auto subtext = item.value(
+					QStringLiteral("subtext")).toString();
 				const auto hasLongClick = item.value(
 					QStringLiteral("has_long_click")).toBool();
 				const auto longPress = [guard, manager, pluginId, itemId,
@@ -1065,9 +1067,15 @@ void MainMenu::setupMenu() {
 							});
 					}
 				};
+				const auto label = subtext.isEmpty()
+					? title
+					: (title + QLatin1Char('\n') + subtext);
 				const auto button = AddButtonWithIcon(guard->_menu,
-					rpl::single(title), st::mainMenuButton,
+					rpl::single(label), st::mainMenuButton,
 					{ &st::menuIconSettings });
+				if (!subtext.isEmpty()) {
+					button->setAllowTextLines(2);
+				}
 				button->setClickedCallback([manager, pluginId, itemId, context] {
 					if (!manager->active()) {
 						return;
