@@ -62,6 +62,9 @@ the finite progress measure; the named request handlers are tracked separately.
 The current full Python compatibility discovery run passes 615 tests with four
 expected skips. The Release build also packages the same compatibility modules
 as the source tree, verified by SHA-256 for the changed Android bridge.
+Manual runtime probes additionally load the public ADB Lite, Auto Forwarder,
+and Templates plugins from the reference collection, including their startup
+effects and background worker cleanup.
 
 For `messages.sendMessage`, `messages.sendMedia`, and
 `messages.sendMultiMedia`, the bridge also preserves `send_as`, both
