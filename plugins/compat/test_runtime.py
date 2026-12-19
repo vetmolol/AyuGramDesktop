@@ -70,6 +70,17 @@ class RuntimeTests(unittest.TestCase):
         encoded = lib.scl_to_json(result.doc)
         self.assertIn(b'"desktop"', encoded.data[:encoded.len])
 
+    def test_lazy_scl_imports_use_persistent_desktop_cdll_fallback(self):
+        import ctypes
+        from runtime import _DesktopScl, _install_persistent_native_fallbacks
+
+        original = ctypes.CDLL
+        try:
+            _install_persistent_native_fallbacks()
+            self.assertIsInstance(ctypes.CDLL("libscl.so"), _DesktopScl)
+        finally:
+            ctypes.CDLL = original
+
     def test_packit_db_fallback_round_trips_values_and_awards(self):
         import ctypes
         import zlib

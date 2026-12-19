@@ -168,6 +168,9 @@ class _DesktopScl:
 			"scl_value_uint": self._value_uint,
 			"scl_value_float": self._value_float,
 			"scl_value_bool": self._value_bool,
+			"scl_value_date": self._value_string,
+			"scl_value_datetime": self._value_string,
+			"scl_value_duration": self._value_string,
 			"scl_value_is_null": lambda value: self._value(value) is None,
 			"scl_value_bytes": self._value_bytes,
 			"scl_list_len": lambda value: len(self._value(value) or []),
@@ -961,11 +964,34 @@ def _install_native_fallbacks():
 	return lambda: setattr(ctypes, "CDLL", original)
 
 
+def _install_persistent_native_fallbacks():
+	"""Guard lazy Android ``.so`` imports made after plugin startup."""
+	if os.name != "nt" or getattr(ctypes.CDLL, "_ayu_persistent_fallback", False):
+		return
+	original = ctypes.CDLL
+	def load(name, *args, **kwargs):
+		lower = str(name).casefold()
+		if lower.endswith("libscl.so"):
+			return _DesktopScl()
+		if lower.endswith(".so"):
+			return _DesktopUnavailableNative()
+		return original(name, *args, **kwargs)
+	load._ayu_persistent_fallback = True
+	ctypes.CDLL = load
+
+
 def _retain_packit_db_fallback(module_names):
-	"""Keep PackIt's DB fallback for calls made after plugin initialization."""
+	"""Keep PackIt's Desktop native fallbacks after initialization."""
 	for name in module_names:
 		module = sys.modules.get(name)
-		if module is None or not name.endswith(".core.NativeLoader"):
+		if module is None:
+			continue
+		if name.endswith(".scl.Native"):
+			# Lazy imports happen after the temporary CDLL hook is restored.
+			# Replace the already-imported native handle so those calls remain safe.
+			module._lib = _DesktopScl()
+			continue
+		if not name.endswith(".core.NativeLoader"):
 			continue
 		module.loadPackitDb = lambda: _DesktopPackitDb()
 		module.loadPackitKey = lambda: _DesktopPackitKey()
@@ -1837,6 +1863,7 @@ class PluginRuntime:
             _retain_packit_db_fallback(
                 self._local_modules_since(modules_before_load, plugin_directory))
             native_restore()
+            _install_persistent_native_fallbacks()
             native_restore = None
             self._plugins[plugin_id] = (plugin, module_name)
             from android_telegram import _DesktopPlugin, _DesktopPluginsController
