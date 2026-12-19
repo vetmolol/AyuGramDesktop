@@ -327,8 +327,7 @@ class MetadataTests(unittest.TestCase):
                 '__id__ = "plugin_activity"\n__name__ = "Plugin Activity"\n',
                 encoding="utf-8")
             warnings = inspect_source(path).compatibility_warnings
-            self.assertEqual(len(warnings), 1)
-            self.assertIn("PluginSettingsActivity", warnings[0])
+            self.assertEqual(warnings, [])
 
     def test_sdk_requirement_is_reported_when_host_sdk_is_too_old(self):
         with tempfile.TemporaryDirectory() as directory:

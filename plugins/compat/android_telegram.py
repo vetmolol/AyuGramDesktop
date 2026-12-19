@@ -16873,6 +16873,7 @@ def install_modules():
 	exteragram_plugins_ui.components = exteragram_plugins_ui_components
 	exteragram_plugins_ui_components.templates = exteragram_plugins_ui_templates
 	exteragram_plugins_ui_templates.UniversalFragment = _DesktopUniversalFragment
+	exteragram_plugins_ui_templates.UniversalView = _DesktopUniversalFragment
 	exteragram_plugins.models = exteragram_models
 	exteragram_plugins.Plugin = _DesktopPlugin
 	exteragram_plugins.PluginsController = _DesktopPluginsController
