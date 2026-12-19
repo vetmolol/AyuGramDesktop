@@ -59,8 +59,10 @@ Telegram TL schema. There is therefore no finite total from which to calculate
 an overall “remaining methods” count. The 24 compatibility surfaces above are
 the finite progress measure; the named request handlers are tracked separately.
 
-The current full Python compatibility discovery run passes 687 tests with four
-expected skips and eight subtests. The Release build packages the current
+The full Python compatibility suite contains 688 tests. The last unrestricted
+run passed all 688 tests with four expected skips and eight subtests. In the
+current restricted environment, 685 passed and three Windows named-pipe tests
+could not connect to their endpoints. The Release build packages the current
 `dev_server_transport.py` module, verified against the source tree by SHA-256.
 The pinned exteraGram SDK `DevServer` was exercised end to end on Windows with
 a registered test plugin. Its `get_plugins`, enable, enabled-state reporting,
