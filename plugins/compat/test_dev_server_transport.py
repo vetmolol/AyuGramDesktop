@@ -14,6 +14,29 @@ from plugin_imports import PluginLocalImporter
 
 @unittest.skipUnless(os.name == "nt", "Windows named pipes are required")
 class WindowsDevServerTransportTests(unittest.TestCase):
+	def test_sdk_dev_server_ping_uses_authenticated_named_pipe(self):
+		from android_telegram import install_modules
+		install_modules()
+		import dev_server
+
+		state_root = tempfile.TemporaryDirectory()
+		self.addCleanup(state_root.cleanup)
+		with patch.dict(os.environ, {"LOCALAPPDATA": state_root.name}):
+			self.assertTrue(dev_server_transport.install(dev_server))
+			thread = dev_server.DevServer.start_server()
+			client = None
+			try:
+				client = dev_server_transport.connect()
+				client.send_bytes(b'{"@":"ping","#":917}')
+				self.assertEqual(json.loads(client.recv_bytes().decode("utf-8")),
+					{"#": 917, "pong": True})
+			finally:
+				if client is not None:
+					client.close()
+				dev_server.DevServer.stop_server()
+				thread.join(2)
+			self.assertFalse(thread.is_alive())
+
 	def test_client_peer_close_is_reported_as_eof(self):
 		class Connection:
 			def poll(self, _timeout):
