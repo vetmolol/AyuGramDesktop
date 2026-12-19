@@ -1448,6 +1448,7 @@ class PluginRuntime:
                 for index in view_path):
             raise ValueError("Custom setting view path must contain non-negative integers")
         if action not in {"click", "text", "checked", "scroll", "layout",
+                "editor_action",
                 "progress", "tracking_start", "tracking_stop",
                 "factory_click", "factory_long_click"}:
             raise ValueError(f"Unknown custom setting view action: {action}")
@@ -1481,7 +1482,12 @@ class PluginRuntime:
             if view is None:
                 raise IndexError("Custom setting view path is out of range")
         with _plugin_scope(plugin):
-            if action == "click":
+            if action == "editor_action":
+                from android_views import EditText
+                if not isinstance(view, EditText):
+                    raise TypeError("Editor actions require an EditText")
+                invoked = view.dispatchEditorAction()
+            elif action == "click":
                 invoked = bool(view.performClick())
             elif action == "checked":
                 from android_views import CompoundButton
@@ -1723,6 +1729,11 @@ class PluginRuntime:
                     modifiers=value.get("modifiers", 0),
                     repeat_count=value.get("repeat_count"))
                 handled = target.dispatchKeyEvent(event)
+            elif action == "editor_action":
+                from android_views import EditText
+                if not isinstance(target, EditText):
+                    raise TypeError("Editor actions require an EditText")
+                handled = target.dispatchEditorAction()
             elif action == "checked":
                 if not isinstance(target, CompoundButton) or type(value) is not bool:
                     raise TypeError("Checked action requires a CompoundButton and boolean")
@@ -1736,7 +1747,7 @@ class PluginRuntime:
             elif not target.performClick():
                 return {"invoked": False}
         result = {"invoked": True}
-        if action == "key":
+        if action in {"key", "editor_action"}:
             result["handled"] = handled
         return result
 

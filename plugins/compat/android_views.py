@@ -1593,6 +1593,10 @@ class TextView(View):
 	COMPLEX_UNIT_IN = 4
 	COMPLEX_UNIT_MM = 5
 
+	class OnEditorActionListener:
+		def onEditorAction(self, view, action_id, event):
+			raise NotImplementedError
+
 	def __init__(self, context=None):
 		super().__init__(context)
 		self.text = ""
@@ -1612,6 +1616,8 @@ class TextView(View):
 		self.include_font_padding = True
 		self.typeface = None
 		self._text_watchers = []
+		self._editor_action_listener = None
+		self.ime_options = 0
 
 	def setText(self, text):
 		previous = self.text
@@ -1644,6 +1650,31 @@ class TextView(View):
 
 	def getText(self):
 		return JavaText(self.text)
+
+	def setOnEditorActionListener(self, listener):
+		self._editor_action_listener = (_listener(listener, "onEditorAction")
+			if listener else None)
+		self._changed(editor_action_listener=listener is not None)
+
+	def setImeOptions(self, options):
+		if isinstance(options, bool) or not isinstance(options, int):
+			raise TypeError("IME options must be an integer")
+		self.ime_options = options
+		self._changed(ime_options=options)
+
+	def getImeOptions(self):
+		return self.ime_options
+
+	def dispatchEditorAction(self, action_id=None, event=None):
+		if not self.enabled or self._editor_action_listener is None:
+			return False
+		if action_id is None:
+			# QLineEdit submits with Return; Android single-line inputs normally
+			# map that key to IME_ACTION_DONE unless an explicit action is set.
+			action_id = self.ime_options & 0xFF
+			if action_id == 0:
+				action_id = 6
+		return bool(self._editor_action_listener(self, action_id, event))
 
 	def append(self, text):
 		self.setText(self.text + str(text))
@@ -1737,7 +1768,9 @@ class TextView(View):
 			"text_size_unit": self.text_size_unit, "gravity": self.gravity,
 			"typeface": self.typeface,
 			"clickable": self.clickable, "single_line": self.single_line,
-			"include_font_padding": self.include_font_padding}
+			"include_font_padding": self.include_font_padding,
+			"editor_action_listener": self._editor_action_listener is not None,
+			"ime_options": self.ime_options}
 
 
 class EditText(TextView):

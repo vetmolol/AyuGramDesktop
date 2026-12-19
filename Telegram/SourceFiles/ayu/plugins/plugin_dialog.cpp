@@ -1651,6 +1651,13 @@ private:
 							invokeCustomView(rowIndex, path,
 								QStringLiteral("text"), edit->text());
 						});
+					if (spec.value(QStringLiteral("editor_action_listener")).toBool()) {
+						QObject::connect(edit, &QLineEdit::returnPressed, edit,
+							[path, invokeCustomView, rowIndex] {
+								invokeCustomView(rowIndex, path,
+									QStringLiteral("editor_action"));
+							});
+					}
 					widget = edit;
 				} else if (type == QStringLiteral("text_view")
 					|| type == QStringLiteral("button")) {

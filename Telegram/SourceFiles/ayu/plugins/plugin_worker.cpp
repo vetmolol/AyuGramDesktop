@@ -2945,6 +2945,13 @@ QWidget *BuildAlertView(
 			[workerGuard, dialogId, viewId = *id](const QString &text) {
 			RequestAlertDialogViewAction(workerGuard, dialogId, viewId, text);
 		});
+		if (spec.value(QStringLiteral("editor_action_listener")).toBool()) {
+			QObject::connect(edit, &QLineEdit::returnPressed, edit,
+				[workerGuard, dialogId, viewId = *id] {
+				RequestAlertDialogViewAction(workerGuard, dialogId, viewId, {},
+					QStringLiteral("editor_action"));
+			});
+		}
 		widget = edit;
 	} else if (type == QStringLiteral("text_view")
 		|| type == QStringLiteral("button")) {

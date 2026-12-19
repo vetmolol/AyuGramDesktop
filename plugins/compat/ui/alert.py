@@ -455,7 +455,11 @@ def dispatch_view_action(dialog_id, view_id, value=None, action=None):
 	handled = False
 	with _plugin_scope(plugin):
 		from android_views import CompoundButton, EditText
-		if action == "scroll":
+		if action == "editor_action":
+			if not isinstance(view, EditText):
+				return {"delivered": False}
+			handled = view.dispatchEditorAction()
+		elif action == "scroll":
 			if not isinstance(value, dict):
 				raise TypeError("scroll view action requires an event object")
 			from android_views import ScrollView
@@ -501,7 +505,7 @@ def dispatch_view_action(dialog_id, view_id, value=None, action=None):
 		elif callable(view.click_listener):
 			view.click_listener(view)
 	result = {"delivered": True}
-	if action == "key":
+	if action in {"key", "editor_action"}:
 		result["handled"] = handled
 	return result
 

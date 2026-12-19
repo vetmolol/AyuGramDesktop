@@ -507,6 +507,35 @@ class Dialog(BasePlugin):
 		dispatch(self.runtime, {"op": "alert_dialog_closed",
 			"dialog_id": effects[0]["dialog_id"], "cancelled": False})
 
+	def test_editor_action_listener_is_dispatched_from_native_view_event(self):
+		from android.view.inputmethod import EditorInfo
+		from runtime import _plugin_scope
+		from ui.alert import AlertDialogBuilder
+		plugin = self.runtime._plugins["dialog"][0]
+		seen = []
+		edit = EditText()
+		class EditorActionListener(TextView.OnEditorActionListener):
+			def onEditorAction(self, view, action_id, event):
+				seen.append((view, action_id, event))
+				return action_id == EditorInfo.IME_ACTION_SEARCH
+		edit.setImeOptions(EditorInfo.IME_ACTION_SEARCH)
+		edit.setOnEditorActionListener(EditorActionListener())
+		builder = AlertDialogBuilder(None).set_view(edit)
+		with collect_effects() as effects, _plugin_scope(plugin):
+			builder.show()
+		self.assertTrue(effects[0]["view"]["editor_action_listener"])
+		self.assertEqual(effects[0]["view"]["ime_options"],
+			EditorInfo.IME_ACTION_SEARCH)
+		self.assertEqual(dispatch(self.runtime, {
+			"op": "alert_dialog_view_action",
+			"dialog_id": effects[0]["dialog_id"],
+			"view_id": edit.view_id,
+			"action": "editor_action"}),
+			{"delivered": True, "handled": True})
+		self.assertEqual(seen, [(edit, EditorInfo.IME_ACTION_SEARCH, None)])
+		dispatch(self.runtime, {"op": "alert_dialog_closed",
+			"dialog_id": effects[0]["dialog_id"], "cancelled": False})
+
 	def test_android_touch_listener_receives_motion_event_from_native_view(self):
 		from runtime import _plugin_scope
 		from ui.alert import AlertDialogBuilder
