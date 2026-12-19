@@ -125,6 +125,7 @@ class AlertDialogBuilder:
 		self._button_color_key = None
 		self._top_image_data = None
 		self._top_background_color = None
+		self._top_animation_is_new = False
 
 	def get_context(self):
 		"""Return the context supplied when this dialog builder was created."""
@@ -228,6 +229,12 @@ class AlertDialogBuilder:
 		self._top_background_color = background_color & 0xFFFFFFFF
 		self._top_animation = {"size": size, "auto_repeat": auto_repeat,
 			"layer_colors": layer_colors}
+		return self
+
+	def set_top_animation_is_new(self, is_new):
+		if type(is_new) is not bool:
+			raise TypeError("is_new must be a boolean")
+		self._top_animation_is_new = is_new
 		return self
 
 	def set_dim_enabled(self, enabled):
@@ -397,6 +404,7 @@ class AlertDialogBuilder:
 			"view": view, "view_height": self._view_height,
 			"top_image_data": self._top_image_data,
 			"top_animation": getattr(self, "_top_animation", None),
+			"top_animation_is_new": self._top_animation_is_new,
 			"top_background_color": self._top_background_color,
 			"dim_enabled": getattr(self, "_dim_enabled", True),
 			"blurred_background": getattr(self, "_blurred_background", None)})

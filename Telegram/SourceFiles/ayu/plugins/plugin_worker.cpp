@@ -70,6 +70,7 @@
 #include <QtWidgets/QProgressBar>
 #include <QtWidgets/QVBoxLayout>
 #include <QtWidgets/QHBoxLayout>
+#include <QtWidgets/QGridLayout>
 #include <QtWidgets/QLabel>
 #include <QtWidgets/QLineEdit>
 #include <QtWidgets/QCheckBox>
@@ -3189,14 +3190,24 @@ void ApplyAlertDialogEffect(Worker *worker, const QJsonObject &effect) {
 	const auto topImage = PluginImagePixmap(topImageValue);
 	const auto topImageIsLottie = topImageValue.isObject()
 		&& topImageValue.toObject().contains(QStringLiteral("lottie"));
+	const auto topAnimation = effect.value(QStringLiteral("top_animation")).toObject();
+	const auto topAnimationSize = SafeJsonInteger(
+		topAnimation.value(QStringLiteral("size")));
+	const auto topAnimationIsNew = effect.value(
+		QStringLiteral("top_animation_is_new")).toBool()
+		&& topAnimationSize && *topAnimationSize > 0
+		&& *topAnimationSize <= 4096;
 	const auto hasTopImage = !topImage.isNull() || topImageIsLottie;
 	const auto topBackground = SafeJsonInteger(
 		effect.value(QStringLiteral("top_background_color")));
-	const auto addTopImage = [&topImageValue, hasTopImage, topBackground](
+	const auto addTopImage = [&topImageValue, hasTopImage, topBackground,
+			topAnimationIsNew, topAnimationSize](
 			QVBoxLayout *layout, QWidget *parent) {
 		if (!hasTopImage) return;
 		auto header = new QWidget(parent);
-		auto headerLayout = new QVBoxLayout(header);
+		auto headerLayout = topAnimationIsNew
+			? static_cast<QBoxLayout*>(new QHBoxLayout(header))
+			: static_cast<QBoxLayout*>(new QVBoxLayout(header));
 		headerLayout->setContentsMargins(0, 0, 0, 0);
 		auto label = new PluginImageLabel(header);
 		label->setAlignment(Qt::AlignCenter);
@@ -3204,8 +3215,32 @@ void ApplyAlertDialogEffect(Worker *worker, const QJsonObject &effect) {
 			delete header;
 			return;
 		}
-		headerLayout->addWidget(label);
-		if (topBackground && *topBackground >= 0
+		if (topAnimationIsNew) {
+			const auto iconSize = int(*topAnimationSize);
+			const auto badgeSize = qMin(iconSize + 52, 4096);
+			header->setFixedHeight(92);
+			headerLayout->setContentsMargins(0, 32, 0, 0);
+			auto badge = new QWidget(header);
+			badge->setFixedSize(badgeSize, badgeSize);
+			if (topBackground && *topBackground >= 0
+				&& *topBackground <= 0xFFFFFFFFLL) {
+				const auto color = QColor::fromRgba(
+					static_cast<QRgb>(*topBackground));
+				badge->setStyleSheet(QStringLiteral(
+					"background-color: rgba(%1, %2, %3, %4); border-radius: %5px;")
+					.arg(color.red()).arg(color.green()).arg(color.blue())
+					.arg(color.alpha()).arg(badgeSize / 2));
+			}
+			label->setParent(badge);
+			label->setFixedSize(iconSize, iconSize);
+			auto badgeLayout = new QGridLayout(badge);
+			badgeLayout->setContentsMargins(0, 0, 0, 0);
+			badgeLayout->addWidget(label, 0, 0, Qt::AlignCenter);
+			headerLayout->addWidget(badge, 0, Qt::AlignCenter);
+		} else {
+			headerLayout->addWidget(label);
+		}
+		if (!topAnimationIsNew && topBackground && *topBackground >= 0
 			&& *topBackground <= 0xFFFFFFFFLL) {
 			auto palette = header->palette();
 			palette.setColor(QPalette::Window,

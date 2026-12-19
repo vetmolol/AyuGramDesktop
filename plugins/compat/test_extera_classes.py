@@ -45,6 +45,17 @@ class ExteraClassesTests(unittest.TestCase):
 		with self.assertRaises(ValueError):
 			CountingList.new_instance(-1)
 
+	def test_on_post_init_runs_after_construction_and_super_is_safe(self):
+		@java_subclass(ArrayList)
+		class PostInitializedList(Base):
+			def on_post_init(self, *args):
+				self.constructor_args = args
+				super().on_post_init(*args)
+
+		peer = PostInitializedList.new_instance(3)
+		self.assertEqual(peer.constructor_args, (3,))
+		self.assertIsNone(Base().on_post_init())
+
 	def test_desktop_proxy_generates_extra_methods_and_constructor_hooks(self):
 		from extera_utils.classes import jconstructor, jpreconstructor
 		class Parent:

@@ -324,6 +324,22 @@ class Dialog(BasePlugin):
 		self.assertEqual(plugin.get_setting("back"), -2)
 		self.assertTrue(plugin.get_setting("dismissed"))
 
+	def test_top_animation_new_style_is_validated_and_serialized(self):
+		from runtime import _plugin_scope
+		from ui.alert import AlertDialogBuilder
+		plugin = self.runtime._plugins["dialog"][0]
+		builder = AlertDialogBuilder(None).set_top_animation(1, 32, True, 0)
+		self.assertIs(builder.set_top_animation_is_new(True), builder)
+		with collect_effects() as effects, _plugin_scope(plugin):
+			builder.show()
+		self.assertTrue(effects[0]["top_animation_is_new"])
+		self.assertEqual(effects[0]["top_animation"]["size"], 32)
+		dispatch(self.runtime, {"op": "alert_dialog_closed",
+			"dialog_id": builder._dialog_id, "cancelled": False})
+		for invalid in (1, 0, None):
+			with self.subTest(invalid=invalid), self.assertRaises(TypeError):
+				AlertDialogBuilder(None).set_top_animation_is_new(invalid)
+
 	def test_unloading_plugin_emits_dialog_dismiss_effect(self):
 		self._show()
 		with collect_effects() as effects:
@@ -696,13 +712,13 @@ class Dialog(BasePlugin):
 			builder.set_top_image(True, 0)
 		for operation in (
 			lambda: builder.set_top_drawable(object(), 0),
-			lambda: builder.set_top_animation(1, 32, True, 0),
-			lambda: builder.set_dim_enabled(False),
-			lambda: builder.set_dialog_button_color_key(1),
-			lambda: builder.set_blurred_background(True),
 		):
 			with self.subTest(operation=operation), self.assertRaises(NotImplementedError):
 				operation()
+		self.assertIs(builder.set_dim_enabled(False), builder)
+		self.assertIs(builder.set_blurred_background(True), builder)
+		with self.assertRaises(NotImplementedError):
+			builder.set_dialog_button_color_key(1)
 
 
 if __name__ == "__main__":

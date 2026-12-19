@@ -536,6 +536,10 @@ class Base:
 		if "_extera_java_instance" not in self.__dict__:
 			self._initialize_java_instance(args, kwargs)
 
+	def on_post_init(self, *args):
+		"""SDK-compatible no-op called after a managed Java peer is constructed."""
+		return None
+
 	def _remember_plugin_owner(self):
 		try:
 			from extera_utils.lifecycle import _current
