@@ -4231,6 +4231,16 @@ class _ForwardMessages(TLRequest):
 		self.suggested_post = None
 
 
+class _DeleteChatUser(TLRequest):
+	method = "messages.deleteChatUser"
+
+	def __init__(self):
+		super().__init__()
+		self.chat_id = 0
+		self.user_id = None
+		self.revoke_history = False
+
+
 class _DeleteMessages(TLRequest):
 	method = "messages.deleteMessages"
 
@@ -15406,6 +15416,7 @@ def install_modules():
 		TL_messages_forwardMessages=_ForwardMessages,
 		TL_inputReplyToMessage=_InputReplyToMessage,
 		TL_messages_deleteMessages=_DeleteMessages,
+		TL_messages_deleteChatUser=_DeleteChatUser,
 		TL_channels_deleteMessages=_DeleteChannelMessages,
 		TL_messages_deleteScheduledMessages=_DeleteScheduledMessages,
 		TL_channels_getParticipant=_GetChannelParticipant,
