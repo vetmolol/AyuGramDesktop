@@ -8981,7 +8981,8 @@ class _DesktopResources:
 		entry = cls._entry(resource_id)
 		if entry[1] == "string" and entry[0] == "android":
 			value = _ANDROID_RESOURCE_STRINGS.get(entry[2])
-			if value is not None: return value
+			if value is not None:
+				return value % _args if _args else value
 		raise ValueError(f"No desktop string mapping for {entry[0]}.R.{entry[1]}.{entry[2]}")
 	getText = getString
 	@classmethod

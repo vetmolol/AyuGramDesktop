@@ -72,12 +72,18 @@ class AndroidUtilsTests(unittest.TestCase):
             "msg_plugins", "color", context.getPackageName()), 0)
 
     def test_android_framework_resource_values_cover_common_dialog_constants(self):
-        from android_telegram import install_modules
+        from android_telegram import _ANDROID_RESOURCE_STRINGS, install_modules
         install_modules()
         from android.content.res import Resources
         from android import R as AndroidR
         resources = Resources()
         self.assertEqual(resources.getString(AndroidR.string.ok), "OK")
+        _ANDROID_RESOURCE_STRINGS["format_test"] = "Hello %s"
+        try:
+            self.assertEqual(resources.getString(
+                AndroidR.string.format_test, "plugin"), "Hello plugin")
+        finally:
+            _ANDROID_RESOURCE_STRINGS.pop("format_test", None)
         self.assertFalse(resources.getBoolean(
             AndroidR.bool.config_enableTranslucentDecor))
         self.assertEqual(resources.getInteger(
