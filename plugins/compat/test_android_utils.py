@@ -228,6 +228,10 @@ class AndroidUtilsTests(unittest.TestCase):
         from org.telegram.ui.Stories.recorder import HintView2
 
         self.assertIsNone(DocumentObject.getSvgThumb(object()))
+        svg_doc = type("Document", (), {"svg": "<svg></svg>"})()
+        svg_thumb = DocumentObject.getSvgThumb(svg_doc)
+        svg_thumb.overrideWidthAndHeight(512, 512)
+        self.assertEqual((svg_thumb.width, svg_thumb.height), (512, 512))
         self.assertEqual(ActionBarMenuSubItem().item_height, None)
         options = SlideIntChooseView.Options.make(0, 1, 5, None)
         self.assertEqual((options.minimum, options.maximum), (1, 5))

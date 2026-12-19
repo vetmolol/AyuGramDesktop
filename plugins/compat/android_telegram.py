@@ -10226,12 +10226,27 @@ class _DesktopSvgHelper:
 
 
 class _DesktopDocumentObject:
+	class _SvgThumb:
+		def __init__(self, drawable):
+			self.drawable = drawable
+			self.width = None
+			self.height = None
+		def overrideWidthAndHeight(self, width, height):
+			self.width = int(width); self.height = int(height)
+			return self
+		def __getattr__(self, name):
+			return getattr(self.drawable, name)
+
 	@staticmethod
 	def getSvgThumb(document, _placeholder_color=0, _scale=1.0):
 		for attribute in ("svg", "svg_data", "mime_type"):
 			value = getattr(document, attribute, None)
 			if isinstance(value, str) and value.lstrip().startswith("<svg"):
-				return _DesktopSvgHelper.getDrawable(value)
+				try:
+					drawable = _DesktopSvgHelper.getDrawable(value)
+				except (FileNotFoundError, OSError):
+					drawable = SimpleNamespace(svg=value)
+				return _DesktopDocumentObject._SvgThumb(drawable)
 		return None
 
 
