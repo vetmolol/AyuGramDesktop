@@ -137,6 +137,39 @@ class Probe(BasePlugin):
         with self.assertRaisesRegex(ValidationError, "assets directory not found"):
             ElyxPlugin(dir_path=project)
 
+    def test_elyx_project_directory_reads_default_and_file_strings(self):
+        from elyxcore._plugin import ElyxPlugin
+
+        project = self.root / "elyx_default_strings"
+        (project / "strings").mkdir(parents=True)
+        (project / "metainfo.yml").write_text(json.dumps({
+            "__id__": "elyx_default_strings", "__name__": "Default Strings",
+        }), encoding="utf-8")
+        (project / "main.py").write_text("class Plugin: pass\n", encoding="utf-8")
+        (project / "refmap.yml").write_text(json.dumps({"main": "main.py"}),
+            encoding="utf-8")
+        (project / "strings" / "strings_ru.yml").write_text(
+            '{"welcome": "Привет"}', encoding="utf-8")
+
+        plugin = ElyxPlugin(dir_path=project)
+        self.assertEqual(plugin.get_strings()["ru"]["welcome"], "Привет")
+        self.assertEqual(plugin.get_environment_vars()["strings"].get_with_locale(
+            "welcome", locale="ru"), "Привет")
+
+        file_project = self.root / "elyx_file_strings"
+        file_project.mkdir()
+        (file_project / "refmap.yml").write_text(json.dumps({
+            "main": "main.py", "strings": "translations.yaml",
+        }), encoding="utf-8")
+        (file_project / "metainfo.yml").write_text(json.dumps({
+            "__id__": "elyx_file_strings", "__name__": "File Strings",
+        }), encoding="utf-8")
+        (file_project / "main.py").write_text("class Plugin: pass\n", encoding="utf-8")
+        (file_project / "translations.yaml").write_text(
+            '{"welcome": "Hello"}', encoding="utf-8")
+        plugin = ElyxPlugin(dir_path=file_project)
+        self.assertEqual(plugin.get_strings()["en"]["welcome"], "Hello")
+
     def test_elyx_zip_suffixes_are_inspected_and_loaded(self):
         self.write_archive()
         for suffix in (".elyx.zip", ".eaf.zip"):

@@ -222,14 +222,14 @@ class ElyxPlugin:
 			result = defaults
 		return result
 
-	def _read_strings(self):
+	def _read_strings(self, files=None):
 		from metadata import _parse_elyx_data, _safe_member
 		path = self.__refmap.get("strings") if self.__refmap else None
-		if not isinstance(path, str) or not path:
-			return {}
-		base = _safe_member(path).rstrip("/")
 		result = {}
 		if self.is_archive:
+			if not isinstance(path, str) or not path:
+				return result
+			base = _safe_member(path).rstrip("/")
 			for name in self.plzip.namelist():
 				if not name.startswith(base + "/") or name.endswith("/"):
 					continue
@@ -241,18 +241,49 @@ class ElyxPlugin:
 					locale = "en"
 				result.setdefault(locale, {}).update(_parse_elyx_data(
 					self.plzip.read(name), name))
+			return result
+
+		root = Path(self.dir_path).resolve()
+		def read_file(item, language="en"):
+			if item.suffix.lower() not in {".json", ".yaml", ".yml"}:
+				return
+			if item.stat().st_size > 1024 * 1024:
+				raise ValueError(f"Elyx strings file is too large: {item.name}")
+			result.setdefault(language, {}).update(
+				_parse_elyx_data(item.read_bytes(), item.name))
+
+		def read_folder(folder):
+			for item in sorted(folder.iterdir()):
+				if item.is_symlink():
+					raise ValueError(f"Elyx strings contain a symbolic link: {item}")
+				if item.is_file():
+					language = item.stem.rsplit("_", 1)[-1].lower() \
+						if "_" in item.stem else "en"
+					read_file(item, language)
+
+		if isinstance(path, str) and path:
+			base = _safe_member(path)
+			candidate = (root / Path(base)).resolve()
+			if not candidate.is_relative_to(root):
+				raise ValueError(f"Unsafe Elyx strings path: {path!r}")
+			if candidate.is_file():
+				read_file(candidate)
+			elif candidate.is_dir():
+				read_folder(candidate)
 		else:
-			folder = Path(self.dir_path) / base
+			for name in ("strings.yaml", "strings.yml", "strings.json"):
+				candidate = root / name
+				if candidate.is_file():
+					read_file(candidate)
+					return result
+			folder = root / "strings"
 			if folder.is_dir():
-				for item in folder.iterdir():
-					if item.is_file() and item.suffix.lower() in {".json", ".yaml", ".yml"}:
-						locale = item.stem.rsplit("_", 1)[-1] if "_" in item.stem else "en"
-						result.setdefault(locale, {}).update(_parse_elyx_data(item.read_bytes(), item.name))
+				read_folder(folder)
 		return result
 
 	def get_strings(self, files=None):
 		if self.__strings is None:
-			self.__strings = self._read_strings()
+			self.__strings = self._read_strings(files)
 		return {locale: dict(values) for locale, values in self.__strings.items()}
 
 	def get_file_content(self, f=None, path=None):
