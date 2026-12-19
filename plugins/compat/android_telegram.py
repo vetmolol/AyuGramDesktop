@@ -12306,7 +12306,7 @@ class _DesktopMediaDataController:
 	def loadStickersByEmojiOrName(self, sticker_name, _allow_cache=False,
 			_force=False):
 		from client_utils import send_request
-		from android_telegram import TLRPC
+		from org.telegram.tgnet import TLRPC
 		request = TLRPC.TL_messages_getStickerSet()
 		request.stickerset = TLRPC.TL_inputStickerSetShortName(str(sticker_name))
 		request.hash = 0

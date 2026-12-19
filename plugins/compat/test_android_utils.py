@@ -44,6 +44,13 @@ class AndroidUtilsTests(unittest.TestCase):
         self.assertEqual(effects[0]["method"], "messages.getStickerSet")
         self.assertEqual(effects[0]["params"]["stickerset"], {
             "kind": "short_name", "short_name": "demo"})
+        with patch("plugin_settings._plugin", return_value=None):
+            with collect_effects() as effects:
+                MediaDataController.getInstance(0).loadStickersByEmojiOrName(
+                    "dice", False, True)
+        self.assertEqual(effects[0]["method"], "messages.getStickerSet")
+        self.assertEqual(effects[0]["params"]["stickerset"], {
+            "kind": "short_name", "short_name": "dice"})
 
     def test_exteragram_config_facade_exposes_desktop_safe_values(self):
         from android_telegram import install_modules
