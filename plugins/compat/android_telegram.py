@@ -8044,6 +8044,7 @@ class ApplicationLoader:
 
 class _DesktopActivityContext(_AndroidContext):
 	_instance = None
+	_on_back_pressed_dispatchers = {}
 
 	@classmethod
 	def instance(cls):
@@ -8068,14 +8069,28 @@ class _DesktopActivityContext(_AndroidContext):
 		return _DesktopResources()
 
 	def getOnBackPressedDispatcher(self):
-		dispatcher = getattr(self, "_on_back_pressed_dispatcher", None)
+		from plugin_settings import _current_plugin
+		plugin = _current_plugin.get()
+		plugin_id = getattr(plugin, "id", None) if plugin else None
+		dispatcher = self._on_back_pressed_dispatchers.get(plugin_id)
 		if dispatcher is None:
 			dispatcher = _DesktopOnBackPressedDispatcher()
-			self._on_back_pressed_dispatcher = dispatcher
+			self._on_back_pressed_dispatchers[plugin_id] = dispatcher
 		return dispatcher
 
 	def onBackPressed(self):
 		return self.getOnBackPressedDispatcher().onBackPressed()
+
+	@classmethod
+	def dispatchPluginBackPressed(cls, plugin_id):
+		dispatcher = cls._on_back_pressed_dispatchers.get(plugin_id)
+		return dispatcher.onBackPressed() if dispatcher is not None else False
+
+	@classmethod
+	def clearPluginBackCallbacks(cls, plugin_id):
+		dispatcher = cls._on_back_pressed_dispatchers.pop(plugin_id, None)
+		if dispatcher is not None:
+			dispatcher.removeAllCallbacks()
 
 
 
@@ -10326,10 +10341,11 @@ class _DesktopOnBackPressedDispatcher:
 	def onBackPressed(self):
 		for callback in reversed(self._callbacks):
 			if callback.isEnabled():
-				return callback.handleOnBackPressed()
+				callback.handleOnBackPressed()
+				return True
 		if self._fallback is not None:
-			return self._fallback()
-		return None
+			self._fallback()
+		return False
 
 
 class _DesktopActivity(_DesktopApplication):

@@ -988,6 +988,15 @@ class PluginRuntime:
         with self._operation_lock:
             return self._unload(plugin_id)
 
+    def dispatch_back_pressed(self, plugin_id):
+        pair = self._plugins.get(plugin_id)
+        if pair is None:
+            return False
+        plugin = pair[0]
+        from android_telegram import _DesktopActivityContext
+        with _plugin_scope(plugin):
+            return bool(_DesktopActivityContext.dispatchPluginBackPressed(plugin_id))
+
     def _unload(self, plugin_id):
         plugin, module_name = self._plugins.pop(plugin_id)
         from android_telegram import _DesktopPluginsController
@@ -1020,6 +1029,8 @@ class PluginRuntime:
         finally:
             from extera_utils.lifecycle import stop
             stop(plugin_id)
+            from android_telegram import _DesktopActivityContext
+            _DesktopActivityContext.clearPluginBackCallbacks(plugin_id)
             try:
                 from extera_utils.classes import release_plugin
                 release_plugin(plugin_id)

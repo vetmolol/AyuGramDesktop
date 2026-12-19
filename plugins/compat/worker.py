@@ -64,6 +64,8 @@ def dispatch(runtime, request, registry=None):
     if operation == "unload":
         runtime.unload(request["id"])
         return None
+    if operation == "dispatch_back_pressed":
+        return runtime.dispatch_back_pressed(request["id"])
     if operation == "settings":
         return runtime.settings(request["id"])
     if operation == "settings_sub_fragment":
@@ -207,6 +209,7 @@ def main():
                         "invoke_pill", "app_event", "open_file",
                         "alert_dialog_action", "alert_dialog_closed",
                         "notification_event",
+                        "dispatch_back_pressed",
                         "connection_state_changed",
                     }:
                         registry.sync_runtime_settings(runtime)

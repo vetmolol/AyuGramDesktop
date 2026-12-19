@@ -687,6 +687,57 @@ class AndroidUtilsTests(unittest.TestCase):
         self.assertEqual(handled, ["back", "back"])
         context_callback.remove()
 
+    def test_native_back_dispatch_is_plugin_scoped_and_unload_cleans_callbacks(self):
+        from android_telegram import _DesktopActivityContext, install_modules
+        from runtime import PluginRuntime
+        from worker import dispatch
+        install_modules()
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            runtime = PluginRuntime()
+            try:
+                for plugin_id in ("back_one", "back_two"):
+                    (root / f"{plugin_id}.plugin").write_text(f'''
+from base_plugin import BasePlugin
+from androidx.activity import OnBackPressedCallback
+from extera_utils.classes import Base, java_subclass, joverride
+from android_telegram import _DesktopActivityContext
+__id__ = {plugin_id!r}
+__name__ = {plugin_id!r}
+class Plugin(BasePlugin):
+    def on_plugin_load(self):
+        plugin = self
+        @java_subclass(OnBackPressedCallback)
+        class BackCallback(Base):
+            @joverride()
+            def handleOnBackPressed(self):
+                plugin.set_setting("handled", True)
+        self._back_callback = BackCallback.new_instance(True)
+        context = _DesktopActivityContext.instance()
+        context.getOnBackPressedDispatcher().addCallback(
+            context, self._back_callback.java)
+''', encoding="utf-8")
+                    runtime.load(root / f"{plugin_id}.plugin",
+                        dependency_requirements=[])
+
+                self.assertTrue(dispatch(runtime, {"op": "dispatch_back_pressed",
+                    "id": "back_one"}))
+                self.assertTrue(runtime._plugins["back_one"][0]
+                    .get_setting("handled"))
+                self.assertIsNone(runtime._plugins["back_two"][0]
+                    .get_setting("handled"))
+
+                runtime.unload("back_one")
+                self.assertFalse(dispatch(runtime, {"op": "dispatch_back_pressed",
+                    "id": "back_one"}))
+                self.assertTrue(dispatch(runtime, {"op": "dispatch_back_pressed",
+                    "id": "back_two"}))
+                self.assertTrue(runtime._plugins["back_two"][0]
+                    .get_setting("handled"))
+            finally:
+                runtime.close()
+
     def test_android_provider_settings_round_trip(self):
         from android_telegram import install_modules
         install_modules()

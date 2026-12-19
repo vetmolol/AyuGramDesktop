@@ -28,11 +28,13 @@
 #include <QtCore/QStringList>
 #include <QtCore/QVector>
 #include <QtCore/QUuid>
+#include <QtCore/QEvent>
 #include <QtNetwork/QNetworkAccessManager>
 #include <QtNetwork/QNetworkReply>
 #include <QtNetwork/QNetworkRequest>
 #include <QtGui/QRegularExpressionValidator>
 #include <QtGui/QColor>
+#include <QtGui/QKeyEvent>
 #include <QtGui/QMoveEvent>
 #include <QtGui/QResizeEvent>
 #include <QtWidgets/QDialog>
@@ -86,6 +88,61 @@ void ApplyPluginEditInputType(QLineEdit *edit, int inputType) {
 			: QStringLiteral("[0-9]*"));
 	edit->setValidator(new QRegularExpressionValidator(
 		QRegularExpression(pattern), edit));
+}
+
+class PluginBackKeyFilter final : public QObject {
+public:
+	PluginBackKeyFilter(const QString &pluginId, QDialog *dialog)
+	: QObject(dialog)
+	, _pluginId(pluginId)
+	, _dialog(dialog) {
+	}
+
+protected:
+	bool eventFilter(QObject *watched, QEvent *event) override {
+		if (event->type() != QEvent::KeyPress) {
+			return QObject::eventFilter(watched, event);
+		}
+		const auto keyEvent = static_cast<QKeyEvent*>(event);
+		if (keyEvent->key() != Qt::Key_Escape || keyEvent->isAutoRepeat()) {
+			return QObject::eventFilter(watched, event);
+		}
+		if (_pending) {
+			keyEvent->accept();
+			return true;
+		}
+		_pending = true;
+		const auto self = QPointer<PluginBackKeyFilter>(this);
+		const auto dialog = _dialog;
+		const auto manager = Instance();
+		const auto started = manager && manager->dispatchBackPressed(_pluginId,
+			[self, dialog](QJsonObject response) {
+				if (!self || !dialog) return;
+				self->_pending = false;
+				if (!response.value(QStringLiteral("ok")).toBool()
+					|| !response.value(QStringLiteral("result")).toBool()) {
+					dialog->close();
+				}
+			});
+		if (!started) {
+			_pending = false;
+			if (_dialog) _dialog->close();
+		}
+		keyEvent->accept();
+		return true;
+	}
+
+private:
+	QString _pluginId;
+	QPointer<QDialog> _dialog;
+	bool _pending = false;
+};
+
+void InstallPluginBackKeyFilter(QObject *object, PluginBackKeyFilter *filter) {
+	if (object != filter) object->installEventFilter(filter);
+	for (auto child : object->children()) {
+		if (child != filter) InstallPluginBackKeyFilter(child, filter);
+	}
 }
 
 QString NormalizeRepositoryUrl(const QString &input, QUrl *indexUrl) {
@@ -1891,6 +1948,8 @@ private:
 			layout->addStretch(1);
 			scroll->setWidget(content);
 			outer->addWidget(scroll);
+			auto backKeyFilter = new PluginBackKeyFilter(id, window);
+			InstallPluginBackKeyFilter(window, backKeyFilter);
 			window->show();
 		};
 		const auto started = subFragmentPath.isEmpty()

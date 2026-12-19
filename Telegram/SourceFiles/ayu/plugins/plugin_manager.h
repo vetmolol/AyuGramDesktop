@@ -29,6 +29,7 @@ public:
 	bool list(Callback callback);
 	bool restore(Callback callback);
 	bool settings(const QString &id, Callback callback);
+	bool dispatchBackPressed(const QString &id, Callback callback);
 	bool settingsSubFragment(const QString &id, QList<int> path,
 		Callback callback);
 	bool setSetting(const QString &id, const QString &key, QJsonValue value,

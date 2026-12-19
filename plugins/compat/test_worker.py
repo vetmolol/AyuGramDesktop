@@ -9,6 +9,52 @@ from pathlib import Path
 
 
 class WorkerTests(unittest.TestCase):
+    def test_back_press_dispatch_round_trips_through_worker_protocol(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "back_press.plugin"
+            path.write_text('''
+from base_plugin import BasePlugin
+from androidx.activity import OnBackPressedCallback
+from extera_utils.classes import Base, java_subclass, joverride
+from android_telegram import _DesktopActivityContext
+from ui.settings import Switch
+__id__ = "back_press"
+__name__ = "Back press protocol"
+class Plugin(BasePlugin):
+    def on_plugin_load(self):
+        plugin = self
+        @java_subclass(OnBackPressedCallback)
+        class BackCallback(Base):
+            @joverride()
+            def handleOnBackPressed(self):
+                plugin.set_setting("handled", True)
+        self._back_callback = BackCallback.new_instance(True)
+        context = _DesktopActivityContext.instance()
+        context.getOnBackPressedDispatcher().addCallback(
+            context, self._back_callback.java)
+    def create_settings(self):
+        return [Switch(key="handled", text="Handled", default=False)]
+''', encoding="utf-8")
+            requests = [
+                {"request_id": 1, "op": "load", "path": str(path)},
+                {"request_id": 2, "op": "dispatch_back_pressed",
+                    "id": "back_press"},
+                {"request_id": 3, "op": "settings", "id": "back_press"},
+                {"request_id": 4, "op": "shutdown"},
+            ]
+            worker = Path(__file__).with_name("worker.py")
+            result = subprocess.run([sys.executable, str(worker)],
+                input="".join(json.dumps(item) + "\n" for item in requests),
+                text=True, capture_output=True, timeout=10, check=True)
+            responses = [json.loads(line) for line in result.stdout.splitlines()]
+            self.assertTrue(all(response["ok"] for response in responses),
+                (responses, result.stderr))
+            self.assertTrue(next(response for response in responses
+                if response["request_id"] == 2)["result"])
+            settings = next(response for response in responses
+                if response["request_id"] == 3)["result"]
+            self.assertTrue(settings[0]["value"])
+
     def test_plugin_unload_can_release_hook_handle_directly(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "unhook_handle.plugin"

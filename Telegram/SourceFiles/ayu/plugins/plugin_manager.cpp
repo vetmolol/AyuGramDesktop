@@ -128,6 +128,12 @@ bool Manager::dispatchIntent(const QString &url, Callback callback) {
 		std::move(callback), 5000);
 }
 
+bool Manager::dispatchBackPressed(const QString &id, Callback callback) {
+	if (id.isEmpty()) return false;
+	return _worker.request({{"op", "dispatch_back_pressed"}, {"id", id}},
+		std::move(callback), 5000);
+}
+
 void Manager::refreshIntentHandlerState() {
 	if (!_worker.active()) {
 		_hasIntentHandlers = false;
