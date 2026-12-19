@@ -3325,6 +3325,22 @@ class _GetAvailableReactions(TLRequest):
 		self.hash = 0
 
 
+class _GetEmojiStickers(TLRequest):
+	method = "messages.getEmojiStickers"
+
+	def __init__(self):
+		super().__init__()
+		self.hash = 0
+
+
+class _GetFeaturedEmojiStickers(TLRequest):
+	method = "messages.getFeaturedEmojiStickers"
+
+	def __init__(self):
+		super().__init__()
+		self.hash = 0
+
+
 class _GetStickerSet(TLRequest):
 	method = "messages.getStickerSet"
 
@@ -15029,6 +15045,8 @@ def install_modules():
 		TL_messages_getMessageReadParticipants=_GetMessageReadParticipants,
 		TL_messages_getMessagesViews=_GetMessagesViews,
 		TL_messages_getAvailableReactions=_GetAvailableReactions,
+		TL_messages_getEmojiStickers=_GetEmojiStickers,
+		TL_messages_getFeaturedEmojiStickers=_GetFeaturedEmojiStickers,
 		TL_messages_getStickerSet=_GetStickerSet,
 		TL_messages_getCustomEmojiDocuments=_GetCustomEmojiDocuments,
 		TL_inputStickerSetID=_InputStickerSetID,

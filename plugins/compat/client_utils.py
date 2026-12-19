@@ -2479,6 +2479,13 @@ def send_request(request, fn, *, account=None):
 				or not -2147483648 <= hash_value <= 2147483647):
 			raise ValueError("messages.getAvailableReactions hash must be a signed 32-bit integer")
 		params = {"hash": hash_value}
+	elif request.method in ("messages.getEmojiStickers",
+			"messages.getFeaturedEmojiStickers"):
+		hash_value = getattr(request, "hash", None)
+		if (isinstance(hash_value, bool) or not isinstance(hash_value, int)
+				or not -9223372036854775808 <= hash_value <= 9223372036854775807):
+			raise ValueError(f"{request.method} hash must be a signed 64-bit integer")
+		params = {"hash": str(hash_value)}
 	elif request.method == "messages.getStickerSet":
 		sticker_set = getattr(request, "stickerset", None)
 		kind = getattr(sticker_set, "kind", None)

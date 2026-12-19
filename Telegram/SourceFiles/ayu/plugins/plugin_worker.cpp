@@ -5364,6 +5364,46 @@ void ApplyRpcRequestEffect(Worker *worker, const QJsonObject &effect) {
 		}).fail([complete](const MTP::Error &error) {
 			complete({}, error.type());
 		}).send();
+	} else if (method == QStringLiteral("messages.getEmojiStickers")
+		|| method == QStringLiteral("messages.getFeaturedEmojiStickers")) {
+		const auto hash = SafeJsonInteger(params.value(QStringLiteral("hash")));
+		if (!hash) {
+			complete({}, QStringLiteral("EMOJI_STICKERS_HASH_INVALID"));
+			return;
+		}
+		if (method == QStringLiteral("messages.getEmojiStickers")) {
+			session->api().request(MTPmessages_GetEmojiStickers(
+				MTP_long(*hash)
+			)).done([complete](const MTPmessages_AllStickers &result) {
+				mtpBuffer serialized;
+				result.write(serialized);
+				if (serialized.isEmpty()) {
+					complete({}, QStringLiteral("EMPTY_RESPONSE"));
+					return;
+				}
+				const auto *from = serialized.constData();
+				complete(QJsonObject{{QStringLiteral("__tl_dump__"),
+					MTP::details::DumpToText(from, from + serialized.size())}});
+			}).fail([complete](const MTP::Error &error) {
+				complete({}, error.type());
+			}).send();
+		} else {
+			session->api().request(MTPmessages_GetFeaturedEmojiStickers(
+				MTP_long(*hash)
+			)).done([complete](const MTPmessages_FeaturedStickers &result) {
+				mtpBuffer serialized;
+				result.write(serialized);
+				if (serialized.isEmpty()) {
+					complete({}, QStringLiteral("EMPTY_RESPONSE"));
+					return;
+				}
+				const auto *from = serialized.constData();
+				complete(QJsonObject{{QStringLiteral("__tl_dump__"),
+					MTP::details::DumpToText(from, from + serialized.size())}});
+			}).fail([complete](const MTP::Error &error) {
+				complete({}, error.type());
+			}).send();
+		}
 	} else if (method == QStringLiteral("messages.getAvailableReactions")) {
 		const auto hash = SafeJsonInteger(params.value(QStringLiteral("hash")));
 		if (!hash || *hash < INT_MIN || *hash > INT_MAX) {

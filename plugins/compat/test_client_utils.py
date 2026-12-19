@@ -1164,6 +1164,28 @@ class ClientUtilsTests(unittest.TestCase):
         self.assertEqual(effects[0]["params"], {
             "document_id": ["123", "9007199254741999"]})
 
+    def test_emoji_sticker_requests_bridge_signed_64_bit_hashes(self):
+        from android_telegram import install_modules
+        from client_utils import send_request
+        from unittest.mock import patch
+        install_modules()
+        from org.telegram.tgnet import TLRPC
+
+        for constructor, method in (
+                (TLRPC.TL_messages_getEmojiStickers,
+                    "messages.getEmojiStickers"),
+                (TLRPC.TL_messages_getFeaturedEmojiStickers,
+                    "messages.getFeaturedEmojiStickers")):
+            request = constructor()
+            request.hash = 9007199254741999
+            with patch("plugin_settings._plugin", return_value=None):
+                with collect_effects() as effects:
+                    send_request(request,
+                        lambda _response, _error: None, account=3)
+            self.assertEqual(effects[0]["method"], method)
+            self.assertEqual(effects[0]["params"],
+                {"hash": "9007199254741999"})
+
     def test_unread_mention_requests_serialize_peer_and_topic_fields(self):
         from android_telegram import install_modules
         from client_utils import send_request
