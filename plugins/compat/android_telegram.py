@@ -11,6 +11,7 @@ import subprocess
 import tempfile
 import inspect
 import io
+import ipaddress
 import mimetypes
 import threading
 import contextvars
@@ -767,7 +768,12 @@ class ConnectionsManager:
 		return send_request(request, callback, account=self.account)
 
 	def checkProxy(self, address, port, username, password, secret, delegate):
-		"""Asynchronously test that a configured proxy endpoint accepts TCP."""
+		"""Asynchronously test a proxy endpoint and report latency in ms.
+
+		SOCKS5 endpoints are tested with a proxy CONNECT to Telegram. MTProxy
+		secrets use a TCP reachability probe because Desktop does not expose its
+		obfuscated MTProxy handshake as a plugin API.
+		"""
 		if not isinstance(address, str) or not address.strip():
 			raise ValueError("checkProxy address must be a non-empty hostname")
 		if isinstance(port, bool) or not isinstance(port, int) or not 1 <= port <= 65535:
@@ -785,7 +791,10 @@ class ConnectionsManager:
 		def probe():
 			started = time.monotonic()
 			try:
-				with socket.create_connection((address.strip(), port), timeout=5):
+				with socket.create_connection((address.strip(), port), timeout=5) as proxy:
+					if not secret:
+						proxy.settimeout(5)
+						_socks5_connect(proxy, username, password)
 					elapsed = max(0, int((time.monotonic() - started) * 1000))
 			except (OSError, OverflowError, ValueError):
 				elapsed = -1
@@ -811,6 +820,55 @@ class ConnectionsManager:
 			"user": str(username), "password": str(secret or password)},
 			"enabled": enabled})
 
+
+def _socket_read_exact(connection, size):
+	chunks = []
+	remaining = size
+	while remaining:
+		chunk = connection.recv(remaining)
+		if not chunk:
+			raise OSError("Proxy closed during SOCKS5 negotiation")
+		chunks.append(chunk)
+		remaining -= len(chunk)
+	return b"".join(chunks)
+
+
+def _socks5_connect(connection, username, password):
+	"""Authenticate and open a SOCKS5 tunnel to a Telegram DC endpoint."""
+	user = username.encode("utf-8")
+	secret = password.encode("utf-8")
+	if len(user) > 255 or len(secret) > 255:
+		raise ValueError("SOCKS5 username and password must fit in one byte")
+	methods = b"\x00\x02" if user or secret else b"\x00"
+	connection.sendall(b"\x05" + bytes((len(methods),)) + methods)
+	version, method = _socket_read_exact(connection, 2)
+	if version != 5 or method == 0xFF:
+		raise OSError("SOCKS5 proxy rejected authentication methods")
+	if method == 2:
+		if not user and not secret:
+			raise OSError("SOCKS5 proxy requires credentials")
+		connection.sendall(b"\x01" + bytes((len(user),)) + user
+			+ bytes((len(secret),)) + secret)
+		version, status = _socket_read_exact(connection, 2)
+		if version != 1 or status != 0:
+			raise OSError("SOCKS5 username/password authentication failed")
+	elif method != 0:
+		raise OSError("SOCKS5 proxy selected an unsupported authentication method")
+
+	destination = ipaddress.ip_address("149.154.167.50").packed
+	connection.sendall(b"\x05\x01\x00\x01" + destination + b"\x01\xbb")
+	version, status, _reserved, address_type = _socket_read_exact(connection, 4)
+	if version != 5 or status != 0:
+		raise OSError(f"SOCKS5 CONNECT to Telegram failed with status {status}")
+	if address_type == 1:
+		address_size = 4
+	elif address_type == 4:
+		address_size = 16
+	elif address_type == 3:
+		address_size = _socket_read_exact(connection, 1)[0]
+	else:
+		raise OSError("SOCKS5 proxy returned an invalid bound address")
+	_socket_read_exact(connection, address_size + 2)
 
 class _DesktopProxyInfo:
 	def __init__(self, address="", port=0, username="", password="", secret="",
