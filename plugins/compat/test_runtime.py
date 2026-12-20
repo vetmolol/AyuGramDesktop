@@ -4222,6 +4222,40 @@ class Plugin(BasePlugin):
                 "visible": True, "plugins": ["profile_action_filter"],
             })
 
+    def test_profile_tab_hooks_filter_desktop_stories_and_gifts(self):
+        path = self.plugin("profile_tab_filter", '''
+from base_plugin import BaseHook
+from hook_utils import find_class
+class HideStories(BaseHook):
+    def before_hooked_method(self, param):
+        if self.plugin.get_setting("hide_stories", False):
+            param.args[0].stories_pinned_available = False
+            param.args[0].stories = None
+class HideGifts(BaseHook):
+    def before_hooked_method(self, param):
+        if self.plugin.get_setting("hide_gifts", False):
+            info = param.thisObject.info
+            info.stargifts_count = 0
+            info.main_tab = None
+class Plugin(BasePlugin):
+    def on_plugin_load(self):
+        target = find_class("org.telegram.ui.Components.SharedMediaLayout")
+        self.hook_all_methods(target, "setChatInfo", HideStories(self))
+        self.hook_all_methods(target, "updateTabs", HideGifts(self))
+''')
+        self.runtime.load(path)
+        plugin = self.runtime._plugins["profile_tab_filter"][0]
+        self.assertTrue(self.runtime.dispatch_event_hook(
+            "ui_transform", "profile_tab", 0, {"tab": "stories"})["visible"])
+        self.assertTrue(self.runtime.dispatch_event_hook(
+            "ui_transform", "profile_tab", 0, {"tab": "gifts"})["visible"])
+        plugin.set_setting("hide_stories", True)
+        plugin.set_setting("hide_gifts", True)
+        self.assertFalse(self.runtime.dispatch_event_hook(
+            "ui_transform", "profile_tab", 0, {"tab": "stories"})["visible"])
+        self.assertFalse(self.runtime.dispatch_event_hook(
+            "ui_transform", "profile_tab", 0, {"tab": "gifts"})["visible"])
+
     def test_plugin_settings_sub_fragment_paths(self):
         path = self.plugin("settings_pages", '''
 from base_plugin import BasePlugin

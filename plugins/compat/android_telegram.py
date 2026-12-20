@@ -4309,6 +4309,22 @@ class _DesktopProfileActionsView:
 		return action
 
 
+class _DesktopSharedMediaLayout:
+	"""Hook surface for profile media tabs hosted by AyuGram Desktop."""
+	def __init__(self):
+		self.info = None
+		self.userInfo = None
+
+	def setChatInfo(self, info):
+		self.info = info
+
+	def setUserInfo(self, info):
+		self.userInfo = info
+
+	def updateTabs(self):
+		return None
+
+
 class _ProfileTabPosts(TLObject):
 	pass
 
@@ -16551,6 +16567,7 @@ def install_modules():
 	cells.SlideIntChooseView = _DesktopSlideIntChooseView
 	ui.Components = components
 	components.ProfileActionsView = _DesktopProfileActionsView
+	components.SharedMediaLayout = _DesktopSharedMediaLayout
 	components.RecyclerListView = _DesktopRecyclerListView
 	components.Premium = premium
 	ui.Gifts = gifts

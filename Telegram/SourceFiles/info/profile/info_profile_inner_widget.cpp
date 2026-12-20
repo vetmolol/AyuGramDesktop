@@ -58,6 +58,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 // AyuGram includes
 #include "ayu/ayu_settings.h"
+#include "ayu/plugins/plugin_service.h"
 
 
 namespace Info {
@@ -322,6 +323,29 @@ object_ptr<Ui::RpWidget> InnerWidget::setupContent(
 		}
 		if (tabs) {
 			appendSharedTabs(descriptors);
+		}
+		for (auto &descriptor : descriptors) {
+			auto tab = QString();
+			if (descriptor.profileTab == Data::ProfileTab::Posts) {
+				tab = u"stories"_q;
+			} else if (descriptor.profileTab == Data::ProfileTab::Gifts) {
+				tab = u"gifts"_q;
+			} else {
+				continue;
+			}
+			const auto pluginVisible = std::make_shared<rpl::variable<bool>>(true);
+			descriptor.shown = rpl::combine(
+				std::move(descriptor.shown),
+				pluginVisible->value()
+			) | rpl::map([](bool hostShown, bool pluginShown) {
+				return hostShown && pluginShown;
+			});
+			Ayu::Plugins::DisplayProfileTab(
+				_controller->session(),
+				tab,
+				crl::guard(this, [pluginVisible](bool visible) {
+					*pluginVisible = visible;
+				}));
 		}
 		auto tabsHost = object_ptr<TabsHost>(
 			result.data(),

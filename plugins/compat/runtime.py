@@ -3128,6 +3128,37 @@ class PluginRuntime:
                         and handle.name == "getOrCreate"
                         for handle in getattr(plugin, "_method_hook_handles", ()))]
                 return {"visible": action is not None, "plugins": plugins}
+            if event_name == "profile_tab":
+                tab = payload.get("tab")
+                if tab not in ("stories", "gifts"):
+                    raise ValueError("profile_tab supports stories and gifts")
+                from types import SimpleNamespace
+                from android_telegram import _DesktopSharedMediaLayout
+                from org.telegram.tgnet import TLRPC
+                info = SimpleNamespace(
+                    stargifts_count=1,
+                    main_tab=(TLRPC.TL_profileTabPosts() if tab == "stories"
+                        else TLRPC.TL_profileTabGifts()),
+                    stories_pinned_available=True,
+                    stories=[object()],
+                )
+                layout = object.__new__(_DesktopSharedMediaLayout)
+                layout.info = None
+                layout.userInfo = None
+                with account_scope(account):
+                    layout.setChatInfo(info)
+                    layout.setUserInfo(info)
+                    layout.updateTabs()
+                visible = (info.stories_pinned_available and info.stories is not None
+                    if tab == "stories" else info.stargifts_count > 0)
+                target = find_class(
+                    "org.telegram.ui.Components.SharedMediaLayout")
+                target_owner = getattr(target, "_target", target)
+                plugins = [plugin.id for plugin, _module_name in self._plugins.values()
+                    if any(handle.owner is target_owner
+                        and handle.name in {"setChatInfo", "setUserInfo", "updateTabs"}
+                        for handle in getattr(plugin, "_method_hook_handles", ()))]
+                return {"visible": bool(visible), "plugins": plugins}
             if event_name == "peer_name":
                 name = payload.get("name")
                 if not isinstance(name, str) or len(name) > 4096:

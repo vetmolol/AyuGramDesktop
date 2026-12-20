@@ -77,6 +77,8 @@ public:
 		int number, const QString &formatted, std::function<void()> changed);
 	bool displayProfileAction(int account, int actionKey,
 		std::function<void()> changed);
+	bool displayProfileTab(int account, const QString &tab,
+		std::function<void(bool)> changed);
 	void stop();
 
 private:
@@ -96,6 +98,9 @@ private:
 	QHash<QString, bool> _profileActionCache;
 	QSet<QString> _profileActionPending;
 	QHash<QString, std::function<void()>> _profileActionRefresh;
+	QHash<QString, bool> _profileTabCache;
+	QSet<QString> _profileTabPending;
+	QHash<QString, std::function<void()>> _profileTabRefresh;
 	int _hookGeneration = 0;
 	bool _hasIntentHandlers = false;
 };

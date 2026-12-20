@@ -16,6 +16,7 @@ Supported compatibility areas include
 - Partial ExteraHook targets, ClassProxy dynamic methods and fields, and isolated PipController dependencies
 - Plugin requirement views, plugin cell delegates, RLottie drawables, and desktop file viewing facades
 - LegacyGram `ProfileActionsView` hooks for hiding gift, story, voice-chat, and live-stream actions in the native profile bar
+- LegacyGram `SharedMediaLayout` hooks for hiding the native profile Stories and Gifts tabs
 
 Desktop-specific behavior
 
@@ -46,7 +47,7 @@ Compatibility inventory
 - Isolated AyuGram startup smoke with the packaged Release runtime reaches `QRhi: SurfaceRhi created` without a crash.
 - The SDK developer-server module imports successfully from the packaged Release runtime.
 - All 29 Python modules in the pinned exteraGram SDK import successfully against the packaged Release runtime.
-- The real LegacyGram 1.2.0 `.plugin` archive loads through the packaged Release `PluginRuntime`, and its settings UI materializes 38 rows. Its TL profile-tab types support Java-style `isinstance` checks and its Python removal helpers work. The Desktop source now includes an exteraGram-compatible `ProfileActionsView.getOrCreate` bridge for action keys 3, 10, 11, and 12. The actual archive was smoke-tested against the packaged Python runtime for those four keys. Native profile-bar behavior still needs a compiled build test. Other Android UI method hooks still need matching Desktop host call sites before they can affect native views.
+- The real LegacyGram 1.2.0 `.plugin` archive loads through the packaged Release `PluginRuntime`, and its settings UI materializes 38 rows. Its TL profile-tab types support Java-style `isinstance` checks and its Python removal helpers work. The Desktop source includes exteraGram-compatible bridges for `ProfileActionsView.getOrCreate` (keys 3, 10, 11, and 12) and `SharedMediaLayout` (Stories and Gifts tabs). Both actual plugin behaviors were smoke-tested against the packaged Python runtime. Native profile UI behavior still needs a compiled build test. Other Android UI method hooks still need matching Desktop host call sites before they can affect native views.
 - LegacyGram's `SettingsRegistry.handleLink()` resolves on Desktop. Text settings rows with `link_alias` are clickable and route through it. Ayu settings aliases open the Ayu settings route, and links carrying a plugin ID open that plugin's settings view.
 - Real PackIt Elyx archive `real-plugin-packit-static.elyx` loads and unloads through `PluginRuntime`; START and STOP events return no errors, and settings materialize 22 rows. Its real `Md3Slider` component creates successfully, applies the custom two-argument label formatter, and dispatches changed values.
 - The real [Chat Member Count 1.1.0 plugin](https://github.com/ogr42/telegram/blob/claude/chat-member-count-plugin-daxob4/chat_member_count.py) loads with four settings rows. Its outgoing hook preserves ordinary text, cancels the configured command, and builds the expected full-channel and full-chat MTProto requests. The integration test accepts its path through `AYUGRAM_REAL_CHAT_MEMBER_COUNT_PLUGIN`.

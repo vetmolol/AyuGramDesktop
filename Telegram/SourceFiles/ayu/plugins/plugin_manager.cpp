@@ -30,10 +30,18 @@ void Manager::invalidateHookCache(bool refreshProfileActions) {
 	_shortNumberPending.clear();
 	_profileActionCache.clear();
 	_profileActionPending.clear();
+	_profileTabCache.clear();
+	_profileTabPending.clear();
 	++_hookGeneration;
 	if (refreshProfileActions) {
 		const auto refresh = _profileActionRefresh;
 		for (const auto &callback : refresh) {
+			if (callback) {
+				callback();
+			}
+		}
+		const auto refreshTabs = _profileTabRefresh;
+		for (const auto &callback : refreshTabs) {
 			if (callback) {
 				callback();
 			}
@@ -594,6 +602,56 @@ bool Manager::displayProfileAction(
 	});
 	if (!accepted) {
 		_profileActionPending.remove(key);
+	}
+	return true;
+}
+
+bool Manager::displayProfileTab(
+		int account,
+		const QString &tab,
+		std::function<void(bool)> changed) {
+	if ((tab != u"stories"_q && tab != u"gifts"_q) || !active()
+		|| !mayHaveHook(QStringLiteral("ui_transform"),
+			QStringLiteral("profile_tab"))) {
+		return true;
+	}
+	const auto key = QString::number(account) + QLatin1Char('\n') + tab;
+	if (changed) {
+		_profileTabRefresh.insert(key, [this, account, tab, changed] {
+			displayProfileTab(account, tab, changed);
+		});
+	}
+	if (_profileTabCache.contains(key)) {
+		return _profileTabCache.value(key);
+	} else if (_profileTabPending.contains(key)) {
+		return true;
+	}
+	const auto generation = _hookGeneration;
+	_profileTabPending.insert(key);
+	const auto accepted = pluginHook(QStringLiteral("ui_transform"),
+		QStringLiteral("profile_tab"), account,
+		QJsonObject{{QStringLiteral("tab"), tab}}, QJsonValue(),
+		[this, key, generation, changed = std::move(changed)](
+				QJsonObject response) mutable {
+			_profileTabPending.remove(key);
+			if (generation != _hookGeneration) {
+				return;
+			}
+			auto visible = true;
+			if (response.value(QStringLiteral("ok")).toBool()) {
+				const auto value = response.value(QStringLiteral("result"))
+					.toObject().value(QStringLiteral("visible"));
+				if (value.isBool()) {
+					visible = value.toBool();
+				}
+			}
+			_profileTabCache.insert(key, visible);
+			if (changed) {
+				changed(visible);
+			}
+	});
+	if (!accepted) {
+		_profileTabPending.remove(key);
 	}
 	return true;
 }

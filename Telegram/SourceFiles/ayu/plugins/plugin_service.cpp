@@ -1498,6 +1498,26 @@ bool DisplayProfileAction(
 	return true;
 }
 
+bool DisplayProfileTab(
+		Main::Session &session,
+		const QString &tab,
+		std::function<void(bool)> changed) {
+	const auto manager = Instance();
+	if (!manager->active() || !manager->mayHaveHook(
+			QStringLiteral("ui_transform"), QStringLiteral("profile_tab"))) {
+		return true;
+	}
+	for (const auto &[index, account] : Core::App().domain().accounts()) {
+		if (account && account->maybeSession() == &session) {
+			return manager->displayProfileTab(
+				index,
+				tab,
+				std::move(changed));
+		}
+	}
+	return true;
+}
+
 void DispatchHook(
 		const QString &kind,
 		int account,
