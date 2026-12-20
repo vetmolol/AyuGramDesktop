@@ -151,6 +151,55 @@ def _read_plugin_string_arrays(project_root):
 	return arrays
 
 
+def _read_plugin_int_arrays(project_root):
+	"""Read Android integer arrays shipped with an Elyx project."""
+	if project_root is None:
+		return {}
+	project_root = Path(project_root)
+	integers = {}
+	arrays = {}
+	resource_roots = (project_root / "res", project_root / "src" / "main" / "res")
+	for resource_root in resource_roots:
+		values_dir = resource_root / "values"
+		if not values_dir.is_dir():
+			continue
+		parsed = []
+		for path in sorted(values_dir.glob("*.xml"), key=lambda item: item.name.casefold()):
+			try:
+				parsed.append((path, ET.parse(path).getroot()))
+			except (ET.ParseError, OSError) as error:
+				raise ValueError(f"Invalid Android values resource {path.name}: {error}") from error
+		for _path, root in parsed:
+			for entry in root:
+				name = entry.attrib.get("name")
+				if not name or not (entry.tag == "integer"
+						or entry.tag == "item" and entry.attrib.get("type") == "integer"):
+					continue
+				value = "".join(entry.itertext()).strip()
+				try:
+					integers[name] = int(value, 0)
+				except ValueError as error:
+					raise ValueError(
+						f"Invalid Android integer resource {name!r}: {value!r}") from error
+		for _path, root in parsed:
+			for entry in root:
+				name = entry.attrib.get("name")
+				if not name or entry.tag != "integer-array":
+					continue
+				items = []
+				for item in entry.findall("item"):
+					value = "".join(item.itertext()).strip()
+					if value.startswith("@integer/"):
+						value = str(integers.get(value[9:], value))
+					try:
+						items.append(int(value, 0))
+					except ValueError as error:
+						raise ValueError(
+							f"Invalid Android integer-array item in {name!r}: {value!r}") from error
+				arrays[name] = tuple(items)
+	return arrays
+
+
 class _DesktopNativeFunction:
 	"""Callable native-function stand-in that accepts ctypes metadata."""
 
@@ -1705,6 +1754,7 @@ class PluginRuntime:
         self._plugin_wheel_dirs = {}
         self._plugin_aliases = {}
         self._plugin_string_arrays = {}
+        self._plugin_int_arrays = {}
         self._pill_instances = {}
         # Install the lazy native guard as soon as the runtime exists. Elyx
         # modules can be imported by settings discovery before the first
@@ -1727,6 +1777,14 @@ class PluginRuntime:
         if values is None:
             raise ValueError(
                 f"No desktop string-array mapping for {plugin_id!r}.R.array.{resource_name}")
+        return list(values)
+
+    def get_plugin_int_array(self, plugin_id, resource_name):
+        arrays = self._plugin_int_arrays.get(str(plugin_id), {})
+        values = arrays.get(str(resource_name))
+        if values is None:
+            raise ValueError(
+                f"No desktop integer-array mapping for {plugin_id!r}.R.array.{resource_name}")
         return list(values)
 
     def set_account_context(self, account, context):
@@ -1875,6 +1933,8 @@ class PluginRuntime:
         try:
             self._plugin_string_arrays[plugin_id] = _read_plugin_string_arrays(
                 project_root)
+            self._plugin_int_arrays[plugin_id] = _read_plugin_int_arrays(
+                project_root)
             if project_root is not None:
                 _materialize_plugin_runtime_assets(project_root, plugin_id)
             native_restore = _install_native_fallbacks()
@@ -1952,6 +2012,7 @@ class PluginRuntime:
             return inspection
         except BaseException:
             self._plugin_string_arrays.pop(plugin_id, None)
+            self._plugin_int_arrays.pop(plugin_id, None)
             if native_restore is not None:
                 native_restore()
             from extera_utils.lifecycle import stop
@@ -2084,6 +2145,7 @@ class PluginRuntime:
                     plugin.logger.exception("Failed to clear Elyx environment cache")
             extraction = self._extracts.pop(plugin_id, None)
             self._plugin_string_arrays.pop(plugin_id, None)
+            self._plugin_int_arrays.pop(plugin_id, None)
             if extraction is not None:
                 shutil.rmtree(extraction, ignore_errors=True)
             self._plugin_wheel_dirs.pop(plugin_id, None)

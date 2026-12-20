@@ -9612,6 +9612,18 @@ class _DesktopResources:
 			if runtime is not None:
 				return runtime.get_plugin_string_array(plugin_id, entry[2])
 		raise ValueError(f"No desktop string-array mapping for {entry[0]}.R.array.{entry[2]}")
+	@classmethod
+	def getIntArray(cls, resource_id):
+		entry = cls._typed_entry(resource_id, "array")
+		from plugin_settings import _current_plugin
+		plugin = _current_plugin.get()
+		plugin_id = getattr(plugin, "id", None) if plugin else None
+		if plugin_id:
+			controller = _DesktopPluginsController.getInstance()
+			runtime = getattr(controller, "_runtime", None)
+			if runtime is not None:
+				return runtime.get_plugin_int_array(plugin_id, entry[2])
+		raise ValueError(f"No desktop integer-array mapping for {entry[0]}.R.array.{entry[2]}")
 	getTextArray = getStringArray
 	@staticmethod
 	def getDisplayMetrics():
