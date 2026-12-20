@@ -17,6 +17,7 @@ from weakref import WeakValueDictionary
 
 from android_telegram import _JavaClassAdapter
 from java import jvoid
+from java.lang import Object
 
 # Match the SDK's public type alias for objects returned by jclass().
 JavaClass = _JavaClassAdapter
@@ -1022,5 +1023,20 @@ class _JavaHelper:
 
 
 JHelper = _JavaHelper()
-PyObj = Base
+
+
+
+@java_subclass(Object)
+class PyObj(Base):
+	"""Python-backed holder matching the SDK's PyObject wrapper."""
+
+	obj = jfield("com.chaquo.python.PyObject")
+
+	@classmethod
+	def create(cls, obj):
+		instance = cls.new_java_instance()
+		instance.obj = obj
+		return instance
+
+
 JMvelMethod = _MVELDeclaration

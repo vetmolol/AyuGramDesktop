@@ -5,13 +5,21 @@ install_modules()
 
 from extera_utils.classes import (
 	Base, JHelper, java_subclass, jfield, jgetmethod, jsetmethod, jmethod,
-	ClassInterceptor, JField, JMvelMethod, class_proxy, jMVELmethod,
+	ClassInterceptor, JField, JMvelMethod, PyObj, class_proxy, jMVELmethod,
 	joverload, joverride,
 )
 from java.util import ArrayList
 
 
 class ExteraClassesTests(unittest.TestCase):
+	def test_pyobj_create_wraps_python_object(self):
+		value = {"plugin": "test"}
+		java_instance = PyObj.create(value)
+		peer = PyObj.from_java(java_instance)
+		self.assertIs(peer.obj, value)
+		self.assertIs(peer.java, java_instance)
+		peer.jrelease()
+
 	def test_build_vars_expose_bridge_app_version(self):
 		from org.telegram.messenger import BuildVars
 
