@@ -6470,6 +6470,7 @@ class _AndroidContext:
 
 	_receivers = []
 	_services = {}
+	_sticky_broadcasts = {}
 	LAYOUT_INFLATER_SERVICE = "layout_inflater"
 	CLIPBOARD_SERVICE = "clipboard"
 	NSD_SERVICE = "servicediscovery"
@@ -6534,6 +6535,9 @@ class _AndroidContext:
 		entry = (self, receiver, intent_filter)
 		if entry not in self._receivers:
 			self._receivers.append(entry)
+		for intent in reversed(tuple(self._sticky_broadcasts.values())):
+			if intent_filter is None or intent_filter.matches(intent):
+				return intent.clone()
 		return None
 
 	def unregisterReceiver(self, receiver):
@@ -6556,7 +6560,20 @@ class _AndroidContext:
 		return None
 
 	def sendStickyBroadcast(self, intent):
+		if not isinstance(intent, _DesktopIntent):
+			raise TypeError("sendStickyBroadcast expects an Intent")
+		action = intent.getAction()
+		if not action:
+			raise ValueError("Sticky broadcast requires an action")
+		self._sticky_broadcasts[action] = intent.clone()
 		return self.sendBroadcast(intent)
+
+	def removeStickyBroadcast(self, intent):
+		if not isinstance(intent, _DesktopIntent):
+			raise TypeError("removeStickyBroadcast expects an Intent")
+		action = intent.getAction()
+		if action:
+			self._sticky_broadcasts.pop(action, None)
 
 	def startService(self, intent):
 		if not isinstance(intent, _DesktopIntent):
