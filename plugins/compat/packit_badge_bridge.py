@@ -18,13 +18,19 @@ def _emit_cache(plugin_id, cache):
 		effects = [{"type": "profile_badge_clear_plugin", "plugin_id": plugin_id}]
 		for peer_id, badge in dict(cache or {}).items():
 			try:
+				if isinstance(peer_id, bool) or not isinstance(peer_id, (int, str)):
+					continue
 				peer_id = abs(int(peer_id))
-				document_id = int(badge.get("emoji_id", 0))
+				raw_document_id = badge.get("emoji_id", 0)
+				if isinstance(raw_document_id, bool) or not isinstance(
+						raw_document_id, (int, str)):
+					continue
+				document_id = int(raw_document_id)
 				text = badge.get("text", "")
 			except (AttributeError, TypeError, ValueError, OverflowError):
 				continue
 			if not peer_id or peer_id > 0x7FFFFFFFFFFFFFFF \
-					or not document_id or document_id > 0x7FFFFFFFFFFFFFFF \
+					or not 0 < document_id <= 0x7FFFFFFFFFFFFFFF \
 					or not isinstance(text, str) or len(text) > 4096:
 				continue
 			effects.append({

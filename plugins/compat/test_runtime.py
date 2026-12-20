@@ -383,6 +383,11 @@ class RuntimeTests(unittest.TestCase):
                     badge_module._set_cache({
                         12345: {"emoji_id": 987654321, "text": "PackIt"},
                         -67890: {"emoji_id": 123456789, "text": "Channel"},
+                        54321: {"emoji_id": -987654321, "text": "Negative"},
+                        54322: {"emoji_id": 0, "text": "Missing"},
+                        54323: {"emoji_id": True, "text": "Boolean"},
+                        54324: {"emoji_id": 1 << 63, "text": "Overflow"},
+                        "not-a-peer": {"emoji_id": 42, "text": "Invalid"},
                     })
                 badge_sets = [effect for effect in badge_effects
                     if effect.get("type") == "profile_badge_set"]
