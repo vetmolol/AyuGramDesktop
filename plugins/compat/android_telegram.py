@@ -940,14 +940,16 @@ class SharedConfig:
 		if cls._loaded or not isinstance(context, dict):
 			return
 		proxies = context.get("proxy_list", [])
+		def proxy_info(item):
+			kind = item.get("type", "socks5")
+			password = item.get("password", "")
+			return _DesktopProxyInfo(item.get("host", ""), item.get("port", 0),
+				item.get("user", ""), password,
+				password if kind == "mtproto" else "", kind)
 		cls.proxyList = _ProxyVector(
-			_DesktopProxyInfo(item.get("host", ""), item.get("port", 0),
-				proxy_type=item.get("type", "socks5"))
-			for item in proxies if isinstance(item, dict))
+			proxy_info(item) for item in proxies if isinstance(item, dict))
 		selected = context.get("selected_proxy")
-		cls.currentProxy = (_DesktopProxyInfo(
-			selected.get("host", ""), selected.get("port", 0),
-			proxy_type=selected.get("type", "socks5"))
+		cls.currentProxy = (proxy_info(selected)
 			if isinstance(selected, dict) and selected.get("type") != "none" else None)
 		cls.proxyEnabled = context.get("proxy_enabled", False) is True
 		cls.proxyRotationEnabled = context.get("proxy_rotation_enabled", False) is True

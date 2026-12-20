@@ -922,6 +922,8 @@ QJsonObject BuildAccountContext(Main::Session &session) {
 				? proxy.webAddress()
 				: proxy.host},
 			{"port", double(proxy.port)},
+			{"user", proxy.user},
+			{"password", proxy.password},
 		};
 	};
 	auto proxyList = QJsonArray();

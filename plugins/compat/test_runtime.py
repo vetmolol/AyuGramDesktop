@@ -734,6 +734,26 @@ class RuntimeTests(unittest.TestCase):
         self.assertEqual(SharedConfig.proxyList.get(0).address, "new.example")
         self.assertEqual(SharedConfig.proxyList.get(0).port, 1081)
 
+    def test_shared_config_proxy_context_exposes_socks_and_mtproto_credentials(self):
+        from android_telegram import SharedConfig
+
+        SharedConfig._loaded = False
+        self.runtime.set_selected_account(0)
+        self.runtime.set_account_context(0, {
+            "proxy_list": [
+                {"type": "socks5", "host": "socks.example", "port": 1080,
+                    "user": "alice", "password": "socks-secret"},
+                {"type": "mtproto", "host": "mt.example", "port": 443,
+                    "password": "mt-secret"},
+            ],
+        })
+        SharedConfig.loadProxyList()
+        socks, mtproto = SharedConfig.proxyList
+        self.assertEqual((socks.username, socks.password, socks.secret),
+            ("alice", "socks-secret", ""))
+        self.assertEqual((mtproto.password, mtproto.secret),
+            ("mt-secret", "mt-secret"))
+
     def test_shared_config_adds_mtproto_proxy_and_emits_secret_for_native_apply(self):
         from android_telegram import SharedConfig
         from desktop_effects import collect_effects
