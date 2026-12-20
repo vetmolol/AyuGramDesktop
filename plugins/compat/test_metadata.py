@@ -7,6 +7,12 @@ from metadata import inspect_source
 
 
 class MetadataTests(unittest.TestCase):
+    def test_sdk_metadata_parser_limits_are_exported(self):
+        from extera_utils.metadata_parser import MAX_SOURCE_BYTES, MAX_STATEMENT_CHARS
+
+        self.assertEqual(MAX_SOURCE_BYTES, 64 * 1024 * 1024)
+        self.assertEqual(MAX_STATEMENT_CHARS, 64 * 1024)
+
     def test_android_os_import_warnings_are_symbol_specific(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "android_os.plugin"

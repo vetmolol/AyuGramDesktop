@@ -4,10 +4,17 @@ from android_telegram import install_modules
 install_modules()
 
 from extera_utils.text_formatting import (HTML, Markdown, Parser, RawEntity,
-	TLEntityType, add_surrogates, parse_text, remove_surrogates, replace_once)
+	TLEntityType, add_surrogates, parse_text, remove_surrogates, replace_once,
+	BOLD_DELIM, MARKDOWN_RE, ESCAPED_MARKDOWN_RE, MARKDOWN_ESCAPABLE_CHARS)
 
 
 class ExteraTextFormattingTests(unittest.TestCase):
+	def test_sdk_markdown_constants_are_exported(self):
+		self.assertEqual(BOLD_DELIM, "*")
+		self.assertEqual(MARKDOWN_ESCAPABLE_CHARS, "\\_*[]()~`|>!")
+		self.assertTrue(MARKDOWN_RE.search("*bold*"))
+		self.assertEqual(ESCAPED_MARKDOWN_RE.search(r"\*bold").group(1), "*")
+
 	def test_html_parse_returns_sdk_raw_entities_with_utf16_offsets(self):
 		parsed = HTML.parse("<b>😀x</b>")
 		self.assertEqual(parsed["message"], "😀x")

@@ -10,6 +10,32 @@ import re
 from struct import unpack
 
 
+BOLD_DELIM = "*"
+ITALIC_DELIM = "_"
+UNDERLINE_DELIM = "__"
+STRIKE_DELIM = "~"
+SPOILER_DELIM = "||"
+CODE_DELIM = "`"
+PRE_DELIM = "```"
+BLOCKQUOTE_DELIM = ">"
+BLOCKQUOTE_EXPANDABLE_DELIM = "**>"
+BLOCKQUOTE_EXPANDABLE_END_DELIM = "||"
+
+MARKDOWN_RE = re.compile(r"({d})|(!?)\[(.+?)]\((.+?)\)".format(
+	d="|".join("".join(rf"\{char}" for char in delimiter)
+		for delimiter in (PRE_DELIM, CODE_DELIM, STRIKE_DELIM,
+			UNDERLINE_DELIM, ITALIC_DELIM, BOLD_DELIM, SPOILER_DELIM))))
+
+OPENING_TAG = "<{}>"
+CLOSING_TAG = "</{}>"
+URL_MARKUP = '<a href="{}">{}</a>'
+EMOJI_MARKUP = "<emoji id={}>{}</emoji>"
+FIXED_WIDTH_DELIMS = [CODE_DELIM, PRE_DELIM]
+MARKDOWN_ESCAPABLE_CHARS = "\\_*[]()~`|>!"
+ESCAPED_MARKDOWN_RE = re.compile(
+	r"\\([{}])".format(re.escape(MARKDOWN_ESCAPABLE_CHARS)))
+
+
 def add_surrogates(text: str) -> str:
 	"""Represent supplementary Unicode characters as UTF-16 surrogate pairs."""
 	if not isinstance(text, str):
