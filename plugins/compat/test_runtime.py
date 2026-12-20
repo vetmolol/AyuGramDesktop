@@ -4179,6 +4179,25 @@ class Plugin(BasePlugin):
         with self.assertRaises(ValueError):
             self.runtime.invoke_setting_action("text_action", True)
 
+    def test_text_setting_link_alias_opens_desktop_settings(self):
+        path = self.plugin("settings_link_alias", '''
+from ui.settings import Text
+class Plugin(BasePlugin):
+    def create_settings(self):
+        return [Text(text="Open settings", link_alias="mainMenuSettings")]
+''')
+        self.runtime.load(path)
+        rows = self.runtime.settings("settings_link_alias")
+        self.assertTrue(rows[0]["has_on_click"])
+
+        from desktop_effects import collect_effects
+        with collect_effects() as effects:
+            self.assertEqual(self.runtime.invoke_setting_action(
+                "settings_link_alias", 0), {"invoked": True})
+        self.assertEqual(effects, [{
+            "type": "open_url", "url": "tg://ayusettings",
+        }])
+
     def test_plugin_settings_sub_fragment_paths(self):
         path = self.plugin("settings_pages", '''
 from base_plugin import BasePlugin

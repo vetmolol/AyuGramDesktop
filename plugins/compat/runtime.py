@@ -2513,6 +2513,13 @@ class PluginRuntime:
             raise IndexError("Plugin settings row index is out of range")
         row = rows[row_index]
         callback = getattr(row, "on_long_click" if long_press else "on_click", None)
+        if callback is None and not long_press and isinstance(row, Text):
+            alias = getattr(row, "link_alias", None)
+            if isinstance(alias, str) and alias:
+                from extera_settings import SettingsRegistry
+                with _plugin_scope(plugin):
+                    SettingsRegistry.getInstance().handleLink(alias)
+                return {"invoked": True}
         if callback is None or (not long_press and not isinstance(row, Text)):
             return {"invoked": False}
         if not callable(callback):

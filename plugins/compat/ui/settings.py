@@ -170,7 +170,9 @@ def describe(row: Any) -> dict:
     result = {name: value for name, value in vars(row).items()
         if not callable(value) and name not in {"item", "view", "factory", "factory_args"}}
     result["type"] = row.type
-    result["has_on_click"] = callable(getattr(row, "on_click", None))
+    result["has_on_click"] = callable(getattr(row, "on_click", None)) or (
+        isinstance(row, Text) and isinstance(row.link_alias, str)
+        and bool(row.link_alias))
     result["has_on_long_click"] = callable(
         getattr(row, "on_long_click", None))
     result["has_create_sub_fragment"] = callable(
