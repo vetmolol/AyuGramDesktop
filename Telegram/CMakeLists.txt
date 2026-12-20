@@ -3319,12 +3319,12 @@ if (WIN32)
     endif()
 
     target_link_options(Telegram PRIVATE /PDBPAGESIZE:8192)
-    option(DESKTOP_APP_USE_FASTLINK_RELEASE_PDB
-        "Use a lower-memory fastlink PDB for Release builds."
+    option(DESKTOP_APP_USE_LOW_MEMORY_RELEASE_LINK
+        "Disable Release PDB generation to reduce linker memory use."
         OFF
     )
-    if (MSVC AND DESKTOP_APP_USE_FASTLINK_RELEASE_PDB)
-        target_link_options(common_options INTERFACE "$<$<CONFIG:Release>:/DEBUG:FASTLINK>")
+    if (MSVC AND DESKTOP_APP_USE_LOW_MEMORY_RELEASE_LINK)
+        target_link_options(common_options INTERFACE "$<$<CONFIG:Release>:/DEBUG:NONE>")
     endif()
 elseif (APPLE)
     if (NOT DESKTOP_APP_USE_PACKAGED)
