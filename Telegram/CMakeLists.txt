@@ -3324,7 +3324,7 @@ if (WIN32)
         OFF
     )
     if (MSVC AND DESKTOP_APP_USE_FASTLINK_RELEASE_PDB)
-        target_link_options(Telegram PRIVATE "$<$<CONFIG:Release>:/DEBUG:FASTLINK>")
+        target_link_options(common_options INTERFACE "$<$<CONFIG:Release>:/DEBUG:FASTLINK>")
     endif()
 elseif (APPLE)
     if (NOT DESKTOP_APP_USE_PACKAGED)
