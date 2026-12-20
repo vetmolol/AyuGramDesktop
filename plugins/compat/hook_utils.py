@@ -21,9 +21,11 @@ def find_class(class_name):
                 value = getattr(value, part)
         except AttributeError:
             continue
+        from android_telegram import _JavaClassAdapter, _make_java_class_adapter
+        if isinstance(value, _JavaClassAdapter):
+            return value
         if isinstance(value, type):
-            from android_telegram import _JavaClassAdapter
-            return _JavaClassAdapter(value, class_name)
+            return _make_java_class_adapter(value, class_name)
         return value
     return None
 

@@ -25,6 +25,25 @@ class HookUtilsCompatibilityTests(unittest.TestCase):
             new_value=3))
         self.assertEqual(value.field, 3)
 
+    def test_java_class_proxy_supports_instance_and_constructor_checks(self):
+        from android_telegram import install_modules
+        install_modules()
+
+        string_class = find_class("java.lang.String")
+        value = string_class("desktop")
+        self.assertTrue(isinstance(value, string_class))
+        self.assertEqual(string_class.getName(), "java.lang.String")
+        self.assertIsNotNone(get_constructor(string_class))
+
+    def test_tl_profile_tab_types_work_with_plugin_isinstance_checks(self):
+        from android_telegram import install_modules
+        install_modules()
+
+        gifts_class = find_class("org.telegram.tgnet.TLRPC$TL_profileTabGifts")
+        posts_class = find_class("org.telegram.tgnet.TLRPC$TL_profileTabPosts")
+        self.assertTrue(isinstance(gifts_class(), gifts_class))
+        self.assertTrue(isinstance(posts_class(), posts_class))
+
     def test_private_field_helpers_match_documented_missing_field_results(self):
         class Parent:
             _private_value = "inherited"

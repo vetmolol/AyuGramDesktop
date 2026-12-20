@@ -4284,6 +4284,38 @@ class _PeerColor:
 		self.dark_colors = None
 
 
+class _ProfileTabPosts(TLObject):
+	pass
+
+
+class _ProfileTabGifts(TLObject):
+	pass
+
+
+class _ProfileTabMedia(TLObject):
+	pass
+
+
+class _ProfileTabFiles(TLObject):
+	pass
+
+
+class _ProfileTabMusic(TLObject):
+	pass
+
+
+class _ProfileTabVoice(TLObject):
+	pass
+
+
+class _ProfileTabLinks(TLObject):
+	pass
+
+
+class _ProfileTabGifs(TLObject):
+	pass
+
+
 class _EmojiStatus:
 	def __init__(self, kind):
 		self.kind = kind
@@ -16103,25 +16135,67 @@ class _DesktopMediaMetadataRetriever:
 		self._metadata.clear()
 
 
-class _JavaClassAdapter:
-	"""Java class-like access restricted to classes backed by desktop shims."""
-	def __init__(self, target, name=None):
-		self._target = target
-		self._name = name
+class _JavaClassAdapterMeta(type):
+	"""Make a Python-backed Java class proxy usable in isinstance checks."""
+	def __call__(cls, *args, **kwargs):
+		if cls.__dict__.get("_java_class_adapter", False):
+			return cls._target(*args, **kwargs)
+		return super().__call__(*args, **kwargs)
+
+	def __getattr__(cls, name):
+		if cls.__dict__.get("_java_class_adapter", False):
+			return getattr(cls._target, name)
+		raise AttributeError(name)
+
+	def __instancecheck__(cls, instance):
+		if cls.__dict__.get("_java_class_adapter_root", False):
+			return bool(getattr(instance, "_java_class_adapter", False))
+		if cls.__dict__.get("_java_class_adapter", False):
+			return isinstance(instance, cls._target)
+		return super().__instancecheck__(instance)
+
+	def __subclasscheck__(cls, subclass):
+		if cls.__dict__.get("_java_class_adapter_root", False):
+			return bool(getattr(subclass, "_java_class_adapter", False))
+		if cls.__dict__.get("_java_class_adapter", False):
+			return issubclass(subclass, cls._target)
+		return super().__subclasscheck__(subclass)
+
+
+class _JavaClassAdapter(metaclass=_JavaClassAdapterMeta):
+	"""Marker base for class proxies backed by Desktop Python shims."""
+	_java_class_adapter_root = True
+
+	@classmethod
+	def getClass(cls):
+		return _JavaClassReflection(cls._target, cls._name)
+
+	@classmethod
+	def getName(cls):
+		return cls.getClass().getName()
+
+
+_java_class_adapters = {}
+
+
+def _make_java_class_adapter(target, name=None):
+	if not isinstance(target, type):
+		return target
+	name = name or getattr(target, "__qualname__", target.__name__)
+	key = (target, name)
+	adapter = _java_class_adapters.get(key)
+	if adapter is None:
 		if name is not None:
 			_java_class_names.setdefault(target, name)
-
-	def __call__(self, *args, **kwargs):
-		return self._target(*args, **kwargs)
-
-	def __getattr__(self, name):
-		return getattr(self._target, name)
-
-	def getClass(self):
-		return _JavaClassReflection(self._target, self._name)
-
-	def getName(self):
-		return self.getClass().getName()
+		simple_name = name.replace("$", ".").rsplit(".", 1)[-1]
+		adapter = _JavaClassAdapterMeta(simple_name, (_JavaClassAdapter,), {
+			"__module__": target.__module__,
+			"_java_class_adapter": True,
+			"_target": target,
+			"_name": name,
+		})
+		_java_class_adapters[key] = adapter
+	return adapter
 
 
 def jclass(name):
@@ -16133,7 +16207,7 @@ def jclass(name):
 		raise LookupError(f"Java class {name!r} is not available in AyuGram Desktop")
 	if isinstance(target, _JavaClassAdapter):
 		return target
-	return _JavaClassAdapter(target)
+	return _make_java_class_adapter(target)
 
 
 class _JavaClassObject:
@@ -16564,6 +16638,14 @@ def install_modules():
 	tgnet.TLRPC = SimpleNamespace(
 		Message=_DesktopTLRPCMessage,
 		Document=_DesktopTLRPCDocument,
+		TL_profileTabPosts=_ProfileTabPosts,
+		TL_profileTabGifts=_ProfileTabGifts,
+		TL_profileTabMedia=_ProfileTabMedia,
+		TL_profileTabFiles=_ProfileTabFiles,
+		TL_profileTabMusic=_ProfileTabMusic,
+		TL_profileTabVoice=_ProfileTabVoice,
+		TL_profileTabLinks=_ProfileTabLinks,
+		TL_profileTabGifs=_ProfileTabGifs,
 		TL_channels_getFullChannel=_GetFullChannel,
 		TL_messages_getFullChat=_GetFullChat,
 		TL_messages_setTyping=_SetTyping,
