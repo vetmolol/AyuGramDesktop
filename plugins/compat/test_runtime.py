@@ -416,6 +416,21 @@ class RuntimeTests(unittest.TestCase):
         self.assertIn({"type": "profile_badge_clear_plugin",
             "plugin_id": "shareui_packit"}, cleanup_effects)
 
+    @unittest.skipUnless(os.environ.get("AYUGRAM_REAL_LEGACYGRAM_PLUGIN"),
+        "Set AYUGRAM_REAL_LEGACYGRAM_PLUGIN to the real LegacyGram plugin")
+    def test_real_legacygram_plugin_starts_and_registers_settings_and_hooks(self):
+        source = Path(os.environ["AYUGRAM_REAL_LEGACYGRAM_PLUGIN"])
+        self.runtime.set_selected_account(0)
+        self.runtime._dependency_dir = self.root / "file-data" / "plugins" / "libs"
+        with patch("file_utils._data_root", self.root / "file-data"):
+            inspection = self.runtime.load(source, dependency_requirements=[])
+            self.assertEqual(inspection.metadata["id"], "legacygram")
+            self.assertEqual(inspection.metadata["name"], "LegacyGram")
+            self.assertTrue(self.runtime.is_loaded("legacygram"))
+            self.assertGreater(len(self.runtime.settings("legacygram")), 0)
+            plugin, _module_name = self.runtime._plugins["legacygram"]
+            self.assertGreater(len(plugin._method_hook_handles), 0)
+
     @unittest.skipUnless(os.environ.get("AYUGRAM_REAL_COMMANDS_PLUGIN"),
         "Set AYUGRAM_REAL_COMMANDS_PLUGIN to the real command-suggestions plugin")
     def test_real_exteragram_command_plugin_hooks_mentions_adapter(self):
