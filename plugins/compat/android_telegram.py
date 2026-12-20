@@ -4284,6 +4284,31 @@ class _PeerColor:
 		self.dark_colors = None
 
 
+class _DesktopProfileAction:
+	def __init__(self, key):
+		self.key = key
+
+
+class _DesktopProfileActionsView:
+	"""Python hook surface for profile actions exposed by the Desktop UI bridge."""
+	@staticmethod
+	def set(_key, _enabled):
+		return None
+
+	@staticmethod
+	def getOrCreate(actions, key):
+		if isinstance(key, bool) or not isinstance(key, int):
+			raise TypeError("profile action key must be an integer")
+		if isinstance(actions, list):
+			for action in actions:
+				if getattr(action, "key", None) == key:
+					return action
+		action = _DesktopProfileAction(key)
+		if isinstance(actions, list):
+			actions.append(action)
+		return action
+
+
 class _ProfileTabPosts(TLObject):
 	pass
 
@@ -16525,6 +16550,7 @@ def install_modules():
 	cells.BaseCell.RippleDrawableSafe = _AndroidDrawable.RippleDrawable
 	cells.SlideIntChooseView = _DesktopSlideIntChooseView
 	ui.Components = components
+	components.ProfileActionsView = _DesktopProfileActionsView
 	components.RecyclerListView = _DesktopRecyclerListView
 	components.Premium = premium
 	ui.Gifts = gifts

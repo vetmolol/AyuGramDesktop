@@ -13,8 +13,6 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "api/api_statistics.h"
 #include "api/api_user_privacy.h"
 #include "apiwrap.h"
-#include "ayu/plugins/plugin_service.h"
-#include "ayu/ui/context_menu/context_menu.h"
 #include "base/call_delayed.h"
 #include "base/event_filter.h"
 #include "base/timer.h"
@@ -98,6 +96,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/widgets/horizontal_fit_container.h"
 #include "ui/widgets/labels.h"
 #include "ui/widgets/marquee_label.h"
+
 #include "ui/widgets/popup_menu.h"
 #include "ui/widgets/shadow.h"
 #include "ui/widgets/tooltip.h"
@@ -124,6 +123,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include <QtGui/QGuiApplication>
 
 // AyuGram includes
+#include "ayu/plugins/plugin_service.h"
+#include "ayu/ui/context_menu/context_menu.h"
 #include "ayu/ui/ayu_userpic.h"
 #include "ayu/utils/telegram_helpers.h"
 
@@ -1115,6 +1116,12 @@ void TopBar::setupActions(not_null<Window::SessionController*> controller) {
 	const auto topic = _key.topic();
 	const auto sublist = _key.sublist();
 	const auto isSide = (_wrap.current() == Wrap::Side);
+	const auto profileActionVisible = [=](int key) {
+		return Ayu::Plugins::DisplayProfileAction(
+			controller->session(),
+			key,
+			crl::guard(this, [=] { setupActions(controller); }));
+	};
 	const auto canAddStory = [=] {
 		return !topic
 			&& !sublist
@@ -1300,7 +1307,9 @@ void TopBar::setupActions(not_null<Window::SessionController*> controller) {
 				: &st::windowBoldFg);
 		}, notifications->lifetime());
 	}
-	if (canAddStory() && !TopBarActionHidden(TopBarAction::AddStory)) {
+	if (canAddStory()
+		&& profileActionVisible(12)
+		&& !TopBarActionHidden(TopBarAction::AddStory)) {
 		const auto story = Ui::CreateChild<TopBarActionButton>(
 			this,
 			tr::lng_story_add_button(tr::now),
@@ -1458,25 +1467,28 @@ void TopBar::setupActions(not_null<Window::SessionController*> controller) {
 	}
 	if (peer->groupCall()
 		|| (!peer->isUser() && peer->canManageGroupCall())) {
-		const auto broadcast = peer->isBroadcast();
-		const auto text = broadcast
-			? tr::lng_profile_action_short_live_stream(tr::now)
-			: tr::lng_profile_action_short_video_chat(tr::now);
-		const auto liveStream = Ui::CreateChild<TopBarActionButton>(
-			this,
-			text,
-			st::infoProfileTopBarActionLiveStream);
-		liveStream->setClickedCallback([=] {
-			controller->startOrJoinGroupCall(peer);
-		});
-		liveStream->setAccessibleName(text);
-		buttons.push_back(liveStream);
-		_actions->add(liveStream);
+		const auto actionKey = peer->isBroadcast() ? 11 : 10;
+		if (profileActionVisible(actionKey)) {
+			const auto broadcast = peer->isBroadcast();
+			const auto text = broadcast
+				? tr::lng_profile_action_short_live_stream(tr::now)
+				: tr::lng_profile_action_short_video_chat(tr::now);
+			const auto liveStream = Ui::CreateChild<TopBarActionButton>(
+				this,
+				text,
+				st::infoProfileTopBarActionLiveStream);
+			liveStream->setClickedCallback([=] {
+				controller->startOrJoinGroupCall(peer);
+			});
+			liveStream->setAccessibleName(text);
+			buttons.push_back(liveStream);
+			_actions->add(liveStream);
+		}
 	}
 	if (chechMax()) {
 		return;
 	}
-	if (Ui::CanSendStarGiftTo(peer)) {
+	if (Ui::CanSendStarGiftTo(peer) && profileActionVisible(3)) {
 		const auto giftButton = Ui::CreateChild<TopBarActionButton>(
 			this,
 			tr::lng_profile_action_short_gift(tr::now),

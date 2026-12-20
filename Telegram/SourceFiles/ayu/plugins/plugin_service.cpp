@@ -1478,6 +1478,26 @@ QString DisplayShortNumber(
 		std::move(changed));
 }
 
+bool DisplayProfileAction(
+		Main::Session &session,
+		int actionKey,
+		std::function<void()> changed) {
+	const auto manager = Instance();
+	if (!manager->active() || !manager->mayHaveHook(
+			QStringLiteral("ui_transform"), QStringLiteral("profile_action"))) {
+		return true;
+	}
+	for (const auto &[index, account] : Core::App().domain().accounts()) {
+		if (account && account->maybeSession() == &session) {
+			return manager->displayProfileAction(
+				index,
+				actionKey,
+				std::move(changed));
+		}
+	}
+	return true;
+}
+
 void DispatchHook(
 		const QString &kind,
 		int account,

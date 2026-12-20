@@ -18,7 +18,7 @@ bool Manager::mayHaveHook(const QString &kind, const QString &eventName) const {
 	return !_knownUnobservedEvents.contains(kind + QLatin1Char('\n') + eventName);
 }
 
-void Manager::invalidateHookCache() {
+void Manager::invalidateHookCache(bool refreshProfileActions) {
 	_knownUnobservedEvents.clear();
 	_peerNameCache.clear();
 	_peerNamePending.clear();
@@ -28,7 +28,17 @@ void Manager::invalidateHookCache() {
 	_userStatusPending.clear();
 	_shortNumberCache.clear();
 	_shortNumberPending.clear();
+	_profileActionCache.clear();
+	_profileActionPending.clear();
 	++_hookGeneration;
+	if (refreshProfileActions) {
+		const auto refresh = _profileActionRefresh;
+		for (const auto &callback : refresh) {
+			if (callback) {
+				callback();
+			}
+		}
+	}
 }
 
 bool Manager::start(const QString &python, const QString &workerScript, const QString &registryPath) {
@@ -47,7 +57,7 @@ bool Manager::registerPlugin(const QString &filePath, Callback callback) {
 	return _worker.request({{"op", "register"}, {"path", filePath}},
 		[this, callback = std::move(callback)](QJsonObject response) mutable {
 			if (response.value(QStringLiteral("ok")).toBool()) {
-				invalidateHookCache();
+				invalidateHookCache(true);
 			}
 			callback(std::move(response));
 		});
@@ -58,7 +68,7 @@ bool Manager::updatePlugin(const QString &filePath, Callback callback) {
 	return _worker.request({{"op", "update"}, {"path", filePath}},
 		[this, callback = std::move(callback)](QJsonObject response) mutable {
 			if (response.value(QStringLiteral("ok")).toBool()) {
-				invalidateHookCache();
+				invalidateHookCache(true);
 			}
 			callback(std::move(response));
 		});
@@ -69,7 +79,7 @@ bool Manager::enable(const QString &id, Callback callback) {
 	return _worker.request({{"op", "enable"}, {"id", id}},
 		[this, callback = std::move(callback)](QJsonObject response) mutable {
 			if (response.value(QStringLiteral("ok")).toBool()) {
-				invalidateHookCache();
+				invalidateHookCache(true);
 			}
 			refreshIntentHandlerState();
 			callback(std::move(response));
@@ -81,7 +91,7 @@ bool Manager::disable(const QString &id, Callback callback) {
 	return _worker.request({{"op", "disable"}, {"id", id}},
 		[this, callback = std::move(callback)](QJsonObject response) mutable {
 			if (response.value(QStringLiteral("ok")).toBool()) {
-				invalidateHookCache();
+				invalidateHookCache(true);
 			}
 			refreshIntentHandlerState();
 			callback(std::move(response));
@@ -97,7 +107,7 @@ bool Manager::restore(Callback callback) {
 	return _worker.request({{"op", "restore"}},
 		[this, callback = std::move(callback)](QJsonObject response) mutable {
 			if (response.value(QStringLiteral("ok")).toBool()) {
-				invalidateHookCache();
+				invalidateHookCache(true);
 			}
 			refreshIntentHandlerState();
 			callback(std::move(response));
@@ -123,7 +133,7 @@ bool Manager::setSetting(const QString &id, const QString &key, QJsonValue value
 	}
 	return _worker.request(request,
 		[this, callback = std::move(callback)](QJsonObject response) mutable {
-			invalidateHookCache();
+			invalidateHookCache(true);
 			refreshIntentHandlerState();
 			callback(std::move(response));
 		});
@@ -171,7 +181,7 @@ bool Manager::invokeSettingAction(const QString &id, int rowIndex, bool longPres
 	}
 	return _worker.request(request,
 		[this, callback = std::move(callback)](QJsonObject response) mutable {
-			invalidateHookCache();
+			invalidateHookCache(true);
 			callback(std::move(response));
 		}, 5000);
 }
@@ -210,7 +220,7 @@ bool Manager::invokeCustomSettingViewAction(const QString &id, int rowIndex,
 	}
 	return _worker.request(request,
 		[this, callback = std::move(callback)](QJsonObject response) mutable {
-			invalidateHookCache();
+			invalidateHookCache(true);
 			callback(std::move(response));
 		}, 5000);
 }
@@ -279,7 +289,7 @@ bool Manager::invokeMenuItem(const QString &pluginId, const QString &itemId,
 		{"item_id", itemId}, {"context", std::move(context)},
 		{"long_press", longPress}},
 		[this, callback = std::move(callback)](QJsonObject response) mutable {
-			invalidateHookCache();
+			invalidateHookCache(true);
 			callback(std::move(response));
 		}, 5000);
 }
@@ -538,6 +548,54 @@ QString Manager::displayShortNumber(
 		_shortNumberPending.remove(key);
 	}
 	return formatted;
+}
+
+bool Manager::displayProfileAction(
+		int account,
+		int actionKey,
+		std::function<void()> changed) {
+	if (actionKey < 0 || !active() || !mayHaveHook(
+			QStringLiteral("ui_transform"), QStringLiteral("profile_action"))) {
+		return true;
+	}
+	const auto key = QString::number(account) + QLatin1Char('\n')
+		+ QString::number(actionKey);
+	if (changed) {
+		_profileActionRefresh.insert(key, changed);
+	}
+	if (_profileActionCache.contains(key)) {
+		return _profileActionCache.value(key);
+	} else if (_profileActionPending.contains(key)) {
+		return true;
+	}
+	const auto generation = _hookGeneration;
+	_profileActionPending.insert(key);
+	const auto accepted = pluginHook(QStringLiteral("ui_transform"),
+		QStringLiteral("profile_action"), account,
+		QJsonObject{{QStringLiteral("key"), actionKey}}, QJsonValue(),
+		[this, key, generation, changed = std::move(changed)](
+				QJsonObject response) mutable {
+			_profileActionPending.remove(key);
+			if (generation != _hookGeneration) {
+				return;
+			}
+			auto visible = true;
+			if (response.value(QStringLiteral("ok")).toBool()) {
+				const auto value = response.value(QStringLiteral("result"))
+					.toObject().value(QStringLiteral("visible"));
+				if (value.isBool()) {
+					visible = value.toBool();
+				}
+			}
+			_profileActionCache.insert(key, visible);
+			if (changed) {
+				changed();
+			}
+	});
+	if (!accepted) {
+		_profileActionPending.remove(key);
+	}
+	return true;
 }
 
 bool Manager::appEvent(const QString &event, Callback callback) {

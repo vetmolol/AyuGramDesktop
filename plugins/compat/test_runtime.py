@@ -4198,6 +4198,30 @@ class Plugin(BasePlugin):
             "type": "open_url", "url": "tg://ayusettings",
         }])
 
+    def test_profile_action_hook_filters_legacy_action_keys(self):
+        path = self.plugin("profile_action_filter", '''
+from base_plugin import BaseHook
+from hook_utils import find_class
+class HideGiftAction(BaseHook):
+    def before_hooked_method(self, param):
+        if param.args[1] == 3:
+            param.setResult(None)
+class Plugin(BasePlugin):
+    def on_plugin_load(self):
+        self.hook_all_methods(
+            find_class("org.telegram.ui.Components.ProfileActionsView"),
+            "getOrCreate", HideGiftAction(self))
+''')
+        self.runtime.load(path)
+        self.assertEqual(self.runtime.dispatch_event_hook(
+            "ui_transform", "profile_action", 0, {"key": 3}), {
+                "visible": False, "plugins": ["profile_action_filter"],
+            })
+        self.assertEqual(self.runtime.dispatch_event_hook(
+            "ui_transform", "profile_action", 0, {"key": 10}), {
+                "visible": True, "plugins": ["profile_action_filter"],
+            })
+
     def test_plugin_settings_sub_fragment_paths(self):
         path = self.plugin("settings_pages", '''
 from base_plugin import BasePlugin

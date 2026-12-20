@@ -3111,6 +3111,23 @@ class PluginRuntime:
                         for handle in getattr(plugin, "_method_hook_handles", ()))]
                 return {"commands": results, "plugins": plugins,
                     "visible": bool(adapter.delegate.panelVisible)}
+            if event_name == "profile_action":
+                key = payload.get("key")
+                if isinstance(key, bool) or not isinstance(key, int) \
+                        or not 0 <= key <= 2_147_483_647:
+                    raise TypeError("profile_action requires a non-negative Java int key")
+                target = find_class(
+                    "org.telegram.ui.Components.ProfileActionsView")
+                if target is None:
+                    raise RuntimeError("Desktop profile-action adapter is unavailable")
+                target_owner = getattr(target, "_target", target)
+                with account_scope(account):
+                    action = target.getOrCreate([], key)
+                plugins = [plugin.id for plugin, _module_name in self._plugins.values()
+                    if any(handle.owner is target_owner
+                        and handle.name == "getOrCreate"
+                        for handle in getattr(plugin, "_method_hook_handles", ()))]
+                return {"visible": action is not None, "plugins": plugins}
             if event_name == "peer_name":
                 name = payload.get("name")
                 if not isinstance(name, str) or len(name) > 4096:

@@ -75,10 +75,12 @@ public:
 		const QString &status, std::function<void()> changed);
 	QString displayShortNumber(int account, qint64 peerId, qint64 messageId,
 		int number, const QString &formatted, std::function<void()> changed);
+	bool displayProfileAction(int account, int actionKey,
+		std::function<void()> changed);
 	void stop();
 
 private:
-	void invalidateHookCache();
+	void invalidateHookCache(bool refreshProfileActions = false);
 	void refreshIntentHandlerState();
 
 	Worker _worker;
@@ -91,6 +93,9 @@ private:
 	QHash<QString, int> _userStatusPending;
 	QHash<QString, QString> _shortNumberCache;
 	QHash<QString, int> _shortNumberPending;
+	QHash<QString, bool> _profileActionCache;
+	QSet<QString> _profileActionPending;
+	QHash<QString, std::function<void()>> _profileActionRefresh;
 	int _hookGeneration = 0;
 	bool _hasIntentHandlers = false;
 };
