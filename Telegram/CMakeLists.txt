@@ -3751,6 +3751,14 @@ if (NOT DESKTOP_APP_DISABLE_AUTOUPDATE AND NOT build_macstore AND NOT build_wins
         add_executable(Packer)
         init_target(Packer)
 
+        option(DESKTOP_APP_DISABLE_PRIVATE_PACKER
+            "Build Packer without private update signing keys."
+            OFF
+        )
+        if (DESKTOP_APP_DISABLE_PRIVATE_PACKER)
+            target_compile_definitions(Packer PRIVATE PACKER_DISABLE_PRIVATE)
+        endif()
+
         add_dependencies(Telegram Packer)
 
         nice_target_sources(Packer ${src_loc}
