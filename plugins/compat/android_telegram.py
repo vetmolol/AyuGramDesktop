@@ -10458,6 +10458,8 @@ class _DesktopActionBarMenuSubItem(TextView):
 
 class _DesktopSlideIntChooseView(View):
 	class Options:
+		toString: object
+		def getClass(self): return _JavaClassReflection(type(self))
 		@classmethod
 		def make(cls, _label_type, minimum, maximum, to_string):
 			value = cls(); value.minimum = int(minimum); value.maximum = int(maximum)
@@ -14253,6 +14255,31 @@ class _UtilitiesCallback:
 		raise NotImplementedError
 
 
+class _UtilitiesCallback2:
+	def run(self, first, second):
+		raise NotImplementedError
+
+
+class _UtilitiesCallback3:
+	def run(self, first, second, third):
+		raise NotImplementedError
+
+
+class _UtilitiesCallbackReturn:
+	def run(self, value):
+		raise NotImplementedError
+
+
+class _UtilitiesCallback2Return:
+	def run(self, first, second):
+		raise NotImplementedError
+
+
+class _UtilitiesCallback3Return:
+	def run(self, first, second, third):
+		raise NotImplementedError
+
+
 setattr(_JavaThread, "yield", staticmethod(_JavaThread.yield_))
 
 
@@ -16520,6 +16547,11 @@ def install_modules():
 	messenger.DispatchQueue = _DesktopDispatchQueue
 	messenger.Utilities = SimpleNamespace(
 		Callback=_UtilitiesCallback,
+		Callback2=_UtilitiesCallback2,
+		Callback3=_UtilitiesCallback3,
+		CallbackReturn=_UtilitiesCallbackReturn,
+		Callback2Return=_UtilitiesCallback2Return,
+		Callback3Return=_UtilitiesCallback3Return,
 		pluginsQueue=_DesktopPluginsController.pluginsQueue,
 		getClass=lambda: _JavaClassReflection(_UtilitiesCallback))
 	ui.LaunchActivity = LaunchActivity

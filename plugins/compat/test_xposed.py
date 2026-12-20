@@ -1432,6 +1432,30 @@ class Plugin(BasePlugin):
         self.assertEqual(plugin.get_setting("telegram_model_imports"), [
             True, "hello", 5, True])
 
+    def test_telegram_utilities_callback_interfaces_support_multiple_arguments_and_returns(self):
+        plugin = self._plugin('''
+from base_plugin import BasePlugin
+from java import dynamic_proxy
+from org.telegram.messenger import Utilities
+class Plugin(BasePlugin):
+    def on_plugin_load(self):
+        class FormatOne(dynamic_proxy(Utilities.CallbackReturn)):
+            def run(self, value): return f"value:{value}"
+        class FormatTwo(dynamic_proxy(Utilities.Callback2Return)):
+            def run(self, first, second): return f"{first}:{second}"
+        class ObserveThree(dynamic_proxy(Utilities.Callback3)):
+            def run(self, first, second, third):
+                self.values = (first, second, third)
+        observer = ObserveThree()
+        observer.run("a", "b", "c")
+        self.set_setting("utility_callbacks", [
+            FormatOne().run(7), FormatTwo().run("min", 12),
+            observer.values,
+        ])
+''')
+        self.assertEqual(plugin.get_setting("utility_callbacks"), [
+            "value:7", "min:12", ("a", "b", "c")])
+
     def test_tgnet_base_types_and_request_delegate_imports(self):
         plugin = self._plugin('''
 from base_plugin import BasePlugin

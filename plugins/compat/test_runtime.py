@@ -374,6 +374,19 @@ class RuntimeTests(unittest.TestCase):
                 self.assertEqual(inspection.metadata["id"], "shareui_packit")
                 self.assertTrue(self.runtime.is_loaded("shareui_packit"))
                 self.assertGreater(len(self.runtime.settings("shareui_packit")), 0)
+                plugin, module_name = self.runtime._plugins["shareui_packit"]
+                module = __import__(module_name, fromlist=["*"])
+                importer = module.__dict__["__builtins__"]["__import__"]
+                slider_module = importer("ui.components.Md3Slider",
+                    module.__dict__, module.__dict__, ["createMd3Slider"], 0)
+                changed_values = []
+                slider = slider_module.createMd3Slider(None, 0, 100, 25,
+                    changed_values.append,
+                    lambda label_type, value: f"{label_type}:{value}")
+                self.assertIsNotNone(slider)
+                self.assertEqual(slider._options.toString.run(0, 25), "0:25")
+                slider.view.setValue(30)
+                self.assertEqual(changed_values, [30])
         finally:
             set_async_effect_sink(previous_sink)
 
