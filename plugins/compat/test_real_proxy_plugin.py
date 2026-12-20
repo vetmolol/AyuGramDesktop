@@ -70,6 +70,7 @@ class RequestTimeDelegateTests(unittest.TestCase):
 			self.assertIn("th3_proxy_tools", runtime._plugins)
 			plugin = runtime._plugins["th3_proxy_tools"][0]
 			self.assertEqual(plugin.__class__.__name__, "Th3ProxyTools")
+			self.assertEqual(len(plugin.create_settings()), 15)
 		finally:
 			runtime.close()
 
