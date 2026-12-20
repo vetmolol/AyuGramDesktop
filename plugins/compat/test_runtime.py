@@ -406,6 +406,51 @@ class RuntimeTests(unittest.TestCase):
         self.assertEqual(list(adapter.searchResultCommandsHelp), ["Ping command"])
         self.assertTrue(adapter.delegate.panelVisible)
 
+    @unittest.skipUnless(os.environ.get("AYUGRAM_REAL_CHAT_MEMBER_COUNT_PLUGIN"),
+        "Set AYUGRAM_REAL_CHAT_MEMBER_COUNT_PLUGIN to the real plugin file")
+    def test_real_chat_member_count_plugin_loads_and_builds_mtproto_requests(self):
+        from types import SimpleNamespace
+        from org.telegram.tgnet import TLRPC
+
+        source = Path(os.environ["AYUGRAM_REAL_CHAT_MEMBER_COUNT_PLUGIN"])
+        inspection = self.runtime.load(source, dependency_requirements=[])
+        plugin_id = inspection.metadata["id"]
+        self.assertEqual(plugin_id, "chat_member_count")
+        self.assertEqual(len(self.runtime.settings(plugin_id)), 4)
+        plugin = self.runtime._plugins[plugin_id][0]
+        module = __import__(self.runtime._plugins[plugin_id][1], fromlist=["*"])
+        chat = SimpleNamespace(is_channel=True, megagroup=True,
+            gigagroup=False, title="Test Group", participants_count=9)
+        controller = SimpleNamespace(getChat=lambda _chat_id: chat,
+            getInputChannel=lambda _chat_id: "input-channel")
+        requests = []
+
+        def capture_request(request, callback):
+            requests.append((request, callback))
+            return 41
+
+        with patch.object(module, "get_messages_controller",
+                return_value=controller), patch.object(module, "send_request",
+                side_effect=capture_request):
+            ordinary = plugin.on_send_message_hook(0,
+                SimpleNamespace(message="ordinary text", peer=-42))
+            self.assertEqual(ordinary.strategy, module.HookStrategy.DEFAULT)
+
+            channel = plugin.on_send_message_hook(0,
+                SimpleNamespace(message=".members", peer=-42))
+            request, _callback = requests.pop()
+            self.assertEqual(channel.strategy, module.HookStrategy.CANCEL)
+            self.assertIsInstance(request, TLRPC.TL_channels_getFullChannel)
+            self.assertEqual(request.channel, "input-channel")
+
+            chat.is_channel = False
+            basic_group = plugin.on_send_message_hook(0,
+                SimpleNamespace(message=".members", peer=-43))
+            request, _callback = requests.pop()
+            self.assertEqual(basic_group.strategy, module.HookStrategy.CANCEL)
+            self.assertIsInstance(request, TLRPC.TL_messages_getFullChat)
+            self.assertEqual(request.chat_id, 43)
+
     def test_desktop_message_exposes_tl_peer_objects(self):
         from org.telegram.tgnet import TLRPC
         from runtime import DesktopMessage
