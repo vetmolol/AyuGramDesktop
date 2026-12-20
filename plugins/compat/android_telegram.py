@@ -6,6 +6,7 @@ import os
 import json
 import base64
 import shutil
+import socket
 import subprocess
 import tempfile
 import inspect
@@ -764,6 +765,41 @@ class ConnectionsManager:
 		if not callable(callback):
 			callback = delegate
 		return send_request(request, callback, account=self.account)
+
+	def checkProxy(self, address, port, username, password, secret, delegate):
+		"""Asynchronously test that a configured proxy endpoint accepts TCP."""
+		if not isinstance(address, str) or not address.strip():
+			raise ValueError("checkProxy address must be a non-empty hostname")
+		if isinstance(port, bool) or not isinstance(port, int) or not 1 <= port <= 65535:
+			raise ValueError("checkProxy port must be between 1 and 65535")
+		for name, value in (("username", username), ("password", password),
+				("secret", secret)):
+			if not isinstance(value, str):
+				raise TypeError(f"checkProxy {name} must be a string")
+		callback = getattr(delegate, "run", None)
+		if not callable(callback):
+			callback = delegate
+		if not callable(callback):
+			raise TypeError("checkProxy delegate must be callable or implement run")
+
+		def probe():
+			started = time.monotonic()
+			try:
+				with socket.create_connection((address.strip(), port), timeout=5):
+					elapsed = max(0, int((time.monotonic() - started) * 1000))
+			except (OSError, OverflowError, ValueError):
+				elapsed = -1
+			try:
+				callback(elapsed)
+			except Exception:
+				# Java callbacks run on a network worker and cannot propagate to
+				# the caller after checkProxy has returned.
+				pass
+
+		thread = threading.Thread(target=probe,
+			name=f"ayugram-proxy-check-{self.account}", daemon=True)
+		thread.start()
+		return thread
 
 	def setProxySettings(self, enabled, address, port, username="", password="", secret=""):
 		if not isinstance(enabled, bool):
@@ -2969,7 +3005,7 @@ class _DesktopTheme:
 		raise AttributeError(name)
 
 
-from tl_shims import RequestDelegate, TLObject
+from tl_shims import RequestDelegate, RequestTimeDelegate, TLObject
 
 
 class TLRequest(TLObject):
@@ -17076,6 +17112,7 @@ def install_modules():
 	)
 	tgnet.TLObject = TLObject
 	tgnet.RequestDelegate = RequestDelegate
+	tgnet.RequestTimeDelegate = RequestTimeDelegate
 	java = package("java")
 	java.jboolean = _JavaBoolean
 	java.jbyte = _JavaByte

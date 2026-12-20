@@ -12,3 +12,9 @@ class RequestDelegate:
 	"""Callback interface used by Telegram ConnectionsManager requests."""
 	def run(self, response, error):
 		raise NotImplementedError("RequestDelegate.run must be implemented")
+
+
+class RequestTimeDelegate:
+	"""Callback interface used by ConnectionsManager.checkProxy."""
+	def run(self, time_ms):
+		raise NotImplementedError("RequestTimeDelegate.run must be implemented")
