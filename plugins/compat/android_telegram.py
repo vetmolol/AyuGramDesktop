@@ -930,6 +930,12 @@ class SharedConfig:
 		cls._load_context(context)
 
 	@classmethod
+	def loadProxyList(cls):
+		"""Refresh proxy settings from the active Desktop account context."""
+		cls._loaded = False
+		cls._ensure_loaded()
+
+	@classmethod
 	def _load_context(cls, context):
 		if cls._loaded or not isinstance(context, dict):
 			return

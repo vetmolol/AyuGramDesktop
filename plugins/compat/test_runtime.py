@@ -715,6 +715,25 @@ class RuntimeTests(unittest.TestCase):
         }])
         self.assertNotIn("enabled", effects[0])
 
+    def test_shared_config_load_proxy_list_refreshes_active_account_context(self):
+        from android_telegram import SharedConfig
+
+        SharedConfig._loaded = False
+        self.runtime.set_selected_account(0)
+        self.runtime.set_account_context(0, {
+            "proxy_list": [{"type": "socks5", "host": "old.example", "port": 1080}],
+        })
+        SharedConfig.loadProxyList()
+        self.assertEqual(SharedConfig.proxyList.get(0).address, "old.example")
+
+        self.runtime.set_account_context(0, {
+            "proxy_list": [{"type": "socks5", "host": "new.example", "port": 1081}],
+        })
+        SharedConfig.loadProxyList()
+        self.assertEqual(len(SharedConfig.proxyList), 1)
+        self.assertEqual(SharedConfig.proxyList.get(0).address, "new.example")
+        self.assertEqual(SharedConfig.proxyList.get(0).port, 1081)
+
     def test_shared_config_adds_mtproto_proxy_and_emits_secret_for_native_apply(self):
         from android_telegram import SharedConfig
         from desktop_effects import collect_effects
