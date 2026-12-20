@@ -1518,6 +1518,31 @@ bool DisplayProfileTab(
 	return true;
 }
 
+bool DisplayComposeGiftButton(
+		Main::Session &session,
+		const QString &surface,
+		const QObject *owner,
+		std::function<void()> changed) {
+	if (!owner) {
+		return true;
+	}
+	const auto manager = Instance();
+	if (!manager->active() || !manager->mayHaveHook(
+			QStringLiteral("ui_transform"), QStringLiteral("compose_gift"))) {
+		return true;
+	}
+	for (const auto &[index, account] : Core::App().domain().accounts()) {
+		if (account && account->maybeSession() == &session) {
+			return manager->displayComposeGiftButton(
+				index,
+				surface,
+				QString::number(reinterpret_cast<quintptr>(owner)),
+				std::move(changed));
+		}
+	}
+	return true;
+}
+
 void DispatchHook(
 		const QString &kind,
 		int account,

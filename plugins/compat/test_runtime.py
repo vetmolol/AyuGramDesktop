@@ -4256,6 +4256,33 @@ class Plugin(BasePlugin):
         self.assertFalse(self.runtime.dispatch_event_hook(
             "ui_transform", "profile_tab", 0, {"tab": "gifts"})["visible"])
 
+    def test_compose_gift_hooks_hide_both_desktop_gift_entry_points(self):
+        path = self.plugin("compose_gift_filter", '''
+from base_plugin import BaseHook
+from hook_utils import find_class
+class HideGift(BaseHook):
+    def before_hooked_method(self, param):
+        if self.plugin.get_setting("hide_bottom_gift_button", False):
+            param.setResult(None)
+class Plugin(BasePlugin):
+    def on_plugin_load(self):
+        self.hook_all_methods(
+            find_class("org.telegram.ui.Components.ChatActivityEnterView"),
+            "createGiftButton", HideGift(self))
+        self.hook_all_methods(find_class(
+            "org.telegram.ui.Components.chat.layouts."
+            "ChatActivityChannelButtonsLayout"), "showButton", HideGift(self))
+''')
+        self.runtime.load(path)
+        plugin = self.runtime._plugins["compose_gift_filter"][0]
+        self.assertTrue(self.runtime.dispatch_event_hook(
+            "ui_transform", "compose_gift", 0, {})["visible"])
+        plugin.set_setting("hide_bottom_gift_button", True)
+        result = self.runtime.dispatch_event_hook(
+            "ui_transform", "compose_gift", 0, {})
+        self.assertFalse(result["visible"])
+        self.assertEqual(result["plugins"], ["compose_gift_filter"])
+
     def test_plugin_settings_sub_fragment_paths(self):
         path = self.plugin("settings_pages", '''
 from base_plugin import BasePlugin

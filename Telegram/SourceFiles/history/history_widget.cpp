@@ -1474,13 +1474,19 @@ void HistoryWidget::refreshGiftToChannelShown() {
 	if (!_giftToChannel || !_peer) {
 		return;
 	}
+	const auto pluginVisible = Ayu::Plugins::DisplayComposeGiftButton(
+		session(),
+		u"channel"_q,
+		this,
+		crl::guard(this, [=] { refreshGiftToChannelShown(); }));
 	// AyuGram: hide gift button almost everywhere
 	// still accessible via the menu in peer window
 	const auto channel = _peer->asChannel();
 	_giftToChannel->setVisible(channel
 		&& channel->isBroadcast()
 		&& channel->stargiftsAvailable()
-		&& isExteraPeer(getBareID(channel)));
+		&& isExteraPeer(getBareID(channel))
+		&& pluginVisible);
 }
 
 void HistoryWidget::refreshDirectMessageShown() {
@@ -4427,6 +4433,11 @@ void HistoryWidget::refreshSendGiftToggle() {
 	using Type = Api::DisallowedGiftType;
 
 	const auto &settings = AyuSettings::getInstance();
+	const auto pluginVisible = Ayu::Plugins::DisplayComposeGiftButton(
+		session(),
+		u"message_field"_q,
+		this,
+		crl::guard(this, [=] { refreshSendGiftToggle(); }));
 	const auto user = _peer ? _peer->asUser() : nullptr;
 	const auto disallowed = user ? user->disallowedGiftTypes() : Type();
 	const auto all = Type::Premium
@@ -4439,6 +4450,7 @@ void HistoryWidget::refreshSendGiftToggle() {
 		&& !user->isSelf()
 		&& !user->isBot()
 		&& settings.showGiftButtonInMessageField()
+		&& pluginVisible
 		&& ((disallowed & Type::SendHide)
 			|| (session().user()->disallowedGiftTypes() & Type::SendHide)
 			|| Data::IsBirthdayToday(user->birthday()))

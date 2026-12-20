@@ -3159,6 +3159,29 @@ class PluginRuntime:
                         and handle.name in {"setChatInfo", "setUserInfo", "updateTabs"}
                         for handle in getattr(plugin, "_method_hook_handles", ()))]
                 return {"visible": bool(visible), "plugins": plugins}
+            if event_name == "compose_gift":
+                from android_telegram import _DesktopChatActivityChannelButtonsLayout
+                from android_telegram import _DesktopChatActivityEnterView
+                enter_view = object.__new__(_DesktopChatActivityEnterView)
+                channel_layout = object.__new__(
+                    _DesktopChatActivityChannelButtonsLayout)
+                with account_scope(account):
+                    gift_button = enter_view.createGiftButton()
+                    channel_button = channel_layout.showButton(1)
+                targets = (
+                    find_class("org.telegram.ui.Components.ChatActivityEnterView"),
+                    find_class(
+                        "org.telegram.ui.Components.chat.layouts."
+                        "ChatActivityChannelButtonsLayout"),
+                )
+                owners = {getattr(target, "_target", target)
+                    for target in targets if target is not None}
+                plugins = [plugin.id for plugin, _module_name in self._plugins.values()
+                    if any(handle.owner in owners
+                        and handle.name in {"createGiftButton", "showButton"}
+                        for handle in getattr(plugin, "_method_hook_handles", ()))]
+                return {"visible": gift_button is not None
+                    and channel_button is not None, "plugins": plugins}
             if event_name == "peer_name":
                 name = payload.get("name")
                 if not isinstance(name, str) or len(name) > 4096:

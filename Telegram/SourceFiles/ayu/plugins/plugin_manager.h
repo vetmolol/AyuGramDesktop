@@ -79,6 +79,8 @@ public:
 		std::function<void()> changed);
 	bool displayProfileTab(int account, const QString &tab,
 		std::function<void(bool)> changed);
+	bool displayComposeGiftButton(int account, const QString &surface,
+		const QString &owner, std::function<void()> changed);
 	void stop();
 
 private:
@@ -101,6 +103,9 @@ private:
 	QHash<QString, bool> _profileTabCache;
 	QSet<QString> _profileTabPending;
 	QHash<QString, std::function<void()>> _profileTabRefresh;
+	QHash<QString, bool> _composeGiftCache;
+	QSet<QString> _composeGiftPending;
+	QHash<QString, std::function<void()>> _composeGiftRefresh;
 	int _hookGeneration = 0;
 	bool _hasIntentHandlers = false;
 };

@@ -89,6 +89,8 @@ bool DisplayProfileAction(Main::Session &session, int actionKey,
 	std::function<void()> changed);
 bool DisplayProfileTab(Main::Session &session, const QString &tab,
 	std::function<void(bool)> changed);
+bool DisplayComposeGiftButton(Main::Session &session, const QString &surface,
+	const QObject *owner, std::function<void()> changed);
 // Deliver observational update hooks without blocking Telegram's update loop.
 void DispatchHook(const QString &kind, int account, QString eventName,
 	QJsonValue payload);

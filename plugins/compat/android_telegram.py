@@ -9148,6 +9148,14 @@ class _DesktopChatActivityEnterView(View):
 		self.text = str(text)
 		return self
 
+	def createGiftButton(self):
+		return object()
+
+
+class _DesktopChatActivityChannelButtonsLayout:
+	def showButton(self, _button_id):
+		return True
+
 
 class _DesktopEditTextCaption(EditText):
 	pass
@@ -16586,6 +16594,11 @@ def install_modules():
 	components.RLottieImageView = _DesktopRlottieImageView
 	components.ShareAlert = _DesktopShareAlert
 	components.ChatActivityEnterView = _DesktopChatActivityEnterView
+	chat = package("org.telegram.ui.Components.chat")
+	layouts = package("org.telegram.ui.Components.chat.layouts")
+	components.chat = chat
+	chat.layouts = layouts
+	layouts.ChatActivityChannelButtonsLayout = _DesktopChatActivityChannelButtonsLayout
 	components.EditTextCaption = _DesktopEditTextCaption
 	premium.StarParticlesView = _DesktopStarParticlesView
 	gifts.GiftSheet = _DesktopGiftSheet

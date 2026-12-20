@@ -32,6 +32,8 @@ void Manager::invalidateHookCache(bool refreshProfileActions) {
 	_profileActionPending.clear();
 	_profileTabCache.clear();
 	_profileTabPending.clear();
+	_composeGiftCache.clear();
+	_composeGiftPending.clear();
 	++_hookGeneration;
 	if (refreshProfileActions) {
 		const auto refresh = _profileActionRefresh;
@@ -42,6 +44,12 @@ void Manager::invalidateHookCache(bool refreshProfileActions) {
 		}
 		const auto refreshTabs = _profileTabRefresh;
 		for (const auto &callback : refreshTabs) {
+			if (callback) {
+				callback();
+			}
+		}
+		const auto refreshGifts = _composeGiftRefresh;
+		for (const auto &callback : refreshGifts) {
 			if (callback) {
 				callback();
 			}
@@ -652,6 +660,58 @@ bool Manager::displayProfileTab(
 	});
 	if (!accepted) {
 		_profileTabPending.remove(key);
+	}
+	return true;
+}
+
+bool Manager::displayComposeGiftButton(
+		int account,
+		const QString &surface,
+		const QString &owner,
+		std::function<void()> changed) {
+	if (surface.isEmpty() || owner.isEmpty() || !active()
+		|| !mayHaveHook(QStringLiteral("ui_transform"),
+			QStringLiteral("compose_gift"))) {
+		return true;
+	}
+	const auto key = QString::number(account) + QLatin1Char('\n')
+		+ surface + QLatin1Char('\n') + owner;
+	if (changed) {
+		_composeGiftRefresh.insert(key, [this, account, surface, owner, changed] {
+			displayComposeGiftButton(account, surface, owner, changed);
+		});
+	}
+	if (_composeGiftCache.contains(key)) {
+		return _composeGiftCache.value(key);
+	} else if (_composeGiftPending.contains(key)) {
+		return true;
+	}
+	_composeGiftPending.insert(key);
+	const auto generation = _hookGeneration;
+	const auto accepted = pluginHook(QStringLiteral("ui_transform"),
+		QStringLiteral("compose_gift"), account,
+		QJsonObject{{QStringLiteral("surface"), surface}}, QJsonValue(),
+		[this, key, generation, changed = std::move(changed)](
+				QJsonObject response) mutable {
+			_composeGiftPending.remove(key);
+			if (generation != _hookGeneration) {
+				return;
+			}
+			auto visible = true;
+			if (response.value(QStringLiteral("ok")).toBool()) {
+				const auto value = response.value(QStringLiteral("result"))
+					.toObject().value(QStringLiteral("visible"));
+				if (value.isBool()) {
+					visible = value.toBool();
+				}
+			}
+			_composeGiftCache.insert(key, visible);
+			if (changed) {
+				changed();
+			}
+	});
+	if (!accepted) {
+		_composeGiftPending.remove(key);
 	}
 	return true;
 }
