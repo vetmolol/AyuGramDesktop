@@ -3319,6 +3319,13 @@ if (WIN32)
     endif()
 
     target_link_options(Telegram PRIVATE /PDBPAGESIZE:8192)
+    option(DESKTOP_APP_USE_FASTLINK_RELEASE_PDB
+        "Use a lower-memory fastlink PDB for Release builds."
+        OFF
+    )
+    if (MSVC AND DESKTOP_APP_USE_FASTLINK_RELEASE_PDB)
+        target_link_options(Telegram PRIVATE "$<$<CONFIG:Release>:/DEBUG:FASTLINK>")
+    endif()
 elseif (APPLE)
     if (NOT DESKTOP_APP_USE_PACKAGED)
         target_link_libraries(Telegram PRIVATE desktop-app::external_iconv)
