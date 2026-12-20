@@ -2000,6 +2000,12 @@ class PluginRuntime:
             self._plugin_packages[plugin_id] = package_name
             self._plugin_local_modules[plugin_id] = self._local_modules_since(
                 modules_before_load, plugin_directory)
+            try:
+                from packit_badge_bridge import install as install_packit_badge_bridge
+                if install_packit_badge_bridge(plugin, package_name):
+                    plugin.logger.info("PackIt profile badges use the AyuGram badge API")
+            except Exception:
+                plugin.logger.exception("Failed to connect PackIt profile badges")
             if wheel_dir is not None:
                 self._plugin_wheel_dirs[plugin_id] = wheel_dir
             if extraction is not None:

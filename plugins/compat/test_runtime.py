@@ -1,4 +1,5 @@
 import os
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -361,7 +362,7 @@ class RuntimeTests(unittest.TestCase):
     @unittest.skipUnless(os.environ.get("AYUGRAM_REAL_PACKIT_PLUGIN"),
         "Set AYUGRAM_REAL_PACKIT_PLUGIN to the real PackIt Elyx archive")
     def test_real_packit_elyx_archive_loads_and_exposes_settings(self):
-        from desktop_effects import set_async_effect_sink
+        from desktop_effects import collect_effects, set_async_effect_sink
 
         source = Path(os.environ["AYUGRAM_REAL_PACKIT_PLUGIN"])
         self.runtime.set_selected_account(0)
@@ -375,6 +376,21 @@ class RuntimeTests(unittest.TestCase):
                 self.assertTrue(self.runtime.is_loaded("shareui_packit"))
                 self.assertGreater(len(self.runtime.settings("shareui_packit")), 0)
                 plugin, module_name = self.runtime._plugins["shareui_packit"]
+                package_name = self.runtime._plugin_packages["shareui_packit"]
+                badge_module = sys.modules[
+                    package_name + ".integrations.decorations.Badges"]
+                with collect_effects() as badge_effects:
+                    badge_module._set_cache({
+                        12345: {"emoji_id": 987654321, "text": "PackIt"},
+                        -67890: {"emoji_id": 123456789, "text": "Channel"},
+                    })
+                badge_sets = [effect for effect in badge_effects
+                    if effect.get("type") == "profile_badge_set"]
+                self.assertEqual([(effect["peer_id"], effect["document_id"],
+                    effect["text"], effect["status"]) for effect in badge_sets], [
+                        (12345, "987654321", "PackIt", "SUPPORTER"),
+                        (67890, "123456789", "Channel", "SUPPORTER"),
+                    ])
                 module = __import__(module_name, fromlist=["*"])
                 importer = module.__dict__["__builtins__"]["__import__"]
                 slider_module = importer("ui.components.Md3Slider",
@@ -389,6 +405,11 @@ class RuntimeTests(unittest.TestCase):
                 self.assertEqual(changed_values, [30])
         finally:
             set_async_effect_sink(previous_sink)
+
+        with collect_effects() as cleanup_effects:
+            self.runtime.unload("shareui_packit")
+        self.assertIn({"type": "profile_badge_clear_plugin",
+            "plugin_id": "shareui_packit"}, cleanup_effects)
 
     @unittest.skipUnless(os.environ.get("AYUGRAM_REAL_COMMANDS_PLUGIN"),
         "Set AYUGRAM_REAL_COMMANDS_PLUGIN to the real command-suggestions plugin")
