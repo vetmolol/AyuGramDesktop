@@ -10,7 +10,7 @@ init_non_host_target(Telegram)
 add_subdirectory(lib_rpl)
 add_subdirectory(lib_crl)
 add_subdirectory(lib_base)
-include(cmake/telegram_lib_ui_patch.cmake)
+# lib_ui contains the painter migration in its pinned 7.5.4 commit.
 add_subdirectory(lib_ui)
 add_subdirectory(lib_tl)
 add_subdirectory(lib_spellcheck)
