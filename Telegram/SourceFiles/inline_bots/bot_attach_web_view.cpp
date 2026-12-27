@@ -59,6 +59,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "iv/editor/iv_editor_session.h"
 #include "iv/iv_instance.h"
 #include "lang/lang_keys.h"
+#include "main/main_account.h"
 #include "main/main_app_config.h"
 #include "main/main_domain.h"
 #include "main/main_session.h"
@@ -105,8 +106,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "styles/style_menu_icons.h"
 #include "styles/style_wallet.h"
 
-#include <QtGui/QPainter>
 #include <QSvgRenderer>
+#include <QtGui/QPainter>
 
 // AyuGram includes
 #include "ayu/ayu_settings.h"
@@ -985,7 +986,7 @@ WebViewSource WebViewInstance::source() const {
 }
 
 void WebViewInstance::activate() {
-	if (_panel) {
+	if (_panel && !_vulnerableWebViewRefused) {
 		_panel->requestActivate();
 	} else {
 		PendingActivation = this;
@@ -1013,6 +1014,9 @@ void WebViewInstance::requestFullBot() {
 }
 
 void WebViewInstance::resolve() {
+	if (warnVulnerableWebView()) {
+		return;
+	}
 	requestFullBot();
 	v::match(_source, [&](WebViewSourceButton data) {
 		confirmOpen([=] {
@@ -1125,9 +1129,7 @@ void WebViewInstance::resolveApp(
 		const auto done = crl::guard(this, [=](Result value, auto) {
 			if (value == Result::Cancelled) {
 				close();
-			} else if (value != Result::Unsupported) {
-				requestApp(true);
-			} else if (confirm) {
+			} else if (value == Result::Unsupported && confirm) {
 				confirmAppOpen(writeAccess, [=](bool allowWrite) {
 					requestApp(allowWrite);
 				}, forceConfirmation);
@@ -1185,7 +1187,7 @@ void WebViewInstance::confirmAppOpen(
 		|| (!forceConfirmation
 			&& (_bot->isVerified()
 				|| _session->local().isPeerTrustedOpenWebView(_bot->id)))) {
-		done(writeAccess);
+		done(false);
 		return;
 	}
 	_parentShow->show(Box([=](not_null<Ui::GenericBox*> box) {
@@ -1432,6 +1434,7 @@ void WebViewInstance::maybeChooseAndRequestButton(PeerTypes supported) {
 	const auto bot = _bot;
 	const auto button = _button;
 	const auto weak = _context.controller;
+	const auto confirmed = _vulnerableWebViewConfirmed;
 	const auto done = [=](not_null<Data::Thread*> thread) {
 		if (const auto controller = WindowForThread(weak, thread)) {
 			thread->session().attachWebView().open({
@@ -1439,6 +1442,7 @@ void WebViewInstance::maybeChooseAndRequestButton(PeerTypes supported) {
 				.context = {
 					.controller = controller,
 					.action = Api::SendAction(thread),
+					.maySkipVulnerableWarning = confirmed,
 				},
 				.button = button,
 				.source = InlineBots::WebViewSourceLinkAttachMenu{
@@ -1513,14 +1517,11 @@ void WebViewInstance::show(ShowArgs &&args) {
 		.allowClipboardRead = allowClipboardRead,
 		.downloadsProgress = downloads->progress(_bot),
 	});
-	started(args.result.queryId);
-
-	if (const auto strong = PendingActivation.get()) {
-		if (strong == this) {
-			PendingActivation = nullptr;
-			_panel->requestActivate();
-		}
+	if (_vulnerableWebViewRefused) {
+		return;
 	}
+	started(args.result.queryId);
+	applyPendingActivation();
 }
 
 void WebViewInstance::showGame() {
@@ -1540,9 +1541,60 @@ void WebViewInstance::showGame() {
 		.delegate = static_cast<Ui::BotWebView::Delegate*>(this),
 		.menuButtons = Ui::BotWebView::MenuButton::ShareGame,
 	});
+	if (_vulnerableWebViewRefused) {
+		return;
+	}
+	applyPendingActivation();
+}
+
+void WebViewInstance::applyPendingActivation() {
+	if (PendingActivation.get() == this) {
+		PendingActivation = nullptr;
+		_panel->requestActivate();
+	}
+}
+
+bool WebViewInstance::vulnerableWebViewAllowed() const {
+	return _vulnerableWebViewConfirmed
+		|| _context.maySkipVulnerableWarning
+		|| _bot->isVerified();
+}
+
+bool WebViewInstance::warnVulnerableWebView() {
+	if (vulnerableWebViewAllowed() || !Webview::KnownVulnerable()) {
+		return false;
+	}
+	const auto confirmed = [=](Fn<void()> close) {
+		_vulnerableWebViewConfirmed = true;
+		close();
+		resolve();
+	};
+	const auto cancelled = [=](Fn<void()> close) {
+		botClose();
+		close();
+	};
+	_parentShow->show(Box([=](not_null<Ui::GenericBox*> box) {
+		FillBotUsepic(box, _bot, _context.controller);
+		Ui::ConfirmBox(
+			box,
+			{
+				.text = tr::lng_bot_webview_vulnerable_text(
+					tr::now,
+					lt_bot,
+					tr::bold('@' + _bot->username()),
+					tr::rich),
+				.confirmed = crl::guard(this, confirmed),
+				.cancelled = crl::guard(this, cancelled),
+				.confirmText = tr::lng_continue(),
+				.confirmStyle = &st::attentionBoxButton,
+				.title = tr::lng_bot_webview_vulnerable_title(),
+			});
+	}));
+	return true;
 }
 
 void WebViewInstance::close() {
+	Core::App().guardEnter();
 	_session->attachWebView().close(this);
 }
 
@@ -1642,22 +1694,28 @@ bool WebViewInstance::botHandleLocalUri(QString uri, bool keepOpen) {
 		return false;
 	}
 	const auto open = crl::guard(this, [=] {
-		const auto bot = _bot;
+		const auto session = _session.get();
 		const auto context = std::make_shared<WebViewContext>(_context);
+		const auto show = keepOpen ? uiShow() : nullptr;
+		Core::App().guardEnter();
 		if (!keepOpen) {
 			botClose();
 		}
-		crl::on_main([=] {
-			if (bot->session().windows().empty()) {
-				Core::App().domain().activate(&bot->session().account());
+		crl::on_main(session, [=] {
+			if (session->account().maybeSession() != session) {
+				return;
 			}
-			const auto window = !bot->session().windows().empty()
-				? bot->session().windows().front().get()
+			if (session->windows().empty()) {
+				Core::App().domain().activate(&session->account());
+			}
+			const auto window = !session->windows().empty()
+				? session->windows().front().get()
 				: nullptr;
 			context->controller = window;
 			const auto variant = QVariant::fromValue(ClickHandlerContext{
 				.sessionWindow = window,
 				.botWebviewContext = context,
+				.show = show,
 			});
 			UrlClickHandler::Open(local, variant);
 		});
@@ -1824,6 +1882,7 @@ bool WebViewInstance::botValidateExternalLink(QString uri) {
 }
 
 void WebViewInstance::botOpenIvLink(QString uri) {
+	Core::App().guardEnter();
 	const auto window = _context.controller.get();
 	if (window) {
 		Core::App().iv().openWithIvPreferred(window, uri);
@@ -2295,7 +2354,11 @@ void WebViewInstance::botDownloadFile(
 		_bot->inputUser(),
 		MTP_string(request.name),
 		MTP_string(request.url)
-	)).done([=] {
+	)).done([=](const MTPBool &result) {
+		if (!mtpIsTrue(result)) {
+			done(QString());
+			return;
+		}
 		_panel->showBox(Box(DownloadFileBox, DownloadBoxArgs{
 			.session = _session,
 			.bot = _bot->name(),
@@ -2445,6 +2508,32 @@ void WebViewInstance::botOpenPrivacyPolicy() {
 	}
 }
 
+bool WebViewInstance::botVulnerableWebViewAllowed() {
+	return vulnerableWebViewAllowed();
+}
+
+void WebViewInstance::botRefusedVulnerableWebView() {
+	_vulnerableWebViewRefused = true;
+	crl::on_main(this, [=] {
+		if (!_parentShow->valid()
+			|| (_context.dialogsEntryState.key && !_contextThread)) {
+			close();
+			return;
+		}
+		auto descriptor = WebViewDescriptor{
+			.bot = _bot,
+			.parentShow = _parentShow,
+			.context = _context,
+			.button = _button,
+			.source = _source,
+		};
+		const auto attach = &_session->attachWebView();
+		if (attach->close(this)) {
+			attach->open(std::move(descriptor));
+		}
+	});
+}
+
 void WebViewInstance::botClose() {
 	crl::on_main(this, [=] { close(); });
 }
@@ -2469,6 +2558,7 @@ std::shared_ptr<Main::SessionShow> WebViewInstance::uiShow() {
 				Unexpected("Layers in WebView are not implemented.");
 			} else if (auto box = std::get_if<ObjectBox>(&layer)) {
 				if (panel) {
+					Core::App().guardEnter();
 					panel->showBox(std::move(*box), options, animated);
 				}
 			} else if (panel) {
@@ -2635,18 +2725,19 @@ void AttachWebView::destroyDeferred(
 	});
 }
 
-void AttachWebView::close(not_null<WebViewInstance*> instance) {
+bool AttachWebView::close(not_null<WebViewInstance*> instance) {
 	const auto i = ranges::find(
 		_instances,
 		instance.get(),
 		&std::unique_ptr<WebViewInstance>::get);
 	if (i == end(_instances)) {
-		return;
+		return false;
 	}
 	auto taken = std::vector<std::unique_ptr<WebViewInstance>>();
 	taken.push_back(base::take(*i));
 	_instances.erase(i);
 	destroyDeferred(std::move(taken));
+	return true;
 }
 
 void AttachWebView::closeAll() {
@@ -3008,6 +3099,10 @@ void ChooseAndSendLocation(
 		picker->activate();
 		return;
 	}
+	const auto peer = action.history->peer;
+	const auto groupEphemeralReply = (peer->isChat() || peer->isMegagroup())
+		&& session->ephemeralMessages().isEphemeralBotReply(
+			action.replyTo.messageId);
 	struct State {
 		SendPaymentHelper sendPayment;
 		Fn<void(Data::LocationPoint, Api::SendAction)> send;
@@ -3017,6 +3112,10 @@ void ChooseAndSendLocation(
 		const auto strong = weak.get();
 		const auto ephemeralReply = session->ephemeralMessages()
 			.isEphemeralBotReply(action.replyTo.messageId);
+		if (groupEphemeralReply && !ephemeralReply) {
+			state->send = nullptr;
+			return;
+		}
 		if (strong && !ephemeralReply) {
 			const auto withPaymentApproved = [=](int stars) {
 				if (const auto onstack = state->send) {
