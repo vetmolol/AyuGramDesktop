@@ -129,6 +129,20 @@ jobs:
           set CARGO_INCREMENTAL=0
           %TBUILD%\%REPO_NAME%\Telegram\build\prepare\win.bat skip-release silent
 
+      - name: Save prepared libraries before compiling the application.
+        uses: actions/cache/save@v6
+        if: steps.cache-libs.outputs.cache-hit != 'true'
+        with:
+          path: ${{ env.LibrariesPath }}
+          key: ${{ runner.OS }}-${{ matrix.arch }}-libs-${{ env.CACHE_KEY }}
+
+      - name: Save prepared tools before compiling the application.
+        uses: actions/cache/save@v6
+        if: steps.cache-third-party.outputs.cache-hit != 'true'
+        with:
+          path: ${{ env.TBUILD }}\ThirdParty
+          key: ${{ runner.OS }}-${{ runner.arch }}-third-party-${{ env.CACHE_KEY }}
+
       - name: Read configuration matrix.
         shell: bash
         run: |
