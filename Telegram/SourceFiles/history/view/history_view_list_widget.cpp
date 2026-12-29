@@ -6782,12 +6782,13 @@ void ListWidget::replyNextMessage(FullMsgId fullId, bool next) {
 	if (it == end(list)) {
 		replyFirst();
 		return;
+	} else if (next && (it == begin(list))) {
+		reply(nullptr);
+		return;
 	} else {
 		const auto nextIt = it + (next ? -1 : 1);
 		if (nextIt == end(list)) {
 			return;
-		} else if (next && (it == begin(list))) {
-			reply(nullptr);
 		} else {
 			reply(nextIt->get());
 		}

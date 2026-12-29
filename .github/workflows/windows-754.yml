@@ -108,6 +108,9 @@ jobs:
           nuget sources Disable -Name "Microsoft Visual Studio Offline Packages"
           nuget sources Add -Source https://api.nuget.org/v3/index.json & exit 0
 
+      - name: Reply navigation regression with checked iterators.
+        run: python %TBUILD%\%REPO_NAME%\tools\test_reply_navigation.py
+
       - name: ThirdParty cache.
         id: cache-third-party
         uses: actions/cache@v6
